@@ -117,24 +117,20 @@ void main() {
 
       expect(channel.streamUrl, hasLength(4));
 
-      // 0: Tokenized MPD
       expect(channel.streamUrl[0].isTokenized, isTrue);
       expect(channel.streamUrl[0].isDash, isTrue);
       expect(channel.streamUrl[0].isHls, isFalse);
 
-      // 1: HLS backup
       expect(channel.streamUrl[1].isTokenized, isFalse);
       expect(channel.streamUrl[1].isHls, isTrue);
       expect(channel.streamUrl[1].isDash, isFalse);
 
-      // 2: Direct DASH
       expect(channel.streamUrl[2].isTokenized, isFalse);
       expect(channel.streamUrl[2].isDash, isTrue);
       expect(channel.streamUrl[2].hasDrm, isTrue);
       expect(channel.streamUrl[2].url,
           equals('https://direct.example.com/live/manifest.mpd'));
 
-      // 3: Legacy string with pipe headers
       expect(channel.streamUrl[3].isTokenized, isFalse);
       expect(channel.streamUrl[3].isHls, isTrue);
       expect(channel.streamUrl[3].headers?['Referer'],
@@ -179,15 +175,49 @@ void main() {
         StreamTokenService.decodeChannelCode('RVNQTjJfQXJn'),
         equals('ESPN2_Arg'),
       );
-      // Unpadded base64 of "TyC_Sports" -> "VHlDX1Nwb3J0cw"
+      expect(
+        StreamTokenService.decodeChannelCode('RVNQTjJIRA=='),
+        equals('ESPN2HD'),
+      );
       expect(
         StreamTokenService.decodeChannelCode('VHlDX1Nwb3J0cw'),
         equals('TyC_Sports'),
       );
       expect(
-        StreamTokenService.buildTriggerUrl(6, 'ESPN2_Arg'),
+        StreamTokenService.buildTriggerUrl(3, 'ESPN2HD'),
         equals(
-          'https://chromecast.cvattv.com.ar/live/c6eds/ESPN2_Arg/SA_Live_dash_cenc/ESPN2_Arg.mpd',
+          'https://chromecast.cvattv.com.ar/live/c3eds/ESPN2HD/SA_Live_dash_cenc/ESPN2HD.mpd',
+        ),
+      );
+    });
+
+    test('infers server_number and channelName from mpd_suffix as zero-config fallback', () {
+      final inferred = StreamTokenService.inferFromMpdSuffix(
+        '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+      expect(inferred, isNotNull);
+      expect(inferred!.serverNumber, equals(3));
+      expect(inferred.channelName, equals('ESPN2HD'));
+
+      final channel = Channel(
+        id: 'auto_infer',
+        name: 'ESPN 2 HD',
+        category: 'Deportes',
+        logoUrl: const [],
+        description: '',
+        streamUrl: [
+          StreamSource(
+            url: '',
+            mpdSuffix: '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+          ),
+        ],
+      );
+
+      expect(
+        StreamTokenService.instance
+            .triggerUrlFor(channel, channel.streamUrl.first),
+        equals(
+          'https://chromecast.cvattv.com.ar/live/c3eds/ESPN2HD/SA_Live_dash_cenc/ESPN2HD.mpd',
         ),
       );
     });
@@ -206,44 +236,54 @@ void main() {
       );
     });
 
-    test('extracts tok_ segment and composes final MPD URL', () {
+    test('extracts tok_ segment, JWT exp, and composes final MPD URL', () {
+      final jwtPayload = base64Url.encode(
+        utf8.encode('{"exp":"1800000000","path":"/live/c3eds/ESPN2HD/"}'),
+      );
+      final jwtToken = 'tok_eyJhbGciOiJIUzUxMiJ9.$jwtPayload.sig';
       final redirected = Uri.parse(
-        'https://edge-live09-hr.cvattv.com.ar/tok_abc123XYZ/live/c6eds/ESPN2_Arg/SA_Live_dash_cenc/ESPN2_Arg.mpd',
+        'https://edge-live09-hr.cvattv.com.ar:443/$jwtToken/live/c3eds/ESPN2HD/SA_Live_dash_enc/ESPN2HD.mpd',
       );
       final token = StreamTokenService.extractToken(redirected);
-      expect(token, equals('tok_abc123XYZ'));
+      expect(token, equals(jwtToken));
+
+      final expiry = StreamTokenService.extractTokenExpiry(jwtToken);
+      expect(expiry, isNotNull);
+      expect(expiry!.toUtc().millisecondsSinceEpoch, equals(1800000000 * 1000));
 
       final grant = StreamTokenGrant(
         scheme: redirected.scheme,
         authority: redirected.host,
         token: token!,
         obtainedAt: DateTime(2026, 1, 1),
+        expiresAt: expiry,
       );
       expect(
         StreamTokenService.composeMpdUrl(
           grant,
-          '/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+          '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
         ),
         equals(
-          'https://edge-live09-hr.cvattv.com.ar/tok_abc123XYZ/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+          'https://edge-live09-hr.cvattv.com.ar/$jwtToken/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
         ),
       );
     });
   });
 
-  group('StreamTokenService HTTP redirect & caching flow', () {
+  group('StreamTokenService HTTP redirect, NEA-CDN-SW header rules & caching', () {
     late HttpServer server;
     late int requestCount;
     late String currentToken;
     late int finalEdgeStatus;
     late bool multiHop;
+    late bool rejectReferer;
     late int failFirstAttempts;
     Map<String, String>? capturedTriggerHeaders;
 
     Channel buildChannel({
-      String? base64Code = 'RVNQTjJfQXJn',
-      int? serverNumber = 6,
-      String suffix = '/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      String? base64Code = 'RVNQTjJIRA==',
+      int? serverNumber = 3,
+      String suffix = '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
       Map<String, String>? streamHeaders,
     }) {
       return Channel(
@@ -271,6 +311,7 @@ void main() {
       currentToken = 'tok_fresh_001';
       finalEdgeStatus = HttpStatus.ok;
       multiHop = false;
+      rejectReferer = false;
       failFirstAttempts = 0;
       capturedTriggerHeaders = null;
 
@@ -278,14 +319,31 @@ void main() {
       server.listen((HttpRequest req) async {
         final path = req.uri.path;
 
-        // 1. Trigger endpoint
+        // 1. Trigger endpoint (simula comportamiento real de NEA-CDN-SW)
         if (path.startsWith('/live/')) {
           requestCount++;
+          final xFlow = req.headers.value('X-Flow-Origin');
+          final origin = req.headers.value('Origin');
+          final referer = req.headers.value('Referer');
           capturedTriggerHeaders = {
-            'x-flow-origin': req.headers.value('X-Flow-Origin') ?? '',
-            'referer': req.headers.value('Referer') ?? '',
+            'x-flow-origin': xFlow ?? '',
+            'origin': origin ?? '',
+            'referer': referer ?? '',
             'user-agent': req.headers.value('User-Agent') ?? '',
           };
+
+          // NEA-CDN-SW real rechaza con 403 si vienen X-Flow-Origin u Origin
+          if (xFlow != null || origin != null) {
+            req.response.statusCode = HttpStatus.forbidden;
+            await req.response.close();
+            return;
+          }
+
+          if (rejectReferer && referer != null) {
+            req.response.statusCode = HttpStatus.forbidden;
+            await req.response.close();
+            return;
+          }
 
           if (failFirstAttempts > 0) {
             failFirstAttempts--;
@@ -349,9 +407,14 @@ void main() {
       );
     }
 
-    test('follows 302 redirect, sends required headers, and composes final MPD URL', () async {
+    test('strips X-Flow-Origin and Origin on trigger so NEA-CDN-SW returns 302 with tok_', () async {
       final service = createService();
-      final channel = buildChannel();
+      final channel = buildChannel(
+        streamHeaders: {
+          'X-Flow-Origin': 'Android',
+          'Origin': 'https://portal.app.flow.com.py',
+        },
+      );
 
       final result = await service.resolve(
         channel: channel,
@@ -361,22 +424,34 @@ void main() {
       expect(
         result.url,
         equals(
-          'http://127.0.0.1:${server.port}/tok_fresh_001/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+          'http://127.0.0.1:${server.port}/tok_fresh_001/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
         ),
       );
-      expect(capturedTriggerHeaders?['x-flow-origin'], equals('Android'));
+      expect(capturedTriggerHeaders?['x-flow-origin'], isEmpty);
+      expect(capturedTriggerHeaders?['origin'], isEmpty);
       expect(
         capturedTriggerHeaders?['referer'],
         equals('https://portal.app.flow.com.py/'),
       );
       expect(capturedTriggerHeaders?['user-agent'], contains('Chrome/123'));
-
-      expect(result.headers['X-Flow-Origin'], equals('Android'));
-      expect(
-        result.headers['Referer'],
-        equals('https://portal.app.flow.com.py/'),
-      );
       expect(requestCount, equals(1));
+    });
+
+    test('falls back to minimal UA-only profile if trigger returns 403 with Referer', () async {
+      rejectReferer = true;
+      currentToken = 'tok_fallback_ua';
+
+      final service = createService();
+      final channel = buildChannel();
+
+      final result = await service.resolve(
+        channel: channel,
+        stream: channel.streamUrl.first,
+      );
+
+      expect(result.url, contains('tok_fallback_ua'));
+      expect(capturedTriggerHeaders?['referer'], isEmpty);
+      expect(requestCount, equals(2));
     });
 
     test('follows multi-hop redirects and still extracts token when cenc edge returns 403', () async {
@@ -395,7 +470,7 @@ void main() {
       expect(
         url,
         equals(
-          'http://127.0.0.1:${server.port}/tok_multihop_999/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+          'http://127.0.0.1:${server.port}/tok_multihop_999/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
         ),
       );
     });
@@ -406,7 +481,6 @@ void main() {
       final channel = buildChannel();
       final stream = channel.streamUrl.first;
 
-      // Concurrent calls trigger only one HTTP request
       final results = await Future.wait([
         service.resolve(channel: channel, stream: stream),
         service.resolve(channel: channel, stream: stream),
@@ -414,21 +488,18 @@ void main() {
       expect(results[0].url, equals(results[1].url));
       expect(requestCount, equals(1));
 
-      // Second call within TTL hits cache
       currentToken = 'tok_fresh_002';
       final cached = await service.resolve(channel: channel, stream: stream);
       expect(cached.url, contains('tok_fresh_001'));
       expect(requestCount, equals(1));
 
-      // Explicit invalidate fetches new token
       service.invalidate(channel, stream);
       final refreshed = await service.resolve(channel: channel, stream: stream);
       expect(refreshed.url, contains('tok_fresh_002'));
       expect(requestCount, equals(2));
 
-      // Advance clock past TTL -> fetches new token automatically
       currentToken = 'tok_fresh_003';
-      now = now.add(const Duration(minutes: 4));
+      now = now.add(const Duration(minutes: 6));
       final afterExpiry =
           await service.resolve(channel: channel, stream: stream);
       expect(afterExpiry.url, contains('tok_fresh_003'));
@@ -451,8 +522,8 @@ void main() {
       expect(requestCount, equals(2));
     });
 
-    test('fails fast on HTTP 403 without retrying and returns null in generateValidMpdUrl', () async {
-      currentToken = ''; // server responds 403 directly on trigger
+    test('returns null in generateValidMpdUrl when all profiles get 403', () async {
+      currentToken = '';
       final service = createService();
       final channel = buildChannel();
 
@@ -464,7 +535,8 @@ void main() {
               .having((e) => e.statusCode, 'statusCode', 403),
         ),
       );
-      expect(requestCount, equals(1));
+      // 2 header profiles tried once each
+      expect(requestCount, equals(2));
 
       final nullable = await service.generateValidMpdUrl(
         channel,
@@ -473,9 +545,12 @@ void main() {
       expect(nullable, isNull);
     });
 
-    test('throws missingConfig when base64_code is missing', () async {
+    test('throws missingConfig when base64_code is missing and mpd_suffix cannot be inferred', () async {
       final service = createService();
-      final channel = buildChannel(base64Code: null);
+      final channel = buildChannel(
+        base64Code: null,
+        suffix: '/custom/manifest.mpd',
+      );
 
       await expectLater(
         service.resolve(channel: channel, stream: channel.streamUrl.first),

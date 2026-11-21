@@ -148,10 +148,13 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _isFailoverInProgress = false;
       _serverTimeout?.cancel();
     } else if (_controller.retryCount != _lastObservedRetryCount) {
-      // Si el motor nativo está probando otro perfil de cabeceras HLS o extractor TS,
-      // extendemos la ventana del servidor para no cortar su recuperación en curso.
+      // Si el motor nativo está probando otro perfil de cabeceras o extractor,
+      // extendemos la ventana del servidor (máximo 2 veces para no quedar
+      // colgado indefinidamente en servidores caídos).
       _lastObservedRetryCount = _controller.retryCount;
-      _scheduleServerTimeout(const Duration(seconds: 9));
+      if (_controller.retryCount <= 2) {
+        _scheduleServerTimeout(const Duration(seconds: 9));
+      }
     }
 
     if (_controller.hasError &&
@@ -172,22 +175,29 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     // edge, regeneramos el token UNA vez (con cooldown) antes de conmutar.
     final current = _currentStream;
     if (current != null && current.isTokenized) {
-      final status = _controller.httpStatus;
-      final isTokenError = _controller.tokenExpired ||
-          status == 401 ||
-          status == 403 ||
-          status == 404 ||
-          status == 410;
-      final lastRefresh = _tokenRefreshAt[_serverIndex];
-      final canRefresh = lastRefresh == null ||
-          DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
-      if (isTokenError && canRefresh) {
-        _tokenRefreshAt[_serverIndex] = DateTime.now();
+      final errCode = _controller.errorCode ?? '';
+      if (errCode.startsWith('DRM_') || errCode == 'CLEARKEY_ERROR') {
         debugPrint(
-            '🔑 Token rechazado (HTTP $status) en servidor ${_serverIndex + 1}: regenerando…');
-        StreamTokenService.instance.invalidate(widget.channel, current);
-        await _playCurrentServer(forceRefresh: true);
-        return;
+            '🔐 Error de claves ClearKey en servidor tokenizado ${_serverIndex + 1} '
+            '($errCode): verifica que k1/k2 coincidan con el default_KID del MPD.');
+      } else {
+        final status = _controller.httpStatus;
+        final isTokenError = _controller.tokenExpired ||
+            status == 401 ||
+            status == 403 ||
+            status == 404 ||
+            status == 410;
+        final lastRefresh = _tokenRefreshAt[_serverIndex];
+        final canRefresh = lastRefresh == null ||
+            DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
+        if (isTokenError && canRefresh) {
+          _tokenRefreshAt[_serverIndex] = DateTime.now();
+          debugPrint(
+              '🔑 Token rechazado (HTTP $status) en servidor ${_serverIndex + 1}: regenerando…');
+          StreamTokenService.instance.invalidate(widget.channel, current);
+          await _playCurrentServer(forceRefresh: true);
+          return;
+        }
       }
     }
 
@@ -311,6 +321,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         !url.toLowerCase().contains('.mpd') &&
         !_currentStream!.isHls) {
       // Si es una página PHP / Web sin extensión directa ni DRM, resolver a M3U8 primero
+      _isResolvingSource = true;
+      if (mounted) setState(() {});
       try {
         if (_currentlyObservedSourcePage != null && _currentlyObservedSourcePage != cleanInitialUrl) {
           StreamUrlResolver.removeRenewalListener(_currentlyObservedSourcePage!, _onStreamAutoRenewed);
@@ -321,7 +333,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           url,
           headers: headers,
           forceRefresh: forceRefresh,
-        );
+        ).timeout(const Duration(seconds: 10));
         if (isStale()) return;
         if (resolved.url.isNotEmpty) {
           // Suscribirse a la renovación silenciosa de este servidor
@@ -349,7 +361,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
               ..addAll(updatedSmart);
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        if (isStale()) return;
+      } finally {
+        if (!isStale()) _isResolvingSource = false;
+      }
     }
 
     if (url.trim().isEmpty) {
