@@ -426,7 +426,10 @@ class SoccerCard {
     required this.timeToDisplay,
   });
 
-  bool get isRed => cardType.toLowerCase() == 'red';
+  bool get isRed {
+    final normalized = cardType.toLowerCase();
+    return normalized == 'red' || normalized == 'second_yellow';
+  }
 
   factory SoccerCard.fromJson(
     Map<String, dynamic> json, {
@@ -698,6 +701,7 @@ class SoccerMatch {
         state == 'FINISHED' ||
         state == 'FINAL' ||
         state == 'CANCELED' ||
+        state == 'CANCELLED' ||
         state == 'POSTPONED' ||
         state == 'SUSPENDED') {
       return true;

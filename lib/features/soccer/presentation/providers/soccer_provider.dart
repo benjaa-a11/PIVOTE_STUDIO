@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
@@ -15,6 +16,7 @@ class SoccerProvider extends ChangeNotifier {
   String? _error;
   Timer? _updateTimer;
   DateTime? _lastFetchedAt;
+  int _sessionGeneration = 0;
 
   // Estado por fecha seleccionada en la sección Fútbol ('today' o 'yyyy-MM-dd')
   String _selectedDateKey = 'today';
@@ -79,7 +81,12 @@ class SoccerProvider extends ChangeNotifier {
     return matches.where((m) => m.isLive).length;
   }
 
-  Future<void> refresh() {
+  Future<void> refresh() async {
+    if (_error != null ||
+        _dateError != null ||
+        AppRemoteConfigService.matchesApiUrl == null) {
+      await AppRemoteConfigService.load(forceRefresh: true);
+    }
     if (isViewingToday) {
       return fetchData(silent: _soccerData != null);
     }
@@ -93,12 +100,22 @@ class SoccerProvider extends ChangeNotifier {
 
   /// Arranca la carga de partidos y el refresco cada 15 s solo tras autenticar.
   Future<void> startAuthenticatedSession() async {
-    await fetchData();
+    final sessionGen = ++_sessionGeneration;
+    if (_soccerData == null && !_isLoading) {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+    }
+    await AppRemoteConfigService.load(forceRefresh: true);
+    if (sessionGen != _sessionGeneration) return;
+    await fetchData(silent: _soccerData != null);
+    if (sessionGen != _sessionGeneration) return;
     _startAutoUpdate();
   }
 
   /// Detiene el polling y limpia los partidos al cerrar sesión o ser revocado.
   void clearOnLogout() {
+    _sessionGeneration++;
     _updateTimer?.cancel();
     _updateTimer = null;
     _soccerData = null;
@@ -199,12 +216,13 @@ class SoccerProvider extends ChangeNotifier {
     });
   }
 
-  void retry() {
+  Future<void> retry() async {
+    await AppRemoteConfigService.load(forceRefresh: true);
     if (isViewingToday) {
-      fetchData();
+      await fetchData();
       _startAutoUpdate();
     } else {
-      selectDate(_selectedDateKey, forceRefresh: true);
+      await selectDate(_selectedDateKey, forceRefresh: true);
     }
   }
 

@@ -56,11 +56,22 @@ class AppRemoteConfigService {
 
   static Future<void> _executeLoad({required bool forceRefresh}) async {
     try {
-      final doc = await FirebaseService.appConfigDoc.get(
-        GetOptions(
-          source: forceRefresh ? Source.server : Source.serverAndCache,
-        ),
-      );
+      DocumentSnapshot<Map<String, dynamic>> doc;
+      try {
+        doc = await FirebaseService.appConfigDoc.get(
+          GetOptions(
+            source: forceRefresh ? Source.server : Source.serverAndCache,
+          ),
+        );
+      } on FirebaseException catch (e) {
+        if (forceRefresh && e.code == 'unavailable') {
+          doc = await FirebaseService.appConfigDoc.get(
+            const GetOptions(source: Source.cache),
+          );
+        } else {
+          rethrow;
+        }
+      }
       if (doc.exists && doc.data() != null) {
         _config = Map<String, dynamic>.from(doc.data()!);
         _loaded = true;
@@ -84,7 +95,9 @@ class AppRemoteConfigService {
       if (extra != null) ...extra,
     };
 
-    if (!sendAuthTokenToWorkers) return headers;
+    if (!sendAuthTokenToWorkers || !FirebaseService.isInitialized) {
+      return headers;
+    }
 
     try {
       final user = FirebaseAuth.instance.currentUser;
@@ -99,6 +112,13 @@ class AppRemoteConfigService {
     }
 
     return headers;
+  }
+
+  @visibleForTesting
+  static void setConfigForTesting(Map<String, dynamic> config) {
+    _config = Map<String, dynamic>.from(config);
+    _loaded = true;
+    _inFlightLoad = null;
   }
 
   /// Borra de memoria todas las URLs y claves al cerrar sesión o ser revocado.

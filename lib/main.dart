@@ -245,11 +245,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     final favoritesProvider = context.read<FavoritesProvider>();
     final activityService = context.read<AppActivityService>();
 
-    unawaited(AppRemoteConfigService.load(forceRefresh: true).then((_) {
-      if (mounted) {
-        unawaited(soccerProvider.startAuthenticatedSession());
-      }
-    }));
+    unawaited(soccerProvider.startAuthenticatedSession());
     unawaited(channelProvider.loadChannelsFromFirestore());
     unawaited(radioProvider.loadForAuthenticatedUser());
     unawaited(favoritesProvider.refreshFromFirestore());
