@@ -6,6 +6,7 @@ import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/app_typography.dart';
 
 import 'package:pivote/features/video/data/models/channel.dart';
+import 'package:pivote/features/video/data/services/stream_token_service.dart';
 import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
 import 'package:pivote/features/video/presentation/widgets/player_enums.dart';
@@ -58,6 +59,20 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   String? _currentlyObservedSourcePage;
   bool _isReResolvingCurrentServer = false;
 
+  /// Identificador incremental de cada carga: descarta resultados asíncronos
+  /// obsoletos (cambio de canal/servidor mientras se generaba un token).
+  int _playRequestId = 0;
+
+  /// True mientras se resuelve la URL (token / página) antes de `prepare`.
+  bool _isResolvingSource = false;
+
+  /// Mensaje de error amigable si falla la generación de token antes de `prepare`.
+  String? _resolutionErrorMessage;
+
+  /// Última regeneración de token por índice de servidor (anti-bucle 403).
+  final Map<int, DateTime> _tokenRefreshAt = {};
+  static const Duration _tokenRefreshCooldown = Duration(seconds: 45);
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +94,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _serverIndex = 0;
       _allServersFailed = false;
       _isFailoverInProgress = false;
+      _tokenRefreshAt.clear();
       _playCurrentServer();
     }
   }
@@ -138,7 +154,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _scheduleServerTimeout(const Duration(seconds: 9));
     }
 
-    if (_controller.hasError && !_isFailoverInProgress) {
+    if (_controller.hasError &&
+        !_isFailoverInProgress &&
+        !_isResolvingSource) {
       _handlePlaybackError();
       return;
     }
@@ -150,11 +168,35 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     if (_isFailoverInProgress || _disposed || !mounted) return;
     _serverTimeout?.cancel();
 
+    // Servidores tokenizados (mpd_suffix): ante token vencido o rechazo del
+    // edge, regeneramos el token UNA vez (con cooldown) antes de conmutar.
+    final current = _currentStream;
+    if (current != null && current.isTokenized) {
+      final status = _controller.httpStatus;
+      final isTokenError = _controller.tokenExpired ||
+          status == 401 ||
+          status == 403 ||
+          status == 404 ||
+          status == 410;
+      final lastRefresh = _tokenRefreshAt[_serverIndex];
+      final canRefresh = lastRefresh == null ||
+          DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
+      if (isTokenError && canRefresh) {
+        _tokenRefreshAt[_serverIndex] = DateTime.now();
+        debugPrint(
+            '🔑 Token rechazado (HTTP $status) en servidor ${_serverIndex + 1}: regenerando…');
+        StreamTokenService.instance.invalidate(widget.channel, current);
+        await _playCurrentServer(forceRefresh: true);
+        return;
+      }
+    }
+
     // Si el error es de token expirado o HTTP 401/403 y este servidor provino de una página
     // resoluble, intentamos re-resolverlo en caliente antes de cambiar de servidor.
     if ((_controller.tokenExpired || _controller.httpStatus == 401 || _controller.httpStatus == 403) &&
         _currentStream != null &&
         !_isReResolvingCurrentServer &&
+        !_currentStream!.isTokenized &&
         !_currentStream!.hasDrm) {
       final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
       if (cleanUrl.toLowerCase().contains('.php') || !cleanUrl.toLowerCase().contains('.m3u8')) {
@@ -213,8 +255,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
     _allServersFailed = false;
     _isFailoverInProgress = false;
+    _resolutionErrorMessage = null;
     _lastObservedRetryCount = 0;
     _serverTimeout?.cancel();
+    final requestId = ++_playRequestId;
+    bool isStale() => _disposed || requestId != _playRequestId;
 
     _currentStream = widget.channel.streamUrl[_serverIndex];
     final (cleanInitialUrl, pipeHeaders) =
@@ -227,10 +272,45 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       }),
     };
 
-    // Si es una página PHP / Web sin extensión directa ni DRM, resolver a M3U8 primero
-    if (!_currentStream!.hasDrm &&
+    if (_currentStream!.isTokenized) {
+      // Limpiar listener de renovación de páginas web si veníamos de otro servidor.
+      if (_currentlyObservedSourcePage != null) {
+        StreamUrlResolver.removeRenewalListener(
+            _currentlyObservedSourcePage!, _onStreamAutoRenewed);
+        _currentlyObservedSourcePage = null;
+      }
+
+      // Servidor automatizado: arma la URL MPD con un token fresco.
+      final stream = _currentStream!;
+      _isResolvingSource = true;
+      if (mounted) setState(() {});
+      try {
+        final tokenized = await StreamTokenService.instance.resolve(
+          channel: widget.channel,
+          stream: stream,
+          forceRefresh: forceRefresh,
+        );
+        if (isStale()) return;
+        url = tokenized.url;
+        headers
+          ..clear()
+          ..addAll(tokenized.headers);
+      } on StreamTokenException catch (e) {
+        if (isStale()) return;
+        debugPrint(
+            '❌ No se pudo generar token para servidor ${_serverIndex + 1}: $e');
+        _resolutionErrorMessage = e.userMessage;
+        _isResolvingSource = false;
+        _isFailoverInProgress = true;
+        _nextServer();
+        return;
+      } finally {
+        if (!isStale()) _isResolvingSource = false;
+      }
+    } else if (!_currentStream!.hasDrm &&
         !url.toLowerCase().contains('.mpd') &&
         !_currentStream!.isHls) {
+      // Si es una página PHP / Web sin extensión directa ni DRM, resolver a M3U8 primero
       try {
         if (_currentlyObservedSourcePage != null && _currentlyObservedSourcePage != cleanInitialUrl) {
           StreamUrlResolver.removeRenewalListener(_currentlyObservedSourcePage!, _onStreamAutoRenewed);
@@ -242,7 +322,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           headers: headers,
           forceRefresh: forceRefresh,
         );
-        if (_disposed) return;
+        if (isStale()) return;
         if (resolved.url.isNotEmpty) {
           // Suscribirse a la renovación silenciosa de este servidor
           if (_currentlyObservedSourcePage != cleanInitialUrl) {
@@ -270,6 +350,14 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           }
         }
       } catch (_) {}
+    }
+
+    if (url.trim().isEmpty) {
+      debugPrint(
+          '⚠️ Servidor ${_serverIndex + 1} sin URL utilizable — pasando al siguiente...');
+      _isFailoverInProgress = true;
+      _nextServer();
+      return;
     }
 
     // Iniciamos el timeout del servidor DESPUÉS de resolver la URL para darle
@@ -387,9 +475,10 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   @override
   Widget build(BuildContext context) {
-    final bool isVideoVisible = _controller.firstFrameRendered ||
-        _controller.isReady ||
-        _controller.isPlaying;
+    final bool isVideoVisible = !_isResolvingSource &&
+        (_controller.firstFrameRendered ||
+            _controller.isReady ||
+            _controller.isPlaying);
 
     // IMPORTANTE: Mantener SIEMPRE la misma estructura de árbol de widgets tanto en
     // retrato como en pantalla completa para que Flutter jamás desmonte el PlatformView
@@ -511,7 +600,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
               ),
               const SizedBox(height: 5),
               Text(
-                _controller.userMessage ??
+                (_controller.hasError ? _controller.userMessage : null) ??
+                    _resolutionErrorMessage ??
+                    _controller.userMessage ??
                     'No se pudo conectar con los servidores de este canal.',
                 style: AppFont.primary(
                   color: AppColors.slate,
@@ -530,7 +621,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                     _serverIndex = 0;
                     _allServersFailed = false;
                     _isFailoverInProgress = false;
-                    _playCurrentServer();
+                    _tokenRefreshAt.clear();
+                    _playCurrentServer(forceRefresh: true);
                   },
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: Padding(

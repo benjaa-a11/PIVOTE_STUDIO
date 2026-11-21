@@ -815,7 +815,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _selectedCameraId = id;
           _currentChannel = widget.channel.copyWith(
             name: "${widget.channel.name} - $nombre",
-            streamUrl: [StreamSource(url: url)],
+            streamUrl: id == -1
+                ? widget.channel.streamUrl
+                : [StreamSource(url: url)],
           );
         });
       },

@@ -50,6 +50,13 @@ class Channel {
   final String? evento; // Nombre del evento ("Gran Hermano 2026")
   final List<EventCamera>? camaras; // Arreglo de cámaras
 
+  /// Nombre interno del canal en Base64 (`base64_code` en Firestore).
+  /// Se usa para generar automáticamente el token de los streams `mpd_suffix`.
+  final String? base64Code;
+
+  /// Número de servidor de origen (`server_number` en Firestore: 3, 4, 5, 6, 7…).
+  final int? serverNumber;
+
   Channel({
     required this.id,
     required this.name,
@@ -65,7 +72,22 @@ class Channel {
     this.quality,
     this.evento,
     this.camaras,
+    this.base64Code,
+    this.serverNumber,
   });
+
+  /// True si al menos un servidor necesita token dinámico (`mpd_suffix`).
+  bool get hasTokenizedStreams => streamUrl.any((s) => s.isTokenized);
+
+  /// Constructor de conveniencia para documentos de Firestore que pasan el
+  /// `docId` por separado cuando `data['id']` no está definido.
+  factory Channel.fromFirestore(String docId, Map<String, dynamic> data) {
+    final hasExplicitId =
+        data['id'] != null && data['id'].toString().trim().isNotEmpty;
+    return Channel.fromJson(
+      hasExplicitId ? data : <String, dynamic>{...data, 'id': docId},
+    );
+  }
 
   factory Channel.fromJson(Map<String, dynamic> json) {
     List<String> logoUrls = [];
@@ -109,18 +131,15 @@ class Channel {
             if (rootHeaders != null) ...rootHeaders,
             if (s.headers != null) ...s.headers!,
           };
-          streams.add(StreamSource(
-            url: s.url,
-            k1: s.k1,
-            k2: s.k2,
-            label: s.label,
-            clearkeys: s.clearkeys,
-            headers: StreamSource.resolveSmartHeaders(
-              s.url,
-              mergedHeaders.isEmpty ? null : mergedHeaders,
-            ),
-            drmLicenseUri: s.drmLicenseUri,
-          ));
+          // Los streams tokenizados (mpd_suffix) no tienen URL fija: sus
+          // cabeceras inteligentes se resuelven al generar el token.
+          final resolvedHeaders = s.isTokenized
+              ? (mergedHeaders.isEmpty ? null : mergedHeaders)
+              : StreamSource.resolveSmartHeaders(
+                  s.url,
+                  mergedHeaders.isEmpty ? null : mergedHeaders,
+                );
+          streams.add(s.copyWith(headers: resolvedHeaders));
         }
       }
     } else if (json['streamUrl'] is String) {
@@ -141,22 +160,35 @@ class Channel {
       ];
     }
 
-    // Support external CLEARKEY format (e.g. ESPN / Flow format where URL and DRM are at root)
+    // Support external CLEARKEY / tokenized MPD format at root level
     final rootStreamUrl = json['original_url'] ?? json['url'];
+    final rootMpdSuffix =
+        StreamSource.normalizeMpdSuffix(json['mpd_suffix'] ?? json['mpdSuffix']);
     final drmLicenseUri = json['drm_license_uri']?.toString();
     if (streams.isEmpty &&
-        rootStreamUrl != null &&
-        rootStreamUrl.toString().isNotEmpty) {
+        ((rootStreamUrl != null && rootStreamUrl.toString().isNotEmpty) ||
+            rootMpdSuffix != null)) {
       Map<String, String>? clearkeys;
-      if (drmLicenseUri != null && drmLicenseUri.isNotEmpty) {
+      if (json['clearkeys'] is Map) {
+        clearkeys = Map<String, String>.from(
+          (json['clearkeys'] as Map).map(
+            (key, value) => MapEntry(key.toString(), value.toString()),
+          ),
+        );
+      } else if (drmLicenseUri != null && drmLicenseUri.isNotEmpty) {
         clearkeys = StreamSource.parseDrmLicenseUri(drmLicenseUri);
       }
-      final urlStr = rootStreamUrl.toString();
+      final urlStr = rootStreamUrl?.toString() ?? '';
       streams.add(StreamSource(
         url: urlStr,
+        k1: json['k1']?.toString(),
+        k2: json['k2']?.toString(),
         clearkeys: clearkeys,
-        headers: StreamSource.resolveSmartHeaders(urlStr, rootHeaders),
+        headers: rootMpdSuffix != null
+            ? rootHeaders
+            : StreamSource.resolveSmartHeaders(urlStr, rootHeaders),
         drmLicenseUri: drmLicenseUri,
+        mpdSuffix: rootMpdSuffix,
       ));
     }
 
@@ -195,6 +227,10 @@ class Channel {
       quality: json['quality'],
       evento: json['evento'],
       camaras: eventCameras,
+      base64Code: StreamSource.parseNonEmptyString(
+          json['base64_code'] ?? json['base64Code']),
+      serverNumber: StreamSource.parseServerNumber(
+          json['server_number'] ?? json['serverNumber']),
     );
   }
 
@@ -214,6 +250,8 @@ class Channel {
       if (quality != null) 'quality': quality,
       if (evento != null) 'evento': evento,
       if (camaras != null) 'camaras': camaras!.map((c) => c.toJson()).toList(),
+      if (base64Code != null) 'base64_code': base64Code,
+      if (serverNumber != null) 'server_number': serverNumber,
     };
   }
 
@@ -227,14 +265,15 @@ class Channel {
       if (t == 'hls') return StreamType.m3u8;
     }
 
-    // Priority 2: Check if the current stream has DRM keys (always DASH/MPD)
+    // Priority 2: Check if the current stream has DRM keys or is tokenized (always DASH/MPD)
     final currentStream = streamUrl.isNotEmpty
         ? streamUrl.firstWhere(
-            (s) => s.url == url,
+            (s) => s.url == url || (s.isTokenized && s.mpdSuffix == url),
             orElse: () => streamUrl.first,
           )
         : null;
-    if (currentStream != null && currentStream.hasDrm) {
+    if (currentStream != null &&
+        (currentStream.hasDrm || currentStream.isTokenized)) {
       return StreamType.dash;
     }
 
@@ -271,6 +310,8 @@ class Channel {
     String? quality,
     String? evento,
     List<EventCamera>? camaras,
+    String? base64Code,
+    int? serverNumber,
   }) {
     return Channel(
       id: id ?? this.id,
@@ -287,6 +328,8 @@ class Channel {
       quality: quality ?? this.quality,
       evento: evento ?? this.evento,
       camaras: camaras ?? this.camaras,
+      base64Code: base64Code ?? this.base64Code,
+      serverNumber: serverNumber ?? this.serverNumber,
     );
   }
 
@@ -309,6 +352,18 @@ class StreamSource {
       headers; // Custom HTTP headers (Origin, Referer, User-Agent, etc.)
   final String? drmLicenseUri; // Raw DRM license URI (kid:...,k:... or JSON)
 
+  /// Parte final y permanente del MPD (`mpd_suffix` en Firestore).
+  /// Ej: `/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd`.
+  /// Cuando está presente, la URL completa se arma en tiempo real con un
+  /// token fresco (ver `StreamTokenService`).
+  final String? mpdSuffix;
+
+  /// Override opcional por servidor de `base64_code` del canal.
+  final String? base64Code;
+
+  /// Override opcional por servidor de `server_number` del canal.
+  final int? serverNumber;
+
   StreamSource({
     required this.url,
     this.k1,
@@ -317,11 +372,95 @@ class StreamSource {
     this.clearkeys,
     this.headers,
     this.drmLicenseUri,
+    this.mpdSuffix,
+    this.base64Code,
+    this.serverNumber,
   });
+
+  /// True si este servidor requiere generar un token dinámico antes de reproducir.
+  bool get isTokenized => mpdSuffix != null && mpdSuffix!.isNotEmpty;
+
+  StreamSource copyWith({
+    String? url,
+    String? k1,
+    String? k2,
+    String? label,
+    Map<String, String>? clearkeys,
+    Map<String, String>? headers,
+    String? drmLicenseUri,
+    String? mpdSuffix,
+    String? base64Code,
+    int? serverNumber,
+  }) {
+    return StreamSource(
+      url: url ?? this.url,
+      k1: k1 ?? this.k1,
+      k2: k2 ?? this.k2,
+      label: label ?? this.label,
+      clearkeys: clearkeys ?? this.clearkeys,
+      headers: headers ?? this.headers,
+      drmLicenseUri: drmLicenseUri ?? this.drmLicenseUri,
+      mpdSuffix: mpdSuffix ?? this.mpdSuffix,
+      base64Code: base64Code ?? this.base64Code,
+      serverNumber: serverNumber ?? this.serverNumber,
+    );
+  }
+
+  /// Devuelve el string recortado o null si está vacío / no es escalar.
+  static String? parseNonEmptyString(dynamic value) {
+    if (value == null || value is Map || value is List) return null;
+    final str = value.toString().trim();
+    return str.isEmpty ? null : str;
+  }
+
+  /// Parsea `server_number` tolerando int, double o String ("6", "c6", "c6eds").
+  static int? parseServerNumber(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value > 0 ? value : null;
+    if (value is num) return value > 0 ? value.toInt() : null;
+    final match = RegExp(r'\d+').firstMatch(value.toString());
+    if (match == null) return null;
+    final parsed = int.tryParse(match.group(0)!);
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  /// Normaliza `mpd_suffix` a una ruta absoluta que empieza con `/`.
+  ///
+  /// Si por error se pega una URL completa (incluso con un token viejo
+  /// `tok_...`), se descarta el host y todo hasta el token inclusive, de modo
+  /// que sólo queda la parte permanente.
+  static String? normalizeMpdSuffix(dynamic raw) {
+    final str = parseNonEmptyString(raw);
+    if (str == null) return null;
+
+    String path = str;
+    final lower = str.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      final uri = Uri.tryParse(str);
+      if (uri == null) return null;
+      final segments = uri.pathSegments;
+      final tokIdx = segments.indexWhere((s) => s.startsWith('tok_'));
+      final kept = tokIdx >= 0 ? segments.sublist(tokIdx + 1) : segments;
+      path = '/${kept.join('/')}';
+      if (uri.hasQuery) path = '$path?${uri.query}';
+    } else {
+      // Ruta relativa que arranca con un token viejo: "tok_xxx/live/..."
+      final noLead = path.startsWith('/') ? path.substring(1) : path;
+      if (noLead.startsWith('tok_')) {
+        final slash = noLead.indexOf('/');
+        path = slash >= 0 ? noLead.substring(slash) : '';
+      }
+    }
+
+    if (path.isEmpty || path == '/') return null;
+    return path.startsWith('/') ? path : '/$path';
+  }
 
   factory StreamSource.fromJson(Map<String, dynamic> json) {
     final url = json['url'] ?? json['original_url'] ?? '';
     final drmLicenseUri = json['drm_license_uri']?.toString();
+    final mpdSuffix =
+        normalizeMpdSuffix(json['mpd_suffix'] ?? json['mpdSuffix']);
 
     // Parse clearkeys map from Firestore or from drm_license_uri if present
     Map<String, String>? parsedClearkeys;
@@ -342,10 +481,14 @@ class StreamSource {
       if (extractedHeaders != null) ...extractedHeaders,
       ...pipeHeaders,
     };
-    final parsedHeaders = resolveSmartHeaders(
-      cleanUrl,
-      mergedRaw.isEmpty ? null : mergedRaw,
-    );
+    // Si tiene `mpd_suffix`, no inyectar cabeceras inteligentes desde un `url`
+    // residual: StreamTokenService aplicará las cabeceras oficiales del origen.
+    final parsedHeaders = mpdSuffix != null
+        ? (mergedRaw.isEmpty ? null : mergedRaw)
+        : resolveSmartHeaders(
+            cleanUrl,
+            mergedRaw.isEmpty ? null : mergedRaw,
+          );
 
     return StreamSource(
       url: cleanUrl,
@@ -355,6 +498,11 @@ class StreamSource {
       clearkeys: parsedClearkeys,
       headers: parsedHeaders,
       drmLicenseUri: drmLicenseUri,
+      mpdSuffix: mpdSuffix,
+      base64Code:
+          parseNonEmptyString(json['base64_code'] ?? json['base64Code']),
+      serverNumber:
+          parseServerNumber(json['server_number'] ?? json['serverNumber']),
     );
   }
 
@@ -404,6 +552,9 @@ class StreamSource {
         return 'Cookie';
       case 'authorization':
         return 'Authorization';
+      case 'x-flow-origin':
+      case 'x_flow_origin':
+        return 'X-Flow-Origin';
       default:
         return trimmed;
     }
@@ -543,6 +694,9 @@ class StreamSource {
     if (drmLicenseUri != null && drmLicenseUri!.isNotEmpty) {
       map['drm_license_uri'] = drmLicenseUri;
     }
+    if (isTokenized) map['mpd_suffix'] = mpdSuffix;
+    if (base64Code != null) map['base64_code'] = base64Code;
+    if (serverNumber != null) map['server_number'] = serverNumber;
     return map;
   }
 
@@ -665,11 +819,12 @@ class StreamSource {
     return null;
   }
 
-  /// Returns true if this is a DASH stream (detected by URL or DRM keys)
-  bool get isDash => url.contains('.mpd') || hasDrm;
+  /// Returns true if this is a DASH stream (detected by URL, DRM keys or mpd_suffix)
+  bool get isDash => isTokenized || url.contains('.mpd') || hasDrm;
 
   /// Returns true if this is an HLS stream
   bool get isHls {
+    if (isTokenized) return false;
     final lower = url.toLowerCase();
     return lower.contains('.m3u8') ||
         lower.contains('.m3u') ||
