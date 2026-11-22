@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,14 +7,12 @@ import 'package:pivote/features/video/data/services/stream_token_service.dart';
 
 void main() {
   group('Channel & StreamSource tokenized MPD parsing', () {
-    test('parses Firestore tokenized channel with base64_code, server_number, k1, k2, mpd_suffix', () {
+    test('parses Firestore tokenized channel with k1, k2, mpd_suffix (no base64_code/server_number needed)', () {
       final json = {
         'id': 'espn2_auto',
         'name': 'ESPN 2',
         'category': 'Deportes',
         'logoUrl': ['https://example.com/espn2.png'],
-        'base64_code': 'RVNQTjJfQXJn',
-        'server_number': 6,
         'streamUrl': [
           {
             'k1': 'd079ffa3757e8335611fc48be6ba47ff',
@@ -28,8 +25,6 @@ void main() {
       final channel = Channel.fromJson(json);
 
       expect(channel.id, equals('espn2_auto'));
-      expect(channel.base64Code, equals('RVNQTjJfQXJn'));
-      expect(channel.serverNumber, equals(6));
       expect(channel.hasTokenizedStreams, isTrue);
       expect(channel.streamUrl, hasLength(1));
 
@@ -56,10 +51,8 @@ void main() {
         equals(StreamType.dash),
       );
 
-      // Round-trip serialization preserves new fields
+      // Round-trip serialization preserves mpd_suffix
       final reparsed = Channel.fromJson(channel.toJson());
-      expect(reparsed.base64Code, equals('RVNQTjJfQXJn'));
-      expect(reparsed.serverNumber, equals(6));
       expect(
         reparsed.streamUrl.first.mpdSuffix,
         equals('/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd'),
@@ -69,8 +62,6 @@ void main() {
     test('supports Channel.fromFirestore with docId fallback', () {
       final channel = Channel.fromFirestore('doc_espn2', {
         'name': 'ESPN 2',
-        'base64_code': 'RVNQTjJfQXJn',
-        'server_number': '6',
         'streamUrl': [
           {
             'k1': 'd079ffa3757e8335611fc48be6ba47ff',
@@ -81,7 +72,6 @@ void main() {
       });
 
       expect(channel.id, equals('doc_espn2'));
-      expect(channel.serverNumber, equals(6));
       expect(
         channel.streamUrl.first.mpdSuffix,
         equals('/live/c6eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd'),
@@ -92,8 +82,6 @@ void main() {
       final channel = Channel.fromJson({
         'id': 'mixed_channel',
         'name': 'ESPN 2 Mix',
-        'base64_code': 'RVNQTjJfQXJn',
-        'server_number': 6,
         'streamUrl': [
           {
             'label': 'Auto Token',
@@ -170,7 +158,7 @@ void main() {
   });
 
   group('StreamTokenService pure helpers', () {
-    test('decodes base64_code with or without padding and builds trigger URL', () {
+    test('decodes base64_code with or without padding (legacy helper)', () {
       expect(
         StreamTokenService.decodeChannelCode('RVNQTjJfQXJn'),
         equals('ESPN2_Arg'),
@@ -183,43 +171,36 @@ void main() {
         StreamTokenService.decodeChannelCode('VHlDX1Nwb3J0cw'),
         equals('TyC_Sports'),
       );
+    });
+
+    test('fixedTriggerUrl is always the Viajar URL', () {
       expect(
-        StreamTokenService.buildTriggerUrl(3, 'ESPN2HD'),
+        StreamTokenService.fixedTriggerUrl,
         equals(
-          'https://chromecast.cvattv.com.ar/live/c3eds/ESPN2HD/SA_Live_dash_cenc/ESPN2HD.mpd',
+          'https://chromecast.cvattv.com.ar/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
         ),
       );
     });
 
-    test('infers server_number and channelName from mpd_suffix as zero-config fallback', () {
+    test('trigger URL is always the same regardless of channel mpd_suffix', () {
+      final service = StreamTokenService();
+
+      // The trigger URI is always Viajar, regardless of channel
+      expect(
+        service.triggerUri,
+        equals(Uri.parse(
+          'https://chromecast.cvattv.com.ar/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
+        )),
+      );
+    });
+
+    test('infers server_number and channelName from mpd_suffix (legacy helper)', () {
       final inferred = StreamTokenService.inferFromMpdSuffix(
         '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
       );
       expect(inferred, isNotNull);
       expect(inferred!.serverNumber, equals(3));
       expect(inferred.channelName, equals('ESPN2HD'));
-
-      final channel = Channel(
-        id: 'auto_infer',
-        name: 'ESPN 2 HD',
-        category: 'Deportes',
-        logoUrl: const [],
-        description: '',
-        streamUrl: [
-          StreamSource(
-            url: '',
-            mpdSuffix: '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
-          ),
-        ],
-      );
-
-      expect(
-        StreamTokenService.instance
-            .triggerUrlFor(channel, channel.streamUrl.first),
-        equals(
-          'https://chromecast.cvattv.com.ar/live/c3eds/ESPN2HD/SA_Live_dash_cenc/ESPN2HD.mpd',
-        ),
-      );
     });
 
     test('rejects invalid base64 or path traversal payloads', () {
@@ -268,9 +249,58 @@ void main() {
         ),
       );
     });
+
+    test('composeMpdUrl swaps mpd_suffix while preserving host+token', () {
+      // Simulates: get token from Viajar redirect, then swap suffix for ESPN
+      final grant = StreamTokenGrant(
+        scheme: 'https',
+        authority: 'edge-live02-sl.cvattv.com.ar',
+        token: 'tok_eyJhbGciOiJIUzUxMiJ9.eyJleHAiOiIxNzk1NTAyMzI2In0.sig',
+        obtainedAt: DateTime(2026, 1, 1),
+      );
+
+      // ESPN2 suffix
+      expect(
+        StreamTokenService.composeMpdUrl(
+          grant,
+          '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+        ),
+        equals(
+          'https://edge-live02-sl.cvattv.com.ar/'
+          'tok_eyJhbGciOiJIUzUxMiJ9.eyJleHAiOiIxNzk1NTAyMzI2In0.sig'
+          '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+        ),
+      );
+
+      // TyC Sports suffix
+      expect(
+        StreamTokenService.composeMpdUrl(
+          grant,
+          '/live/c6eds/TyCSports/SA_Live_dash_enc/TyCSports.mpd',
+        ),
+        equals(
+          'https://edge-live02-sl.cvattv.com.ar/'
+          'tok_eyJhbGciOiJIUzUxMiJ9.eyJleHAiOiIxNzk1NTAyMzI2In0.sig'
+          '/live/c6eds/TyCSports/SA_Live_dash_enc/TyCSports.mpd',
+        ),
+      );
+
+      // Viajar suffix (original from redirect - would work too)
+      expect(
+        StreamTokenService.composeMpdUrl(
+          grant,
+          '/live/c6eds/Viajar/SA_Live_dash_enc/Viajar.mpd',
+        ),
+        equals(
+          'https://edge-live02-sl.cvattv.com.ar/'
+          'tok_eyJhbGciOiJIUzUxMiJ9.eyJleHAiOiIxNzk1NTAyMzI2In0.sig'
+          '/live/c6eds/Viajar/SA_Live_dash_enc/Viajar.mpd',
+        ),
+      );
+    });
   });
 
-  group('StreamTokenService HTTP redirect, NEA-CDN-SW header rules & caching', () {
+  group('StreamTokenService HTTP redirect — fixed Viajar trigger, global cache', () {
     late HttpServer server;
     late int requestCount;
     late String currentToken;
@@ -281,8 +311,6 @@ void main() {
     Map<String, String>? capturedTriggerHeaders;
 
     Channel buildChannel({
-      String? base64Code = 'RVNQTjJIRA==',
-      int? serverNumber = 3,
       String suffix = '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
       Map<String, String>? streamHeaders,
     }) {
@@ -292,8 +320,6 @@ void main() {
         category: 'Deportes',
         logoUrl: const [],
         description: '',
-        base64Code: base64Code,
-        serverNumber: serverNumber,
         streamUrl: [
           StreamSource(
             url: '',
@@ -319,7 +345,7 @@ void main() {
       server.listen((HttpRequest req) async {
         final path = req.uri.path;
 
-        // 1. Trigger endpoint (simula comportamiento real de NEA-CDN-SW)
+        // 1. Trigger endpoint (simulates fixed Viajar URL behavior)
         if (path.startsWith('/live/')) {
           requestCount++;
           final xFlow = req.headers.value('X-Flow-Origin');
@@ -397,17 +423,20 @@ void main() {
       await server.close(force: true);
     });
 
+    /// Creates a service that uses the local test server as trigger URL.
+    /// The trigger URL is FIXED (always /live/c6eds/Viajar/...) regardless
+    /// of the channel being resolved.
     StreamTokenService createService({DateTime Function()? clock}) {
       return StreamTokenService(
-        triggerUriBuilder: (serverNumber, channelName) => Uri.http(
+        triggerUri: Uri.http(
           '127.0.0.1:${server.port}',
-          '/live/c${serverNumber}eds/$channelName/SA_Live_dash_cenc/$channelName.mpd',
+          '/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
         ),
         clock: clock,
       );
     }
 
-    test('strips X-Flow-Origin and Origin on trigger so NEA-CDN-SW returns 302 with tok_', () async {
+    test('uses FIXED Viajar trigger URL for any channel, strips Origin/X-Flow-Origin', () async {
       final service = createService();
       final channel = buildChannel(
         streamHeaders: {
@@ -421,6 +450,7 @@ void main() {
         stream: channel.streamUrl.first,
       );
 
+      // The final URL uses the channel's mpd_suffix, NOT Viajar's
       expect(
         result.url,
         equals(
@@ -435,6 +465,43 @@ void main() {
       );
       expect(capturedTriggerHeaders?['user-agent'], contains('Chrome/123'));
       expect(requestCount, equals(1));
+    });
+
+    test('same token is reused across DIFFERENT channels (global cache)', () async {
+      final service = createService();
+
+      final espn = buildChannel(
+        suffix: '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+      final tyc = buildChannel(
+        suffix: '/live/c6eds/TyCSports/SA_Live_dash_enc/TyCSports.mpd',
+      );
+
+      final espnResult = await service.resolve(
+        channel: espn,
+        stream: espn.streamUrl.first,
+      );
+      final tycResult = await service.resolve(
+        channel: tyc,
+        stream: tyc.streamUrl.first,
+      );
+
+      // Only ONE request to the trigger, token shared
+      expect(requestCount, equals(1));
+
+      // Different final URLs with the correct mpd_suffix
+      expect(
+        espnResult.url,
+        contains('/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd'),
+      );
+      expect(
+        tycResult.url,
+        contains('/live/c6eds/TyCSports/SA_Live_dash_enc/TyCSports.mpd'),
+      );
+
+      // Same token prefix in both
+      expect(espnResult.url, contains('tok_fresh_001'));
+      expect(tycResult.url, contains('tok_fresh_001'));
     });
 
     test('falls back to minimal UA-only profile if trigger returns 403 with Referer', () async {
@@ -545,11 +612,49 @@ void main() {
       expect(nullable, isNull);
     });
 
-    test('throws missingConfig when base64_code is missing and mpd_suffix cannot be inferred', () async {
+    test('only needs mpd_suffix — no base64_code or server_number required', () async {
       final service = createService();
-      final channel = buildChannel(
-        base64Code: null,
-        suffix: '/custom/manifest.mpd',
+
+      // Channel with ONLY mpd_suffix — no base64_code, no server_number
+      final channel = Channel(
+        id: 'minimal',
+        name: 'Canal Minimo',
+        category: 'Test',
+        logoUrl: const [],
+        description: '',
+        streamUrl: [
+          StreamSource(
+            url: '',
+            mpdSuffix: '/live/c6eds/CanalMinimo/SA_Live_dash_enc/CanalMinimo.mpd',
+          ),
+        ],
+      );
+
+      final result = await service.resolve(
+        channel: channel,
+        stream: channel.streamUrl.first,
+      );
+
+      expect(
+        result.url,
+        equals(
+          'http://127.0.0.1:${server.port}/tok_fresh_001/live/c6eds/CanalMinimo/SA_Live_dash_enc/CanalMinimo.mpd',
+        ),
+      );
+      expect(requestCount, equals(1));
+    });
+
+    test('throws missingConfig when mpd_suffix is missing', () async {
+      final service = createService();
+      final channel = Channel(
+        id: 'no_suffix',
+        name: 'Sin Suffix',
+        category: 'Test',
+        logoUrl: const [],
+        description: '',
+        streamUrl: [
+          StreamSource(url: 'https://example.com/something.mpd'),
+        ],
       );
 
       await expectLater(
