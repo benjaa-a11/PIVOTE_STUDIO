@@ -8,17 +8,24 @@ import 'package:pivote/features/video/data/models/channel.dart';
 // ════════════════════════════════════════════════════════════════════════════
 // StreamTokenService — Generador automático de URLs MPD tokenizadas.
 //
-// Flujo para un servidor con `mpd_suffix`:
+// Flujo para un servidor con `mpd_suffix` (INVARIANTE: la URL trigger es
+// SIEMPRE la misma; no depende del canal, del `base64_code` ni del
+// `server_number`):
 //   1. Dispara UNA SOLA petición a la URL fija canónica de Viajar:
 //      `https://chromecast.cvattv.com.ar/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd`
-//      Esa URL devuelve un 503 (Service Unavailable) que redirige
-//      automáticamente a un edge con un token JWT fresco:
-//      `https://edge-liveXX-YY.cvattv.com.ar/tok_<JWT>/live/c6eds/Viajar/...`
-//   2. De la URL de redirección se extraen el **host** (edge) y el **token**
-//      (`tok_…`). NO se necesita `base64_code` ni `server_number`.
-//   3. Compone la URL final reemplazando el final por el `mpd_suffix`
-//      propio de cada canal:
+//      El CDN responde 302 (o 503 con cabecera `Location`, según el cliente)
+//      y apunta a un edge con un token JWT fresco:
+//      `https://edge-liveXX-YY.cvattv.com.ar/tok_<JWT>/live/c6eds/Viajar/SA_Live_dash_enc/Viajar.mpd`
+//   2. De esa redirección se toman SOLO el **host** (edge) y el **token**
+//      (`tok_…`). El tramo `/live/.../Viajar.mpd` se descarta por completo.
+//   3. Se compone la URL final con el `mpd_suffix` del canal:
 //      `https://<edge-host>/<tok_…>/<mpd_suffix_del_canal>`
+//
+// El sufijo puede venir explícito en Firestore (`mpd_suffix`) o inferirse
+// automáticamente en `StreamSource.fromJson` desde un `url` que contenga
+// solamente la ruta (`/live/c3eds/ESPN2HD/.../ESPN2HD.mpd`) o desde una URL
+// completa de Flow con un `tok_` viejo. Las URLs completas sin token y los
+// links `.m3u8` NO se modifican.
 //
 // Escalabilidad y resiliencia:
 //   • Caché GLOBAL del grant (host+token) compartido por todos los canales,
@@ -33,7 +40,6 @@ import 'package:pivote/features/video/data/models/channel.dart';
 /// Motivo tipado de fallo para que el failover y la UI decidan la acción.
 enum StreamTokenFailure {
   missingConfig,
-  invalidBase64,
   network,
   timeout,
   httpError,
@@ -70,7 +76,6 @@ class StreamTokenException implements Exception {
       case StreamTokenFailure.noToken:
         return 'El canal no entregó un token válido en este momento.';
       case StreamTokenFailure.missingConfig:
-      case StreamTokenFailure.invalidBase64:
         return 'Configuración incompleta para este servidor.';
       case StreamTokenFailure.unsupportedPlatform:
         return 'Este formato no está disponible en esta plataforma.';
@@ -124,15 +129,11 @@ class StreamTokenGrant {
   }
 }
 
-/// Firma del builder de URI trigger para testing/inyección.
-typedef TriggerUriBuilder = Uri Function(int serverNumber, String channelName);
-
 class StreamTokenService {
+  /// [triggerUri] sólo se inyecta en tests (servidor HTTP local). En producción
+  /// se usa [_defaultTriggerUri], que es la URL fija de Viajar.
   StreamTokenService({
     Uri? triggerUri,
-    @Deprecated('Ya no se usa: la URL trigger es fija (Viajar). '
-        'Usar triggerUri en su lugar.')
-    TriggerUriBuilder? triggerUriBuilder,
     this.requestTimeout = defaultRequestTimeout,
     this.tokenCacheTtl = defaultTokenCacheTtl,
     this.maxRedirects = defaultMaxRedirects,
@@ -140,8 +141,6 @@ class StreamTokenService {
     HttpClient Function()? httpClientFactory,
     DateTime Function()? clock,
   })  : _triggerUri = triggerUri ?? _defaultTriggerUri,
-        // Mantener compatibilidad con tests existentes que inyectan el builder
-        _legacyTriggerUriBuilder = triggerUriBuilder,
         _httpClientFactory = httpClientFactory ?? HttpClient.new,
         _clock = clock ?? DateTime.now;
 
@@ -151,20 +150,17 @@ class StreamTokenService {
   // ── Configuración por defecto ───────────────────────────────────────────
   static const String triggerHost = 'chromecast.cvattv.com.ar';
 
-  /// URL trigger fija: siempre Viajar. Genera un 503 que redirige al edge
-  /// con un token JWT fresco válido para cualquier canal.
+  /// URL trigger fija: siempre Viajar. El CDN responde 302 (o 503 con
+  /// `Location`) y entrega un token JWT válido para cualquier canal.
   static final Uri _defaultTriggerUri = Uri.https(
     triggerHost,
     '/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
   );
 
-  @Deprecated('Ya no se necesita: el trigger es siempre Viajar.')
-  static const int defaultServerNumber = 3;
   static const Duration defaultRequestTimeout = Duration(seconds: 10);
   static const Duration defaultTokenCacheTtl = Duration(minutes: 5);
   static const int defaultMaxRedirects = 6;
   static const int defaultMaxAttempts = 2;
-  static const int _maxCacheEntries = 64;
 
   static const String defaultUserAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -187,14 +183,7 @@ class StreamTokenService {
     'User-Agent': defaultUserAgent,
   };
 
-  /// Cabeceras que disparan `403 Token required` en el endpoint trigger.
-  static const Set<String> _forbiddenTriggerHeaders = {
-    'x-flow-origin',
-    'origin',
-  };
-
   final Uri _triggerUri;
-  final TriggerUriBuilder? _legacyTriggerUriBuilder;
   final Duration requestTimeout;
   final Duration tokenCacheTtl;
   final int maxRedirects;
@@ -216,7 +205,9 @@ class StreamTokenService {
   /// efectivas para [stream].
   ///
   /// La petición trigger es SIEMPRE la URL fija de Viajar; sólo se necesita
-  /// el `mpd_suffix` del canal para componer la URL final.
+  /// el `mpd_suffix` del canal para componer la URL final. Éste puede estar
+  /// escrito en Firestore o haberse inferido automáticamente desde un `url`
+  /// con sólo la ruta (ver `StreamSource.resolveMpdSuffix`).
   /// Ya NO se necesitan `base64_code` ni `server_number`.
   /// Lanza [StreamTokenException] si no puede generarse.
   Future<TokenizedStream> resolve({
@@ -234,7 +225,7 @@ class StreamTokenService {
 
     if (forceRefresh) _globalGrant = null;
 
-    final grant = await _getGlobalGrant(stream, forceRefresh: forceRefresh);
+    final grant = await _getGlobalGrant(forceRefresh: forceRefresh);
     final url = composeMpdUrl(grant, suffix);
 
     final basePlayback = _buildPlaybackHeaders(stream);
@@ -290,109 +281,10 @@ class StreamTokenService {
   /// URI trigger como string.
   String get triggerUrlString => _triggerUri.toString();
 
-  /// Mantiene la firma legacy para retrocompatibilidad de tests que ya
-  /// llaman `triggerUriFor(channel, stream)`.
-  @Deprecated('El trigger ya no depende del canal. Usar `triggerUri` directamente.')
-  Uri triggerUriFor(Channel channel, StreamSource stream) {
-    // Si hay un legacy builder inyectado (tests), usarlo.
-    if (_legacyTriggerUriBuilder != null) {
-      final inferred = inferFromMpdSuffix(stream.mpdSuffix);
-      final rawCode = stream.base64Code ?? channel.base64Code;
-      final String channelName;
-      if (rawCode != null && rawCode.trim().isNotEmpty) {
-        channelName = decodeChannelCode(rawCode);
-      } else if (inferred?.channelName != null) {
-        channelName = inferred!.channelName;
-      } else {
-        throw StreamTokenException(
-          StreamTokenFailure.missingConfig,
-          'El canal "${channel.name}" no tiene base64_code ni un mpd_suffix inferible.',
-        );
-      }
-      // ignore: deprecated_member_use_from_same_package
-      final server = stream.serverNumber ?? channel.serverNumber ?? inferred?.serverNumber ?? defaultServerNumber;
-      return _legacyTriggerUriBuilder!(server, channelName);
-    }
-    return _triggerUri;
-  }
-
-  /// URL disparador como string para [stream] dentro de [channel].
-  @Deprecated('El trigger ya no depende del canal. Usar `triggerUrlString` directamente.')
-  String triggerUrlFor(Channel channel, StreamSource stream) =>
-      // ignore: deprecated_member_use_from_same_package
-      triggerUriFor(channel, stream).toString();
-
   // ── Helpers puros (testeables) ──────────────────────────────────────────
-
-  /// Decodifica `base64_code` (acepta base64 estándar o url-safe, con o sin
-  /// padding) y valida que el resultado sea un nombre de canal seguro.
-  static String decodeChannelCode(String code) {
-    var b64 = code.trim().replaceAll('-', '+').replaceAll('_', '/');
-    b64 = b64.replaceAll(RegExp(r'\s'), '');
-    if (b64.isEmpty) {
-      throw const StreamTokenException(
-        StreamTokenFailure.invalidBase64,
-        'base64_code vacío.',
-      );
-    }
-    while (b64.length % 4 != 0) {
-      b64 += '=';
-    }
-    String decoded;
-    try {
-      decoded = utf8.decode(base64.decode(b64)).trim();
-    } catch (_) {
-      throw StreamTokenException(
-        StreamTokenFailure.invalidBase64,
-        'base64_code inválido: "$code".',
-      );
-    }
-    if (!RegExp(r'^[A-Za-z0-9_.\-+]+$').hasMatch(decoded)) {
-      throw StreamTokenException(
-        StreamTokenFailure.invalidBase64,
-        'base64_code decodifica a un nombre no válido: "$decoded".',
-      );
-    }
-    return decoded;
-  }
-
-  /// Extrae `(serverNumber, channelName)` de un `mpd_suffix` con formato
-  /// estándar `/live/c<N>eds/<Canal>/...` como respaldo cero-configuración.
-  static ({int serverNumber, String channelName})? inferFromMpdSuffix(
-    String? mpdSuffix,
-  ) {
-    if (mpdSuffix == null || mpdSuffix.isEmpty) return null;
-    final match = RegExp(
-      r'^/?live/c(\d+)eds/([A-Za-z0-9_.\-+]+)/',
-      caseSensitive: false,
-    ).firstMatch(mpdSuffix.trim());
-    if (match == null) return null;
-    final server = int.tryParse(match.group(1)!);
-    final name = match.group(2);
-    if (server == null || server <= 0 || name == null || name.isEmpty) {
-      return null;
-    }
-    return (serverNumber: server, channelName: name);
-  }
-
-  /// URI trigger por defecto (siempre Viajar).
-  @Deprecated('Usar _defaultTriggerUri directamente. Este método se mantiene '
-      'solo para retrocompatibilidad de tests.')
-  static Uri defaultTriggerUri(int serverNumber, String channelName) =>
-      Uri.https(
-        triggerHost,
-        '/live/c${serverNumber}eds/$channelName/'
-        'SA_Live_dash_cenc/$channelName.mpd',
-      );
 
   /// URL trigger fija de Viajar como String (uso directo).
   static String get fixedTriggerUrl => _defaultTriggerUri.toString();
-
-  /// URL trigger por defecto en formato String (legacy).
-  @Deprecated('Usar fixedTriggerUrl. Ya no se necesita serverNumber ni channelName.')
-  static String buildTriggerUrl(int serverNumber, String channelName) =>
-      // ignore: deprecated_member_use_from_same_package
-      defaultTriggerUri(serverNumber, channelName).toString();
 
   /// Devuelve el segmento `tok_...` de [uri] o null.
   static String? extractToken(Uri uri) {
@@ -429,6 +321,35 @@ class StreamTokenService {
     }
   }
 
+  /// Extrae de una URL de redirección TODO lo que necesitamos: el host del
+  /// edge y el token `tok_…`. El resto del path (el `Viajar.mpd` del trigger)
+  /// se ignora porque se reemplazará por el `mpd_suffix` del canal.
+  ///
+  /// Normaliza el puerto por defecto (`https://host:443` → `host`) y lee la
+  /// expiración real del JWT cuando está disponible. Devuelve `null` si la
+  /// URI no contiene un token.
+  static StreamTokenGrant? grantFromRedirect(
+    Uri uri, {
+    DateTime? obtainedAt,
+  }) {
+    final token = extractToken(uri);
+    if (token == null) return null;
+
+    final scheme = uri.scheme.isEmpty ? 'https' : uri.scheme;
+    final isDefaultPort = (scheme == 'https' && uri.port == 443) ||
+        (scheme == 'http' && uri.port == 80);
+    final authority =
+        (uri.hasPort && !isDefaultPort) ? '${uri.host}:${uri.port}' : uri.host;
+
+    return StreamTokenGrant(
+      scheme: scheme,
+      authority: authority,
+      token: token,
+      obtainedAt: obtainedAt ?? DateTime.now(),
+      expiresAt: extractTokenExpiry(token),
+    );
+  }
+
   /// Une el prefijo dinámico (`https://<host>/<tok_...>`) con el sufijo
   /// permanente de Firestore (`mpd_suffix`).
   static String composeMpdUrl(StreamTokenGrant grant, String mpdSuffix) {
@@ -438,24 +359,15 @@ class StreamTokenService {
 
   // ── Internos ────────────────────────────────────────────────────────────
 
-  /// Cabeceras para el trigger: omite `X-Flow-Origin` y `Origin` para evitar
-  /// `403 Token required` en NEA-CDN-SW.
-  Map<String, String> _buildTriggerHeaders(StreamSource stream) {
-    final merged = <String, String>{...defaultTriggerHeaders};
-    stream.headers?.forEach((k, v) {
-      final norm = StreamSource.normalizeHeaderKey(k);
-      final trimmed = v.trim();
-      if (trimmed.isNotEmpty &&
-          !_forbiddenTriggerHeaders.contains(norm.toLowerCase())) {
-        merged[norm] = trimmed;
-      }
-    });
-    return merged;
-  }
+  /// Cabeceras del trigger: son FIJAS. Nunca se mezclan cabeceras del canal
+  /// (ni `X-Flow-Origin` ni `Origin`) porque NEA-CDN-SW responde
+  /// `403 Token required`.
+  Map<String, String> _buildTriggerHeaders() =>
+      Map<String, String>.from(defaultTriggerHeaders);
 
   /// Perfiles de respaldo en caso de que el trigger rechace con 403.
-  List<Map<String, String>> _triggerHeaderProfiles(StreamSource stream) {
-    final primary = _buildTriggerHeaders(stream);
+  List<Map<String, String>> _triggerHeaderProfiles() {
+    final primary = _buildTriggerHeaders();
     final minimalUa = <String, String>{
       'User-Agent': primary['User-Agent'] ?? defaultUserAgent,
     };
@@ -475,10 +387,7 @@ class StreamTokenService {
 
   /// Obtiene el grant global (host + token), reutilizando el que esté en caché
   /// si aún es válido, o pidiendo uno nuevo a la URL fija de Viajar.
-  Future<StreamTokenGrant> _getGlobalGrant(
-    StreamSource stream, {
-    bool forceRefresh = false,
-  }) {
+  Future<StreamTokenGrant> _getGlobalGrant({bool forceRefresh = false}) {
     final now = _clock();
 
     // 1. Caché válida
@@ -491,27 +400,15 @@ class StreamTokenService {
     // 2. Petición en vuelo (deduplicación)
     if (_inFlightGlobal != null) return _inFlightGlobal!;
 
-    // 3. Disparar petición nueva
-    final effectiveTriggerUri =
-        _legacyTriggerUriBuilder != null ? _resolveLegacyTrigger(stream) : _triggerUri;
-    final profiles = _triggerHeaderProfiles(stream);
-    final future = _fetchWithRetry(effectiveTriggerUri, profiles).then((grant) {
+    // 3. Disparar petición nueva a la URL FIJA de Viajar. El canal no interviene.
+    final profiles = _triggerHeaderProfiles();
+    final future = _fetchWithRetry(_triggerUri, profiles).then((grant) {
       _globalGrant = grant;
       return grant;
     }).whenComplete(() => _inFlightGlobal = null);
 
     _inFlightGlobal = future;
     return future;
-  }
-
-  /// Resuelve la URI trigger usando el legacy builder (para tests existentes).
-  Uri _resolveLegacyTrigger(StreamSource stream) {
-    // Con legacy builder, intentamos inferir canal y servidor del mpd_suffix.
-    final inferred = inferFromMpdSuffix(stream.mpdSuffix);
-    final channelName = inferred?.channelName ?? 'Viajar';
-    // ignore: deprecated_member_use_from_same_package
-    final server = stream.serverNumber ?? inferred?.serverNumber ?? defaultServerNumber;
-    return _legacyTriggerUriBuilder!(server, channelName);
   }
 
   Future<StreamTokenGrant> _fetchWithRetry(
@@ -569,7 +466,7 @@ class StreamTokenService {
 
       for (var hop = 0; hop <= maxRedirects; hop++) {
         final req = await client.getUrl(uri).timeout(requestTimeout);
-        req.followRedirects = false; // Manual: capturamos el 302 Location
+        req.followRedirects = false; // Manual: capturamos el Location
         headers.forEach(
           (k, v) => req.headers.set(k, v, preserveHeaderCase: true),
         );
@@ -577,41 +474,49 @@ class StreamTokenService {
 
         final res = await req.close().timeout(requestTimeout);
         final status = res.statusCode;
+        final location = res.headers.value(HttpHeaders.locationHeader);
+        final isRedirect = res.isRedirect || (status >= 300 && status < 400);
 
-        if (res.isRedirect || (status >= 300 && status < 400)) {
-          final location = res.headers.value(HttpHeaders.locationHeader);
-          await _discardResponse(res);
-          if (location == null || location.isEmpty) {
-            if (lastTokenGrant != null) return lastTokenGrant;
-            throw StreamTokenException(
-              StreamTokenFailure.noToken,
-              'Redirección $status sin cabecera Location.',
-              statusCode: status,
-            );
+        // El trigger puede responder 302 o 503 "Service Unavailable" con una
+        // cabecera `Location` hacia el edge. En ambos casos lo único que
+        // importa es el host + el `tok_`. Para 5xx sólo seguimos el Location
+        // si contiene un token, para no perseguir páginas de error.
+        Uri? nextUri;
+        if (location != null && location.isNotEmpty) {
+          final resolved = uri.resolve(location);
+          if (isRedirect || (status >= 500 && extractToken(resolved) != null)) {
+            nextUri = resolved;
           }
-          uri = uri.resolve(location);
-          final hopToken = extractToken(uri);
-          if (hopToken != null) {
-            lastTokenGrant = _grantFromUri(uri, hopToken);
-            // En producción `chromecast.cvattv.com.ar` redirige directamente
-            // al edge final (`edge-*.cvattv.com.ar`) en 1 salto: devolver de
-            // inmediato ahorra un round-trip completo al manifiesto cenc.
-            if (uri.host != triggerUri.host) {
-              return lastTokenGrant;
-            }
+        }
+
+        if (nextUri != null) {
+          await _discardResponse(res);
+          uri = nextUri;
+          final hopGrant = grantFromRedirect(uri, obtainedAt: _clock());
+          if (hopGrant != null) {
+            lastTokenGrant = hopGrant;
+            // En producción `chromecast.cvattv.com.ar` cambia al edge en el
+            // primer salto: devolvemos host+token sin pedir el manifiesto cenc.
+            if (uri.host != triggerUri.host) return hopGrant;
           }
           continue;
         }
 
+        if (isRedirect) {
+          await _discardResponse(res);
+          if (lastTokenGrant != null) return lastTokenGrant;
+          throw StreamTokenException(
+            StreamTokenFailure.noToken,
+            'Redirección $status sin cabecera Location útil.',
+            statusCode: status,
+          );
+        }
+
         await _discardResponse(res);
 
-        final finalToken = extractToken(uri);
-        if (finalToken != null) {
-          return _grantFromUri(uri, finalToken);
-        }
-        if (lastTokenGrant != null) {
-          return lastTokenGrant;
-        }
+        final finalGrant = grantFromRedirect(uri, obtainedAt: _clock());
+        if (finalGrant != null) return finalGrant;
+        if (lastTokenGrant != null) return lastTokenGrant;
 
         if (status >= 400) {
           throw StreamTokenException(
@@ -656,21 +561,6 @@ class StreamTokenService {
     try {
       await res.listen((_) {}).cancel();
     } catch (_) {}
-  }
-
-  StreamTokenGrant _grantFromUri(Uri uri, String token) {
-    final scheme = uri.scheme.isEmpty ? 'https' : uri.scheme;
-    final isDefaultPort = (scheme == 'https' && uri.port == 443) ||
-        (scheme == 'http' && uri.port == 80);
-    final authority =
-        (uri.hasPort && !isDefaultPort) ? '${uri.host}:${uri.port}' : uri.host;
-    return StreamTokenGrant(
-      scheme: scheme,
-      authority: authority,
-      token: token,
-      obtainedAt: _clock(),
-      expiresAt: extractTokenExpiry(token),
-    );
   }
 
   static String _maskToken(String url) => url.replaceAllMapped(

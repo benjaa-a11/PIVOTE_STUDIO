@@ -50,11 +50,13 @@ class Channel {
   final String? evento; // Nombre del evento ("Gran Hermano 2026")
   final List<EventCamera>? camaras; // Arreglo de cámaras
 
-  /// Nombre interno del canal en Base64 (`base64_code` en Firestore).
-  /// Se usa para generar automáticamente el token de los streams `mpd_suffix`.
+  /// Campo legacy de Firestore (`base64_code`). Se conserva sólo para no
+  /// perderlo al serializar; NO interviene en la generación de tokens.
+  /// Los streams `mpd_suffix` usan siempre la URL trigger fija de Viajar.
   final String? base64Code;
 
-  /// Número de servidor de origen (`server_number` en Firestore: 3, 4, 5, 6, 7…).
+  /// Campo legacy de Firestore (`server_number`: 3, 4, 5, 6, 7…).
+  /// Igual que [base64Code], no se usa para resolver streams tokenizados.
   final int? serverNumber;
 
   Channel({
@@ -117,12 +119,17 @@ class Channel {
             if (rootHeaders != null) ...rootHeaders,
             ...pipeHeaders,
           };
+          // Un string con sólo el path de Flow también se tokeniza solo.
+          final itemSuffix = StreamSource.resolveMpdSuffix(null, cleanUrl);
           streams.add(StreamSource(
             url: cleanUrl,
-            headers: StreamSource.resolveSmartHeaders(
-              cleanUrl,
-              merged.isEmpty ? null : merged,
-            ),
+            mpdSuffix: itemSuffix,
+            headers: itemSuffix != null
+                ? (merged.isEmpty ? null : merged)
+                : StreamSource.resolveSmartHeaders(
+                    cleanUrl,
+                    merged.isEmpty ? null : merged,
+                  ),
           ));
         } else if (item is Map) {
           // New format: map with url, k1, k2, clearkeys, headers
@@ -149,21 +156,29 @@ class Channel {
         if (rootHeaders != null) ...rootHeaders,
         ...pipeHeaders,
       };
+      final singleSuffix = StreamSource.resolveMpdSuffix(null, cleanUrl);
       streams = [
         StreamSource(
           url: cleanUrl,
-          headers: StreamSource.resolveSmartHeaders(
-            cleanUrl,
-            merged.isEmpty ? null : merged,
-          ),
+          mpdSuffix: singleSuffix,
+          headers: singleSuffix != null
+              ? (merged.isEmpty ? null : merged)
+              : StreamSource.resolveSmartHeaders(
+                  cleanUrl,
+                  merged.isEmpty ? null : merged,
+                ),
         )
       ];
     }
 
     // Support external CLEARKEY / tokenized MPD format at root level
     final rootStreamUrl = json['original_url'] ?? json['url'];
-    final rootMpdSuffix =
-        StreamSource.normalizeMpdSuffix(json['mpd_suffix'] ?? json['mpdSuffix']);
+    final (cleanRootUrl, _) =
+        StreamSource.splitPipeHeaders(rootStreamUrl?.toString() ?? '');
+    final rootMpdSuffix = StreamSource.resolveMpdSuffix(
+      json['mpd_suffix'] ?? json['mpdSuffix'],
+      cleanRootUrl,
+    );
     final drmLicenseUri = json['drm_license_uri']?.toString();
     if (streams.isEmpty &&
         ((rootStreamUrl != null && rootStreamUrl.toString().isNotEmpty) ||
@@ -358,10 +373,12 @@ class StreamSource {
   /// token fresco (ver `StreamTokenService`).
   final String? mpdSuffix;
 
-  /// Override opcional por servidor de `base64_code` del canal.
+  /// Campos legacy (`base64_code` / `server_number`) que se conservan por
+  /// compatibilidad con Firestore. StreamTokenService NO los utiliza: el host
+  /// y el token salen siempre de la redirección de la URL fija de Viajar.
   final String? base64Code;
 
-  /// Override opcional por servidor de `server_number` del canal.
+  /// Ver [base64Code].
   final int? serverNumber;
 
   StreamSource({
@@ -456,11 +473,94 @@ class StreamSource {
     return path.startsWith('/') ? path : '/$path';
   }
 
+  /// URLs relativas de Flow que el usuario puede pegar directamente en el
+  /// campo `url` de Firestore. Ejemplo:
+  /// `/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd`.
+  static final RegExp _flowMpdPathPattern = RegExp(
+    r'^/?live/c\d+eds/.+\.mpd$',
+    caseSensitive: false,
+  );
+
+  /// Hosts de Flow que firman URLs DASH con `tok_...` (mismo criterio que
+  /// `FlowSigner.requiresSigning` en el APK original).
+  static final RegExp _flowTokenHostPattern = RegExp(
+    r'(^|\.)(cvattv\.com\.(ar|py)|flow\.com\.(ar|py)|app\.flow\.com|cvattv\.get-femon\.net)$',
+    caseSensitive: false,
+  );
+
+  /// Detecta un `url` que contiene **sólo la ruta** del MPD de Flow y la
+  /// devuelve normalizada como `mpd_suffix`.
+  ///
+  /// No toca URLs absolutas (`http://`, `https://`, `//host/...`), HLS,
+  /// archivos locales ni rutas que no sean DASH de Flow, para que los links
+  /// completos y los `.m3u8` sigan reproduciéndose exactamente como antes.
+  static String? normalizeMpdSuffixFromUrl(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('//')) {
+      return null;
+    }
+
+    final withoutQuery = trimmed.split(RegExp(r'[?#]')).first;
+    if (!_flowMpdPathPattern.hasMatch(withoutQuery)) return null;
+
+    return normalizeMpdSuffix(trimmed);
+  }
+
+  /// Detecta el formato tokenizado antiguo que aún puede quedar en Firestore:
+  /// una URL completa de Flow con un segmento `tok_...`.
+  ///
+  /// Se convierte al mismo `mpd_suffix` permanente para que la app reemplace
+  /// el token vencido automáticamente. Las URLs DASH completas **sin** token
+  /// (p. ej. `https://cdn.ejemplo.com/manifest.mpd`) NO se modifican.
+  static String? normalizeMpdSuffixFromFlowUrl(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || !uri.hasScheme) return null;
+
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return null;
+    if (!_flowTokenHostPattern.hasMatch(uri.host)) return null;
+
+    final segments = uri.pathSegments;
+    final tokIdx = segments.indexWhere((s) => s.startsWith('tok_'));
+    if (tokIdx < 0 || tokIdx == segments.length - 1) return null;
+
+    var path = '/${segments.sublist(tokIdx + 1).join('/')}';
+    if (uri.hasQuery) path = '$path?${uri.query}';
+    final withoutQuery = path.split(RegExp(r'[?#]')).first;
+
+    // Igual que el APK original: sólo DASH se firma; HLS va directo.
+    if (!withoutQuery.toLowerCase().endsWith('.mpd')) return null;
+
+    return normalizeMpdSuffix(path);
+  }
+
+  /// Resuelve el `mpd_suffix` definitivo de un stream, con prioridad:
+  /// 1) campo explícito `mpd_suffix` en Firestore;
+  /// 2) `url` con sólo la ruta (`/live/cNeds/.../canal.mpd`);
+  /// 3) URL completa de Flow con token viejo (`.../tok_.../live/...mpd`).
+  static String? resolveMpdSuffix(dynamic rawSuffix, String rawUrl) {
+    return normalizeMpdSuffix(rawSuffix) ??
+        normalizeMpdSuffixFromUrl(rawUrl) ??
+        normalizeMpdSuffixFromFlowUrl(rawUrl);
+  }
+
   factory StreamSource.fromJson(Map<String, dynamic> json) {
-    final url = json['url'] ?? json['original_url'] ?? '';
+    final rawUrl = json['url'] ?? json['original_url'] ?? '';
+    final (cleanUrl, pipeHeaders) = splitPipeHeaders(rawUrl.toString());
     final drmLicenseUri = json['drm_license_uri']?.toString();
-    final mpdSuffix =
-        normalizeMpdSuffix(json['mpd_suffix'] ?? json['mpdSuffix']);
+
+    // El path permanente puede venir en `mpd_suffix` O directamente en `url`.
+    // En el segundo caso la app lo detecta y genera el token sola.
+    final mpdSuffix = resolveMpdSuffix(
+      json['mpd_suffix'] ?? json['mpdSuffix'],
+      cleanUrl,
+    );
 
     // Parse clearkeys map from Firestore or from drm_license_uri if present
     Map<String, String>? parsedClearkeys;
@@ -475,7 +575,6 @@ class StreamSource {
     }
 
     // Parse custom HTTP headers (normalized + pipe syntax + smart URL presets)
-    final (cleanUrl, pipeHeaders) = splitPipeHeaders(url.toString());
     final extractedHeaders = extractNormalizedHeaders(json);
     final mergedRaw = <String, String>{
       if (extractedHeaders != null) ...extractedHeaders,
