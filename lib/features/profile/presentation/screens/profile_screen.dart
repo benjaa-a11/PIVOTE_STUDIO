@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
+import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
@@ -16,6 +18,8 @@ import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/favorites/data/services/viewing_history_service.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/favorites/presentation/screens/favorites_screen.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/about_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/activity_screen.dart';
@@ -130,6 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final channelProvider = context.read<ChannelProvider>();
       final radioProvider = context.read<RadioProvider>();
       final soccerProvider = context.read<SoccerProvider>();
+      final soccerPrefsProvider = context.read<SoccerPreferencesProvider>();
       final favProvider = context.read<FavoritesProvider>();
       final activityService = context.read<AppActivityService>();
 
@@ -139,6 +144,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       channelProvider.clearOnLogout();
       radioProvider.clearOnLogout();
       soccerProvider.clearOnLogout();
+      await soccerPrefsProvider.clearOnLogout();
       favProvider.clearLocalFavorites();
       await ViewingHistoryService.clearLocalCache();
       await activityService.onUserLogout();
@@ -157,6 +163,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final activityService = context.watch<AppActivityService>();
     final favProvider = context.watch<FavoritesProvider>();
     final radioProvider = context.watch<RadioProvider>();
+    final soccerPrefsProvider = context.watch<SoccerPreferencesProvider>();
+    final soccerPrefs = soccerPrefsProvider.prefs;
 
     final user = userProvider.user;
     final currentDevice = userProvider.currentDevice;
@@ -379,6 +387,96 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                               ),
                                             ),
                                           ),
+                                          if (soccerPrefs.mainTeam != null ||
+                                              soccerPrefs.country != null)
+                                            GestureDetector(
+                                              onTap: () {
+                                                unawaited(
+                                                  HapticFeedback.selectionClick(),
+                                                );
+                                                _open(
+                                                  const SoccerPreferencesScreen(),
+                                                );
+                                              },
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 4.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: AppTheme.accentDim(
+                                                    context,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    AppRadius.pill,
+                                                  ),
+                                                  border: Border.all(
+                                                    color: accent.withValues(
+                                                      alpha: 0.34,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if ((soccerPrefs.mainTeam
+                                                                ?.logoUrl ??
+                                                            '')
+                                                        .isNotEmpty) ...[
+                                                      SizedBox(
+                                                        width: 14,
+                                                        height: 14,
+                                                        child:
+                                                            CachedNetworkImage(
+                                                          imageUrl: soccerPrefs
+                                                              .mainTeam!
+                                                              .logoUrl!,
+                                                          cacheManager:
+                                                              ImageCacheHelper
+                                                                  .logoCacheManager,
+                                                          fit: BoxFit.contain,
+                                                          errorWidget:
+                                                              (_, __, ___) =>
+                                                                  Icon(
+                                                            Icons
+                                                                .shield_rounded,
+                                                            size: 12,
+                                                            color: accent,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                    ] else if (soccerPrefs
+                                                            .country !=
+                                                        null) ...[
+                                                      Text(
+                                                        soccerPrefs
+                                                            .country!.flag,
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                    ],
+                                                    Text(
+                                                      soccerPrefs.mainTeam
+                                                              ?.displayName ??
+                                                          soccerPrefs
+                                                              .country!.name,
+                                                      style: AppFont.primary(
+                                                        fontSize: 11.2,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: accent,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ],
@@ -540,8 +638,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             ProfileGroupRow(
                               leading: const ProfileSettingIconBox(
-                                icon: Icons.palette_outlined,
+                                icon: Icons.sports_soccer_rounded,
                                 highlight: true,
+                              ),
+                              title: 'Mis preferencias de fútbol',
+                              subtitle: soccerPrefs.isEmpty
+                                  ? 'Elegí tu equipo favorito, país y alertas'
+                                  : [
+                                      if (soccerPrefs.mainTeam != null)
+                                        soccerPrefs.mainTeam!.displayName,
+                                      if (soccerPrefs.country != null)
+                                        '${soccerPrefs.country!.flag} ${soccerPrefs.country!.name}',
+                                      if (soccerPrefs.teams.isNotEmpty)
+                                        '${soccerPrefs.teams.length} seguido${soccerPrefs.teams.length == 1 ? '' : 's'}',
+                                    ].join(' · '),
+                              valueText: soccerPrefsProvider.alertsActive
+                                  ? (soccerPrefsProvider
+                                          .upcomingAlerts.isNotEmpty
+                                      ? '${soccerPrefsProvider.upcomingAlerts.length} avisos'
+                                      : 'Activas')
+                                  : (soccerPrefs.isEmpty
+                                      ? 'Configurar'
+                                      : 'Ver'),
+                              showChevron: true,
+                              onTap: () =>
+                                  _open(const SoccerPreferencesScreen()),
+                            ),
+                            ProfileGroupRow(
+                              leading: const ProfileSettingIconBox(
+                                icon: Icons.palette_outlined,
                               ),
                               title: 'Apariencia',
                               subtitle: 'Tema visual, animaciones y texto',

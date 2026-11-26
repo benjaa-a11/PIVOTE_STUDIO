@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
@@ -59,6 +65,11 @@ class _NotificationsSettingsScreenState
       if (key == 'notif_continue_watching') _continueWatching = value;
       if (key == 'notif_news_releases') _newsAndReleases = value;
     });
+    if (key == 'notif_live_now') {
+      unawaited(
+        context.read<SoccerPreferencesProvider>().syncAlerts(force: true),
+      );
+    }
   }
 
   Future<void> _pickQuietHours() async {
@@ -112,12 +123,29 @@ class _NotificationsSettingsScreenState
     if (chosen != null && mounted) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('notif_quiet_hours', chosen);
-      if (mounted) setState(() => _quietHours = chosen);
+      if (mounted) {
+        setState(() => _quietHours = chosen);
+        unawaited(
+          context.read<SoccerPreferencesProvider>().syncAlerts(force: true),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final soccerPrefsProvider = context.watch<SoccerPreferencesProvider>();
+    final soccerPrefs = soccerPrefsProvider.prefs;
+    final teamCount = soccerPrefs.allTeams.length;
+    final teamAlertsSubtitle = soccerPrefs.hasTargets
+        ? [
+            if (teamCount > 0)
+              '$teamCount equipo${teamCount == 1 ? '' : 's'}',
+            if (soccerPrefs.hasNationalTarget) soccerPrefs.country!.name,
+            '${MatchAlertService.leadLabel(soccerPrefs.leadMinutes)} antes',
+          ].join(' · ')
+        : 'Elegí tu equipo favorito y país para recibir avisos';
+
     return ProfileSubsectionScaffold(
       title: 'Notificaciones',
       subtitle: 'Control de avisos y alertas',
@@ -130,6 +158,20 @@ class _NotificationsSettingsScreenState
               const ProfileSectionTitle('Canales y eventos', first: true),
               ProfileGroupCard(
                 children: [
+                  ProfileGroupRow(
+                    title: 'Alertas de mis equipos y país',
+                    subtitle: teamAlertsSubtitle,
+                    valueText: soccerPrefsProvider.alertsActive
+                        ? 'Activas'
+                        : 'Configurar',
+                    showChevron: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      AppAnimations.createRoute(
+                        const SoccerPreferencesScreen(),
+                      ),
+                    ),
+                  ),
                   ProfileGroupRow(
                     title: 'Nuevos contenidos',
                     subtitle: 'De los canales que seguís',

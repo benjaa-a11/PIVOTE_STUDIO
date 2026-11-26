@@ -8,6 +8,9 @@ import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
@@ -23,7 +26,15 @@ import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
-enum _MatchStatusFilter { all, live, following, watchable, upcoming, finished }
+enum _MatchStatusFilter {
+  all,
+  forMe,
+  live,
+  following,
+  watchable,
+  upcoming,
+  finished,
+}
 
 class FutbolScreen extends StatefulWidget {
   const FutbolScreen({super.key});
@@ -85,6 +96,7 @@ class _FutbolScreenState extends State<FutbolScreen> {
     SoccerProvider soccerProvider,
     ChannelProvider channelProvider,
     Set<String> followedIds,
+    SoccerPreferences soccerPrefs,
   ) {
     List<_LeagueSectionData> rawSections;
     if (data.leagueGroups.isNotEmpty) {
@@ -108,11 +120,13 @@ class _FutbolScreenState extends State<FutbolScreen> {
           .toList();
     }
 
-    final normalizedQ = _normalize(_searchQuery.trim());
-    if (_statusFilter == _MatchStatusFilter.all && normalizedQ.isEmpty) {
-      return rawSections;
+    int matchPriority(SoccerMatch m) {
+      final rel = soccerPrefs.relationFor(m);
+      if (rel == null) return 0;
+      return rel.isMain ? 2 : 1;
     }
 
+    final normalizedQ = _normalize(_searchQuery.trim());
     final filtered = <_LeagueSectionData>[];
     for (final s in rawSections) {
       final matching = s.matches.where((m) {
@@ -120,6 +134,9 @@ class _FutbolScreenState extends State<FutbolScreen> {
         switch (_statusFilter) {
           case _MatchStatusFilter.all:
             return true;
+          case _MatchStatusFilter.forMe:
+            return soccerPrefs.involves(m) ||
+                soccerPrefs.followsLeague(s.league.id);
           case _MatchStatusFilter.live:
             return m.isLive;
           case _MatchStatusFilter.following:
@@ -137,9 +154,29 @@ class _FutbolScreenState extends State<FutbolScreen> {
       }).toList();
 
       if (matching.isNotEmpty) {
+        if (!soccerPrefs.isEmpty) {
+          matching.sort(
+            (a, b) => matchPriority(b).compareTo(matchPriority(a)),
+          );
+        }
         filtered.add(_LeagueSectionData(league: s.league, matches: matching));
       }
     }
+
+    // Orden personalizado: ligas con partidos de mis equipos/país primero, luego mis ligas
+    if (!soccerPrefs.isEmpty && filtered.length > 1) {
+      int leagueTier(_LeagueSectionData s) {
+        if (s.matches.any((m) => soccerPrefs.relationFor(m)?.isMain == true)) {
+          return 3;
+        }
+        if (s.matches.any(soccerPrefs.involves)) return 2;
+        if (soccerPrefs.followsLeague(s.league.id)) return 1;
+        return 0;
+      }
+
+      filtered.sort((a, b) => leagueTier(b).compareTo(leagueTier(a)));
+    }
+
     return filtered;
   }
 
@@ -234,6 +271,8 @@ class _FutbolScreenState extends State<FutbolScreen> {
   Widget build(BuildContext context) {
     final soccerProvider = context.watch<SoccerProvider>();
     final channelProvider = context.watch<ChannelProvider>();
+    final soccerPrefsProvider = context.watch<SoccerPreferencesProvider>();
+    final soccerPrefs = soccerPrefsProvider.prefs;
     final hPad = AppResponsive.screenHorizontalPadding(context);
     final accent = AppTheme.accent(context);
 
@@ -252,6 +291,13 @@ class _FutbolScreenState extends State<FutbolScreen> {
     final liveCount = allMatches.where((m) => m.isLive).length;
     final upcomingCount = allMatches.where((m) => m.isScheduled).length;
     final finishedCount = allMatches.where((m) => m.isFinished).length;
+    final forMeCount = soccerPrefs.isEmpty
+        ? 0
+        : allMatches
+            .where((m) =>
+                soccerPrefs.involves(m) ||
+                soccerPrefs.followsLeague(m.leagueData.id))
+            .length;
     final watchableCount = allMatches
         .where((m) =>
             m.isWatchable &&
@@ -266,7 +312,13 @@ class _FutbolScreenState extends State<FutbolScreen> {
         final followingCount =
             allMatches.where((m) => followedIds.contains(m.id)).length;
         final sections = data != null
-            ? _buildSections(data, soccerProvider, channelProvider, followedIds)
+            ? _buildSections(
+                data,
+                soccerProvider,
+                channelProvider,
+                followedIds,
+                soccerPrefs,
+              )
             : const <_LeagueSectionData>[];
 
         final allKeys = sections
@@ -360,6 +412,22 @@ class _FutbolScreenState extends State<FutbolScreen> {
                                     ],
                                   ),
                                 ),
+                                PivoteIconButton(
+                                  icon: Icons.tune_rounded,
+                                  size: 40,
+                                  iconSize: 19,
+                                  active: !soccerPrefs.isEmpty,
+                                  tooltip: 'Mis preferencias de fútbol',
+                                  onTap: () {
+                                    unawaited(HapticFeedback.selectionClick());
+                                    Navigator.of(context).push(
+                                      AppAnimations.createRoute(
+                                        const SoccerPreferencesScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 8),
                                 if (allMatches.isNotEmpty) ...[
                                   PivoteIconButton(
                                     icon: _showSearch
@@ -538,6 +606,30 @@ class _FutbolScreenState extends State<FutbolScreen> {
                           ),
                         ),
 
+                        // Banner de personalización si el usuario aún no eligió equipo/país
+                        if (soccerPrefsProvider.isLoaded &&
+                            soccerPrefs.isEmpty &&
+                            !soccerPrefs.nudgeDismissed)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding:
+                                  hPad.add(const EdgeInsets.only(bottom: 12)),
+                              child: _SoccerPreferencesNudge(
+                                onConfigure: () {
+                                  unawaited(HapticFeedback.selectionClick());
+                                  Navigator.of(context).push(
+                                    AppAnimations.createRoute(
+                                      const SoccerPreferencesScreen(),
+                                    ),
+                                  );
+                                },
+                                onDismiss: () => unawaited(
+                                  soccerPrefsProvider.dismissNudge(),
+                                ),
+                              ),
+                            ),
+                          ),
+
                         // Filtros rápidos de estado
                         if (allMatches.isNotEmpty)
                           SliverToBoxAdapter(
@@ -559,6 +651,19 @@ class _FutbolScreenState extends State<FutbolScreen> {
                                           _statusFilter =
                                               _MatchStatusFilter.all),
                                     ),
+                                    if (forMeCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'Para mí',
+                                        icon: Icons.favorite_rounded,
+                                        count: forMeCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.forMe,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.forMe),
+                                      ),
+                                    ],
                                     if (liveCount > 0) ...[
                                       const SizedBox(width: 8),
                                       PivoteFilterPill(
@@ -696,6 +801,7 @@ class _FutbolScreenState extends State<FutbolScreen> {
                                     matches: section.matches,
                                     channelProvider: channelProvider,
                                     soccerProvider: soccerProvider,
+                                    soccerPrefs: soccerPrefs,
                                     followedIds: followedIds,
                                     collapsed:
                                         _collapsedLeagueIds.contains(leagueKey),
@@ -796,11 +902,111 @@ class _DateSelectorBar extends StatelessWidget {
   }
 }
 
+class _SoccerPreferencesNudge extends StatelessWidget {
+  final VoidCallback onConfigure;
+  final VoidCallback onDismiss;
+
+  const _SoccerPreferencesNudge({
+    required this.onConfigure,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.accent(context);
+    return PivoteDiffusedCard(
+      borderRadius: AppRadius.lg,
+      glowColor: accent,
+      glowAlignment: const Alignment(-0.85, -0.8),
+      glowOpacity: 1.05,
+      highlighted: true,
+      padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppTheme.accentDim(context),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: accent.withValues(alpha: 0.34)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(Icons.notifications_active_rounded,
+                size: 19, color: accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Personalizá tu fútbol',
+                  style: AppFont.primary(
+                    fontSize: 13.8,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary(context),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Elegí tu equipo y país para verlos primero y recibir avisos antes del partido.',
+                  style: AppFont.primary(
+                    fontSize: 11.6,
+                    height: 1.32,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.textSecondary(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ApplePressable(
+            scaleDownFactor: 0.95,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: onConfigure,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Text(
+                'Elegir',
+                style: AppFont.primary(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.onAccent(context),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onDismiss,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: AppTheme.textTertiary(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LeagueGroupCard extends StatelessWidget {
   final SoccerLeague league;
   final List<SoccerMatch> matches;
   final ChannelProvider channelProvider;
   final SoccerProvider soccerProvider;
+  final SoccerPreferences soccerPrefs;
   final Set<String> followedIds;
   final bool collapsed;
   final VoidCallback onToggleCollapse;
@@ -811,6 +1017,7 @@ class _LeagueGroupCard extends StatelessWidget {
     required this.matches,
     required this.channelProvider,
     required this.soccerProvider,
+    required this.soccerPrefs,
     required this.followedIds,
     required this.collapsed,
     required this.onToggleCollapse,
@@ -820,13 +1027,20 @@ class _LeagueGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasLive = matches.any((m) => m.isLive);
+    final isFavLeague = soccerPrefs.followsLeague(league.id);
+    final hasMyTeam = matches.any(soccerPrefs.involves);
+    final accent = AppTheme.accent(context);
 
     return PivoteDiffusedCard(
       borderRadius: AppRadius.lg,
-      glowColor: hasLive ? AppTheme.danger(context) : AppTheme.accent(context),
+      glowColor: hasLive ? AppTheme.danger(context) : accent,
       glowAlignment: const Alignment(-0.85, -0.9),
-      glowOpacity: hasLive ? 1.10 : 0.60,
-      highlighted: hasLive,
+      glowOpacity: hasLive
+          ? 1.10
+          : (hasMyTeam || isFavLeague)
+              ? 0.95
+              : 0.60,
+      highlighted: hasLive || hasMyTeam,
       child: Column(
         children: [
           // Cabecera de liga colapsable
@@ -852,7 +1066,11 @@ class _LeagueGroupCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: AppTheme.surface2(context),
                         borderRadius: BorderRadius.circular(AppRadius.xs + 1),
-                        border: Border.all(color: AppTheme.border(context)),
+                        border: Border.all(
+                          color: (isFavLeague || hasMyTeam)
+                              ? accent.withValues(alpha: 0.36)
+                              : AppTheme.border(context),
+                        ),
                       ),
                       child: (league.logoUrl ?? '').isNotEmpty
                           ? CachedNetworkImage(
@@ -876,16 +1094,46 @@ class _LeagueGroupCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            league.name.isNotEmpty ? league.name : 'Torneo',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.primary(
-                              color: AppTheme.textPrimary(context),
-                              fontSize: 14.2,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  league.name.isNotEmpty
+                                      ? league.name
+                                      : 'Torneo',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFont.primary(
+                                    color: AppTheme.textPrimary(context),
+                                    fontSize: 14.2,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                              ),
+                              if (isFavLeague) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accentDim(context),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                  ),
+                                  child: Text(
+                                    'TU LIGA',
+                                    style: AppFont.mono(
+                                      fontSize: 8.8,
+                                      fontWeight: FontWeight.w800,
+                                      color: accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           if (league.country.isNotEmpty)
                             Text(
@@ -965,6 +1213,7 @@ class _LeagueGroupCard extends StatelessWidget {
                     ),
                   _MatchRow(
                     match: matches[i],
+                    relation: soccerPrefs.relationFor(matches[i]),
                     isFollowed: followedIds.contains(matches[i].id),
                     onToggleFollow: () => onToggleFollow(matches[i]),
                     resolvedChannels: matches[i].isWatchable
@@ -987,12 +1236,14 @@ class _LeagueGroupCard extends StatelessWidget {
 
 class _MatchRow extends StatelessWidget {
   final SoccerMatch match;
+  final MatchRelation? relation;
   final bool isFollowed;
   final VoidCallback onToggleFollow;
   final List<Channel> resolvedChannels;
 
   const _MatchRow({
     required this.match,
+    required this.relation,
     required this.isFollowed,
     required this.onToggleFollow,
     required this.resolvedChannels,
@@ -1354,31 +1605,63 @@ class _MatchRow extends StatelessWidget {
                     ],
                   ),
 
-                  // Canal de transmisión (solo TV; los goleadores se ven al entrar al partido)
-                  if (tvLabel.isNotEmpty && !isFinished) ...[
+                  // Etiqueta personalizada (Mi equipo / Mi país / Seguido) + canal de TV
+                  if (relation != null ||
+                      (tvLabel.isNotEmpty && !isFinished)) ...[
                     const SizedBox(height: 7),
                     Padding(
                       padding: const EdgeInsets.only(left: 68),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.tv_rounded,
-                            size: 11.5,
-                            color: AppTheme.textTertiary(context),
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              tvLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textTertiary(context),
+                          if (relation != null) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6.5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.accentDim(context),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: 0.34),
+                                ),
+                              ),
+                              child: Text(
+                                relation!.isMain
+                                    ? 'MI EQUIPO'
+                                    : relation!.viaCountry
+                                        ? 'MI PAÍS'
+                                        : 'SEGUIDO',
+                                style: AppFont.mono(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
+                                ),
                               ),
                             ),
-                          ),
+                            if (tvLabel.isNotEmpty && !isFinished)
+                              const SizedBox(width: 8),
+                          ],
+                          if (tvLabel.isNotEmpty && !isFinished) ...[
+                            Icon(
+                              Icons.tv_rounded,
+                              size: 11.5,
+                              color: AppTheme.textTertiary(context),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                tvLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFont.primary(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textTertiary(context),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -6,8 +6,20 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 class NotificationService {
+  static const String _matchChannelId = 'pivote_match_alerts';
+  static const String _matchChannelName = 'Partidos de mis equipos';
+  static const String _matchChannelDescription =
+      'Avisos de partidos de tus equipos y país favorito';
+
+  /// Id del partido tocado desde una notificación (`pvt_match:<id>`).
+  /// La UI lo consume para abrir directamente el detalle del partido.
+  static final ValueNotifier<String?> pendingMatchId =
+      ValueNotifier<String?>(null);
+
   static FirebaseMessaging get _messaging => FirebaseMessaging.instance;
   static final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -83,6 +95,9 @@ class NotificationService {
   static Future<void> _initializeLocalNotifications() async {
     if (kIsWeb || _localInitialized) return;
     _localInitialized = true;
+    try {
+      tz_data.initializeTimeZones();
+    } catch (_) {}
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings(
@@ -98,10 +113,146 @@ class NotificationService {
         importance: Importance.high,
         enableVibration: true,
         playSound: true);
-    await _localNotifications
+    const matchChannel = AndroidNotificationChannel(
+        _matchChannelId, _matchChannelName,
+        description: _matchChannelDescription,
+        importance: Importance.high,
+        enableVibration: true,
+        playSound: true);
+    final androidImpl = _localNotifications
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(androidChannel);
+            AndroidFlutterLocalNotificationsPlugin>();
+    await androidImpl?.createNotificationChannel(androidChannel);
+    await androidImpl?.createNotificationChannel(matchChannel);
+
+    // Arranque en frío desde una notificación de partido
+    try {
+      final launch = await _localNotifications.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        _handlePayload(launch!.notificationResponse?.payload);
+      }
+    } catch (_) {}
+  }
+
+  static void _handlePayload(String? payload) {
+    if (payload == null) return;
+    if (payload.startsWith('pvt_match:')) {
+      final id = payload.substring('pvt_match:'.length).trim();
+      if (id.isNotEmpty) pendingMatchId.value = id;
+    }
+  }
+
+  /// Garantiza que el plugin local y sus canales estén listos.
+  static Future<void> ensureLocalReady() => _initializeLocalNotifications();
+
+  static NotificationDetails _matchDetails(String body, String? bigText) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _matchChannelId,
+        _matchChannelName,
+        channelDescription: _matchChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.event,
+        icon: '@mipmap/ic_launcher',
+        styleInformation: BigTextStyleInformation(
+          bigText ?? body,
+          summaryText: 'Pivote · Fútbol',
+        ),
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  static Future<bool> canScheduleExact() async {
+    if (kIsWeb) return true;
+    try {
+      final android = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (android == null) return true;
+      return await android.canScheduleExactNotifications() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> requestExactAlarms() async {
+    if (kIsWeb) return;
+    try {
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestExactAlarmsPermission();
+    } catch (e) {
+      debugPrint('❌ Error solicitando alarmas exactas: $e');
+    }
+  }
+
+  /// Programa una notificación local real (se entrega aunque la app esté cerrada).
+  static Future<bool> scheduleLocal({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime when,
+    String? bigText,
+    String? payload,
+  }) async {
+    if (kIsWeb) return false;
+    try {
+      await _initializeLocalNotifications();
+      final exact = await canScheduleExact();
+      await _localNotifications.zonedSchedule(
+        id,
+        title,
+        body,
+        tz.TZDateTime.from(when, tz.UTC),
+        _matchDetails(body, bigText),
+        androidScheduleMode: exact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: payload,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('❌ Error programando notificación local: $e');
+      return false;
+    }
+  }
+
+  static Future<void> showLocalNow({
+    required int id,
+    required String title,
+    required String body,
+    String? bigText,
+    String? payload,
+  }) async {
+    if (kIsWeb) return;
+    try {
+      await _initializeLocalNotifications();
+      await _localNotifications.show(
+        id,
+        title,
+        body,
+        _matchDetails(body, bigText),
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('❌ Error mostrando notificación local: $e');
+    }
+  }
+
+  static Future<void> cancelLocal(int id) async {
+    if (kIsWeb) return;
+    try {
+      await _localNotifications.cancel(id);
+    } catch (_) {}
   }
 
   static Future<String?> getToken() async {
@@ -153,6 +304,7 @@ class NotificationService {
 
   static void _onNotificationTapped(NotificationResponse response) {
     debugPrint('🔔 Local notification tapped: ${response.payload}');
+    _handlePayload(response.payload);
   }
 
   static Future<bool> areNotificationsEnabled() async {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
@@ -32,15 +33,32 @@ class _MatchesHeroState extends State<MatchesHero> {
   @override
   Widget build(BuildContext context) {
     final channelProvider = context.watch<ChannelProvider>();
+    final soccerPrefs = context.watch<SoccerPreferencesProvider>().prefs;
     return Consumer<SoccerProvider>(
       builder: (context, soccerProvider, child) {
         if (!soccerProvider.hasMatchesForToday) {
           return const SizedBox.shrink();
         }
 
-        final matches = soccerProvider.playableHeroMatches(channelProvider);
-        if (matches.isEmpty) {
+        final rawMatches = soccerProvider.playableHeroMatches(channelProvider);
+        if (rawMatches.isEmpty) {
           return const SizedBox.shrink();
+        }
+
+        // Priorizar partidos del equipo favorito, equipos seguidos, país y ligas favoritas
+        final matches = List<SoccerMatch>.from(rawMatches);
+        if (!soccerPrefs.isEmpty) {
+          int priorityOf(SoccerMatch m) {
+            final rel = soccerPrefs.relationFor(m);
+            if (rel != null) {
+              if (rel.isMain) return 3;
+              return 2;
+            }
+            if (soccerPrefs.followsLeague(m.leagueData.id)) return 1;
+            return 0;
+          }
+
+          matches.sort((a, b) => priorityOf(b).compareTo(priorityOf(a)));
         }
 
         final liveCount = matches.where((m) => m.isLive).length;

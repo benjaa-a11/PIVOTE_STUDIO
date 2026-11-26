@@ -9,6 +9,10 @@ import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
@@ -125,11 +129,132 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     return color;
   }
 
+  Future<void> _showTeamPreferenceSheet(
+    BuildContext context,
+    SoccerTeam team,
+    String leagueName,
+  ) async {
+    if (team.id.isEmpty && team.name.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    final prefsProvider = context.read<SoccerPreferencesProvider>();
+    final prefs = prefsProvider.prefs;
+    final prefTeam = PrefTeam.fromSoccerTeam(team, leagueName: leagueName);
+    final isMain = prefs.mainTeam?.id == prefTeam.id && prefTeam.id.isNotEmpty;
+    final isFollowed =
+        prefs.teams.any((t) => t.id == prefTeam.id) && prefTeam.id.isNotEmpty;
+
+    await AppDialogs.showModal<void>(
+      context: context,
+      child: Builder(
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PivoteSheetHeader(
+                  title: team.name,
+                  subtitle: leagueName.isNotEmpty
+                      ? leagueName
+                      : 'Preferencias y alertas de partido',
+                  icon: Icons.shield_rounded,
+                ),
+                const SizedBox(height: 16),
+                ProfileGroupCard(
+                  children: [
+                    if (prefTeam.id.isNotEmpty)
+                      ProfileGroupRow(
+                        leading: ProfileSettingIconBox(
+                          icon: isMain
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          highlight: true,
+                        ),
+                        title: isMain
+                            ? 'Quitar como mi equipo favorito'
+                            : 'Marcar como mi equipo favorito',
+                        subtitle:
+                            'Prioridad en la agenda y alertas antes de jugar',
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          await prefsProvider.setMainTeam(
+                            isMain ? null : prefTeam,
+                          );
+                          if (!context.mounted) return;
+                          AppNotifications.showSuccess(
+                            context,
+                            isMain
+                                ? 'Quitado como equipo favorito'
+                                : '${team.name} es ahora tu equipo favorito',
+                            title: 'PREFERENCIA GUARDADA',
+                          );
+                        },
+                      ),
+                    if (prefTeam.id.isNotEmpty && !isMain)
+                      ProfileGroupRow(
+                        leading: ProfileSettingIconBox(
+                          icon: isFollowed
+                              ? Icons.notifications_off_outlined
+                              : Icons.notifications_active_outlined,
+                        ),
+                        title: isFollowed
+                            ? 'Dejar de seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}'
+                            : 'Seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}',
+                        subtitle: isFollowed
+                            ? 'Ya no recibirás avisos de sus partidos'
+                            : 'Recibir avisos reales cuando esté por jugar',
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          if (isFollowed) {
+                            await prefsProvider.removeTeam(prefTeam.id);
+                          } else {
+                            await prefsProvider
+                                .setTeams([...prefs.teams, prefTeam]);
+                          }
+                          if (!context.mounted) return;
+                          AppNotifications.showSuccess(
+                            context,
+                            isFollowed
+                                ? 'Dejaste de seguir a ${team.name}'
+                                : 'Ahora seguís a ${team.name} y recibirás avisos',
+                            title: isFollowed ? 'ACTUALIZADO' : 'SIGUIENDO',
+                          );
+                        },
+                      ),
+                    ProfileGroupRow(
+                      leading: const ProfileSettingIconBox(
+                        icon: Icons.tune_rounded,
+                      ),
+                      title: 'Administrar todas mis preferencias',
+                      subtitle: 'Equipos, país, ligas y anticipación de avisos',
+                      showChevron: true,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          AppAnimations.createRoute(
+                            const SoccerPreferencesScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final match = _match;
     final channelProvider = context.watch<ChannelProvider>();
     final soccerProvider = context.watch<SoccerProvider>();
+    final soccerPrefs = context.watch<SoccerPreferencesProvider>().prefs;
     final hPad = AppResponsive.screenHorizontalPadding(context);
     final accent = AppTheme.accent(context);
 
@@ -260,6 +385,17 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                           homeColor: homeColor,
                           awayColor: awayColor,
                           stageScores: _detail?.stageScores ?? const [],
+                          soccerPrefs: soccerPrefs,
+                          onTapHomeTeam: () => _showTeamPreferenceSheet(
+                            context,
+                            match.homeTeamData,
+                            match.leagueData.name,
+                          ),
+                          onTapAwayTeam: () => _showTeamPreferenceSheet(
+                            context,
+                            match.awayTeamData,
+                            match.leagueData.name,
+                          ),
                         ),
                       ),
                     ),
@@ -389,13 +525,34 @@ class _ScoreboardCard extends StatelessWidget {
   final Color homeColor;
   final Color awayColor;
   final List<SoccerStageScore> stageScores;
+  final SoccerPreferences soccerPrefs;
+  final VoidCallback? onTapHomeTeam;
+  final VoidCallback? onTapAwayTeam;
 
   const _ScoreboardCard({
     required this.match,
     required this.homeColor,
     required this.awayColor,
     required this.stageScores,
+    required this.soccerPrefs,
+    this.onTapHomeTeam,
+    this.onTapAwayTeam,
   });
+
+  String? _teamBadge(SoccerTeam team, String fallbackName) {
+    if (team.id.isNotEmpty) {
+      if (soccerPrefs.mainTeam?.id == team.id) return 'MI EQUIPO';
+      if (soccerPrefs.teamIds.contains(team.id)) return 'SEGUIDO';
+    }
+    final name = team.name.isNotEmpty ? team.name : fallbackName;
+    if (soccerPrefs.hasNationalTarget &&
+        name.isNotEmpty &&
+        soccerPrefs.country!.normalizedNames
+            .contains(normalizeSoccerText(name))) {
+      return 'MI PAÍS';
+    }
+    return null;
+  }
 
   String? _upcomingCountdown() {
     if (!match.isScheduled) return null;
@@ -511,6 +668,9 @@ class _ScoreboardCard extends StatelessWidget {
                       : match.homeTeam,
                   logoUrl: match.homeTeamData.logoUrl ?? '',
                   redCards: match.homeTeamData.redCards,
+                  preferenceBadge:
+                      _teamBadge(match.homeTeamData, match.homeTeam),
+                  onTap: onTapHomeTeam,
                 ),
               ),
               Padding(
@@ -589,6 +749,9 @@ class _ScoreboardCard extends StatelessWidget {
                       : match.awayTeam,
                   logoUrl: match.awayTeamData.logoUrl ?? '',
                   redCards: match.awayTeamData.redCards,
+                  preferenceBadge:
+                      _teamBadge(match.awayTeamData, match.awayTeam),
+                  onTap: onTapAwayTeam,
                 ),
               ),
             ],
@@ -790,91 +953,126 @@ class _TeamColumn extends StatelessWidget {
   final String name;
   final String logoUrl;
   final int redCards;
+  final String? preferenceBadge;
+  final VoidCallback? onTap;
 
   const _TeamColumn({
     required this.name,
     required this.logoUrl,
     this.redCards = 0,
+    this.preferenceBadge,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppTheme.surface2(context).withValues(alpha: 0.72),
-                shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.border(context)),
-              ),
-              child: logoUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: logoUrl,
-                      cacheManager: ImageCacheHelper.logoCacheManager,
-                      fit: BoxFit.contain,
-                      errorWidget: (_, __, ___) => Icon(
+    final accent = AppTheme.accent(context);
+    final isFav = preferenceBadge != null;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface2(context).withValues(alpha: 0.72),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isFav
+                        ? accent.withValues(alpha: 0.6)
+                        : AppTheme.border(context),
+                    width: isFav ? 1.5 : 1.0,
+                  ),
+                ),
+                child: logoUrl.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: logoUrl,
+                        cacheManager: ImageCacheHelper.logoCacheManager,
+                        fit: BoxFit.contain,
+                        errorWidget: (_, __, ___) => Icon(
+                          Icons.shield_outlined,
+                          color: AppTheme.textTertiary(context),
+                          size: 26,
+                        ),
+                      )
+                    : Icon(
                         Icons.shield_outlined,
                         color: AppTheme.textTertiary(context),
                         size: 26,
                       ),
-                    )
-                  : Icon(
-                      Icons.shield_outlined,
-                      color: AppTheme.textTertiary(context),
-                      size: 26,
+              ),
+              if (redCards > 0)
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
                     ),
-            ),
-            if (redCards > 0)
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.danger(context),
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(
-                      color: AppTheme.surface1(context),
-                      width: 1.5,
+                    decoration: BoxDecoration(
+                      color: AppTheme.danger(context),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: AppTheme.surface1(context),
+                        width: 1.5,
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    '$redCards',
-                    style: AppFont.mono(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                    child: Text(
+                      '$redCards',
+                      style: AppFont.mono(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          name,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppFont.primary(
-            color: AppTheme.textPrimary(context),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
-            height: 1.2,
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          Text(
+            name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppFont.primary(
+              color: AppTheme.textPrimary(context),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              height: 1.2,
+            ),
+          ),
+          if (preferenceBadge != null) ...[
+            const SizedBox(height: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppTheme.accentDim(context),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(color: accent.withValues(alpha: 0.36)),
+              ),
+              child: Text(
+                preferenceBadge!,
+                style: AppFont.mono(
+                  fontSize: 8.8,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

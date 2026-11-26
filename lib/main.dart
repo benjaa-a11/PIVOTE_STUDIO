@@ -32,6 +32,7 @@ import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/features/home/presentation/providers/notifications_provider.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 
 /// Navigator global para poder cerrar cualquier subpantalla (incluido el reproductor)
 /// al instante si la cuenta es revocada en tiempo real desde el panel admin.
@@ -149,6 +150,7 @@ class PivoteApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ChangeNotifierProvider(create: (_) => RadioProvider()),
         ChangeNotifierProvider(create: (_) => SoccerProvider()),
+        ChangeNotifierProvider(create: (_) => SoccerPreferencesProvider()),
         ChangeNotifierProvider(create: (_) => UserProvider()),
         ChangeNotifierProvider(create: (_) => NotificationsProvider()),
         ChangeNotifierProvider.value(value: audioManager),
@@ -270,6 +272,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     final channelProvider = context.read<ChannelProvider>();
     final radioProvider = context.read<RadioProvider>();
     final soccerProvider = context.read<SoccerProvider>();
+    final soccerPrefsProvider = context.read<SoccerPreferencesProvider>();
     final favoritesProvider = context.read<FavoritesProvider>();
     final activityService = context.read<AppActivityService>();
 
@@ -282,6 +285,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
       if (!mounted || _hydratedUid != uid) return;
       unawaited(radioProvider.loadForAuthenticatedUser());
       unawaited(favoritesProvider.refreshFromFirestore());
+      unawaited(soccerPrefsProvider.loadForUser(uid));
       unawaited(ViewingHistoryService.syncFromCloud().then((_) {
         if (mounted && _hydratedUid == uid) {
           unawaited(channelProvider.refreshViewCounts());
@@ -302,6 +306,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     context.read<ChannelProvider>().clearOnLogout();
     context.read<RadioProvider>().clearOnLogout();
     context.read<SoccerProvider>().clearOnLogout();
+    unawaited(context.read<SoccerPreferencesProvider>().clearOnLogout());
     context.read<FavoritesProvider>().clearLocalFavorites();
     unawaited(ViewingHistoryService.clearLocalCache());
     unawaited(context.read<AppActivityService>().onUserLogout());

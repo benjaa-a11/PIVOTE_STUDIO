@@ -14,7 +14,10 @@ import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
+import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
+import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
+import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 
@@ -371,6 +374,122 @@ void main() {
       );
       expect(soonStatus.isExpiringSoon, true);
       expect(soonStatus.statusPillLabel, 'VENCE PRONTO');
+    });
+
+    test('SoccerPreferences guarda equipos, país y detecta relación en partidos',
+        () {
+      const boca = PrefTeam(
+        id: 'team_boca',
+        name: 'Boca Juniors',
+        shortName: 'Boca',
+        leagueName: 'Liga Profesional',
+      );
+      const barca = PrefTeam(
+        id: 'team_barca',
+        name: 'FC Barcelona',
+        leagueName: 'LaLiga',
+      );
+      const argentina = PrefCountry(
+        code: 'AR',
+        name: 'Argentina',
+        flag: '🇦🇷',
+      );
+
+      const original = SoccerPreferences(
+        mainTeam: boca,
+        teams: [boca, barca],
+        country: argentina,
+        leadMinutes: 45,
+        dayOfAlert: true,
+        includeNationalTeam: true,
+      );
+
+      final restored = SoccerPreferences.fromJson(original.toJson());
+      expect(restored.mainTeam?.id, 'team_boca');
+      expect(restored.allTeams.length, 2);
+      expect(restored.country?.code, 'AR');
+      expect(restored.leadMinutes, 45);
+
+      final match = SoccerMatch(
+        id: 'm_superclasico',
+        leagueData: SoccerLeague(
+          id: 'l_arg',
+          name: 'Liga Profesional',
+          country: 'Argentina',
+          shortName: 'LPF',
+        ),
+        homeTeamData: SoccerTeam(
+          id: 'team_boca',
+          name: 'Boca Juniors',
+          shortName: 'Boca',
+        ),
+        awayTeamData: SoccerTeam(
+          id: 'team_river',
+          name: 'River Plate',
+          shortName: 'River',
+        ),
+        matchStatus: const SoccerMatchStatus(state: 'PRE'),
+        venue: const SoccerVenue(name: 'La Bombonera', city: 'Buenos Aires'),
+        tvChannels: [SoccerTVChannel(id: 'espn_ar', name: 'ESPN Premium')],
+        goals: const [],
+        cards: const [],
+        homeTeam: 'Boca Juniors',
+        awayTeam: 'River Plate',
+        homeTeamId: 'team_boca',
+        awayTeamId: 'team_river',
+        leagueId: 'l_arg',
+        score: const [0, 0],
+        time: '',
+        timeStatus: 'PRE',
+        status: 'Programado',
+        startTime: '',
+        stage: 'Fecha 15',
+        stageRound: 'Fecha 15',
+      );
+
+      final rel = restored.relationFor(match);
+      expect(rel, isNotNull);
+      expect(rel!.isMain, true);
+      expect(rel.mineName, 'Boca Juniors');
+      expect(rel.rivalName, 'River Plate');
+
+      final kickoff = DateTime(2026, 11, 26, 21, 0);
+      final now = DateTime(2026, 11, 26, 20, 15);
+      final msg = MatchAlertService.composeMessage(
+        match: match,
+        relation: rel,
+        prefs: restored,
+        kickoff: kickoff,
+        kind: 'pre',
+        untilKickoff: const Duration(minutes: 45),
+        now: now,
+      );
+
+      expect(msg.title, contains('Boca Juniors'));
+      expect(msg.body, contains('River Plate'));
+      expect(msg.body, contains('Liga Profesional'));
+      expect(msg.bigText, contains('La Bombonera'));
+      expect(msg.bigText, contains('ESPN Premium'));
+      expect(msg.bigText, contains('equipo favorito'));
+
+      expect(
+        MatchAlertService.inQuietHours(
+          DateTime(2026, 11, 26, 23, 30),
+          '23:00 – 07:00',
+        ),
+        true,
+      );
+      expect(
+        MatchAlertService.inQuietHours(
+          DateTime(2026, 11, 26, 19, 0),
+          '23:00 – 07:00',
+        ),
+        false,
+      );
+      expect(
+        MatchAlertService.stableId('m_123@pre'),
+        equals(MatchAlertService.stableId('m_123@pre')),
+      );
     });
   });
 }
