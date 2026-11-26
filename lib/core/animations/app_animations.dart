@@ -230,6 +230,54 @@ class AppAnimations {
       transitionDuration: fast,
     );
   }
+
+  /// Transición cinematográfica compartida para pantallas de autenticación
+  /// (Login <-> Crear cuenta) con física fluida estilo iOS/Linear.
+  static Route<T> createAuthRoute<T>(Widget page) {
+    return PageRouteBuilder<T>(
+      pageBuilder: (context, animation, secondaryAnimation) => page,
+      transitionDuration: const Duration(milliseconds: 420),
+      reverseTransitionDuration: const Duration(milliseconds: 340),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final primaryCurved = CurvedAnimation(
+          parent: animation,
+          curve: appleSpringEase,
+          reverseCurve: Curves.easeInCubic,
+        );
+        final secondaryCurved = CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: appleSpringEase,
+          reverseCurve: Curves.easeInCubic,
+        );
+
+        final inSlide = Tween<Offset>(
+          begin: const Offset(0.06, 0.0),
+          end: Offset.zero,
+        ).animate(primaryCurved);
+
+        final outScale = Tween<double>(
+          begin: 1.0,
+          end: 0.965,
+        ).animate(secondaryCurved);
+
+        final inFade = CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+        );
+
+        return ScaleTransition(
+          scale: outScale,
+          child: SlideTransition(
+            position: inSlide,
+            child: FadeTransition(
+              opacity: inFade,
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 // Internal helper for staggered animations to handle individual delays

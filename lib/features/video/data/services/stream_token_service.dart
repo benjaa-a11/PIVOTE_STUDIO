@@ -321,7 +321,7 @@ class StreamTokenService {
     }
   }
 
-  /// Extrae de una URL de redirección TODO lo que necesitamos: el host del
+  /// Extrae de una URL de redirección --TODO lo que necesitamos: el host del
   /// edge y el token `tok_…`. El resto del path (el `Viajar.mpd` del trigger)
   /// se ignora porque se reemplazará por el `mpd_suffix` del canal.
   ///

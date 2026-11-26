@@ -7,8 +7,12 @@ class ThemeProvider extends ChangeNotifier {
   int _textScaleStep = 3; // 1..5 (default 3 = 1.0x)
   bool _reduceAnimations = false;
 
-  ThemeProvider() {
-    _loadPreferences();
+  ThemeProvider({SharedPreferences? initialPrefs}) {
+    if (initialPrefs != null) {
+      _applyPrefs(initialPrefs);
+    } else {
+      _loadPreferences();
+    }
   }
 
   ThemeMode get themeMode => _themeMode;
@@ -80,23 +84,27 @@ class ThemeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _applyPrefs(SharedPreferences prefs) {
+    final modeStr = prefs.getString('theme_mode');
+    if (modeStr == 'light') {
+      _themeMode = ThemeMode.light;
+    } else if (modeStr == 'system') {
+      _themeMode = ThemeMode.system;
+    } else if (modeStr == 'dark') {
+      _themeMode = ThemeMode.dark;
+    } else {
+      final legacyDark = prefs.getBool('isDarkMode') ?? true;
+      _themeMode = legacyDark ? ThemeMode.dark : ThemeMode.light;
+    }
+
+    _textScaleStep = (prefs.getInt('text_scale_step') ?? 3).clamp(1, 5);
+    _reduceAnimations = prefs.getBool('reduce_animations') ?? false;
+  }
+
   Future<void> _loadPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final modeStr = prefs.getString('theme_mode');
-      if (modeStr == 'light') {
-        _themeMode = ThemeMode.light;
-      } else if (modeStr == 'system') {
-        _themeMode = ThemeMode.system;
-      } else if (modeStr == 'dark') {
-        _themeMode = ThemeMode.dark;
-      } else {
-        final legacyDark = prefs.getBool('isDarkMode') ?? true;
-        _themeMode = legacyDark ? ThemeMode.dark : ThemeMode.light;
-      }
-
-      _textScaleStep = (prefs.getInt('text_scale_step') ?? 3).clamp(1, 5);
-      _reduceAnimations = prefs.getBool('reduce_animations') ?? false;
+      _applyPrefs(prefs);
       notifyListeners();
     } catch (e) {
       _themeMode = ThemeMode.dark;

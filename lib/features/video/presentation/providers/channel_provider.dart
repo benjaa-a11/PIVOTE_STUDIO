@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/core/services/firebase_service.dart';
@@ -154,28 +155,70 @@ class ChannelProvider extends ChangeNotifier {
   String get selectedCategory => _selectedCategory;
 
   Future<void> loadChannelsFromFirestore() async {
-    _isLoading = true;
-    _isInitialized = false;
-    notifyListeners();
+    // 1. Hidratación ultrarrápida desde caché local de Firestore (~10 ms)
+    bool hydratedFromCache = false;
+    if (!kIsWeb && _channels.isEmpty) {
+      try {
+        final results = await Future.wait<dynamic>([
+          FirebaseService.channelsCollection.get(
+            const GetOptions(source: Source.cache),
+          ),
+          ViewingHistoryService.getAllViewCounts(),
+          _loadLastViewed(),
+        ]);
+        final cachedSnap = results[0] as QuerySnapshot;
+        if (cachedSnap.docs.isNotEmpty) {
+          _viewCounts = results[1] as Map<String, int>;
+          _lastViewed = results[2] as Map<String, int>;
+          _channels = cachedSnap.docs.map((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            return Channel.fromJson(data);
+          }).toList();
+          _needsResort = true;
+          _applyFilters();
+          _isInitialized = true;
+          _isLoading = false;
+          hydratedFromCache = true;
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
 
+    if (!hydratedFromCache) {
+      _isLoading = true;
+      // Permitir que MainScreen muestre el skeleton shimmer inmediato sin congelar el splash
+      _isInitialized = true;
+      notifyListeners();
+    }
+
+    // 2. Sincronización fresca desde el servidor en segundo plano
     try {
-      final snapshot = await FirebaseService.channelsCollection.get();
+      final snapshot = await FirebaseService.channelsCollection
+          .get(
+            const GetOptions(
+              source: kIsWeb ? Source.serverAndCache : Source.server,
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
       _channels = snapshot.docs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         return Channel.fromJson(data);
       }).toList();
 
-      debugPrint('📺 Canales cargados: ${_channels.length}');
+      debugPrint('📺 Canales sincronizados: ${_channels.length}');
 
+      _needsResort = true;
       _applyFilters();
       _isInitialized = true;
-      await _loadViewCounts();
+      if (!hydratedFromCache) {
+        await _loadViewCounts();
+      }
 
-      // Pre-cargar logos de canales en background
+      // Pre-cargar logos de canales en background con cola controlada
       _warmUpChannelLogos();
     } catch (e) {
       debugPrint('❌ ChannelProvider: Error cargando canales: $e');
-      _isInitialized = true; // Still mark as initialized to not block app
+      _isInitialized = true;
     } finally {
       _isLoading = false;
       notifyListeners();

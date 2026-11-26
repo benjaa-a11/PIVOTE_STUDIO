@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
@@ -9,9 +10,8 @@ import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
-/// Pantalla de bloqueo cuando una cuenta está pendiente de aprobación,
-/// vencida o desactivada en tiempo real por el administrador.
-/// La sesión en Firebase Auth ya fue cerrada antes de llegar acá.
+/// Pantalla informativa de estado de cuenta cuando el perfil está pendiente
+/// de aprobación, vencido, revocado o alcanzó el cupo de dispositivos.
 class AccountStatusScreen extends StatelessWidget {
   final AccountBlockInfo info;
 
@@ -46,43 +46,44 @@ class AccountStatusScreen extends StatelessWidget {
 
     if (isPending) {
       icon = Icons.hourglass_top_rounded;
-      badgeText = 'PENDIENTE DE APROBACIÓN';
-      title = 'Cuenta pendiente';
+      badgeText = 'REVISIÓN EN CURSO';
+      title = 'Cuenta en activación';
       body =
-          'Tu cuenta fue registrada correctamente y está esperando la aprobación manual del administrador.\n\nApenas te habiliten el acceso podrás volver a iniciar sesión con tu correo y contraseña.';
+          'Tu registro se completó con éxito y está aguardando habilitación por parte del administrador.\n\nApenas esté activa podrás ingresar normalmente con tu correo y contraseña.';
     } else if (isExpired) {
       icon = Icons.event_busy_rounded;
-      badgeText = 'PLAN VENCIDO';
-      title = 'Acceso vencido';
-      final dateStr = info.vence != null ? ' el ${_formatDate(info.vence!)}' : '';
+      badgeText = 'SUSCRIPCIÓN VENCIDA';
+      title = 'Acceso finalizado';
+      final dateStr =
+          info.vence != null ? ' el ${_formatDate(info.vence!)}' : '';
       body =
-          'Tu acceso venció$dateStr.\n\nContactá al administrador para renovar tu suscripción y volver a ingresar a Pivote.';
+          'La vigencia de tu plan finalizó$dateStr.\n\nComunicate con el administrador para renovar tu cuenta y continuar disfrutando de Pivote.';
     } else if (info.reason == AccountBlockReason.deviceLimitReached) {
       icon = Icons.phonelink_lock_rounded;
-      badgeText = 'LÍMITE DE DISPOSITIVOS';
-      title = 'Dispositivo no autorizado';
+      badgeText = 'CUPO DE EQUIPOS';
+      title = 'Límite de dispositivos';
       final maxD = info.maxDispositivos ?? 1;
       final usedD = info.linkedDevicesCount ?? maxD;
       body =
-          'Esta cuenta ya tiene $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} autorizado${maxD == 1 ? '' : 's'}.\n\nPor seguridad no se permite iniciar sesión desde otro equipo. Si cambiaste de celular, pedile al administrador que resetee tu dispositivo.';
+          'Tu cuenta ya utiliza $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} permitido${maxD == 1 ? '' : 's'}.\n\nSi cambiaste de teléfono, solicitá el restablecimiento de dispositivos al administrador.';
     } else if (info.reason == AccountBlockReason.deviceRevoked) {
       icon = Icons.devices_other_rounded;
-      badgeText = 'DISPOSITIVO DESVINCULADO';
-      title = 'Sesión finalizada';
-      body =
-          'El administrador reseteó o desvinculó este dispositivo de tu cuenta.\n\nPodés volver a iniciar sesión si tenés un cupo disponible.';
-    } else if (info.reason == AccountBlockReason.revoked) {
-      icon = Icons.lock_person_rounded;
-      badgeText = 'ACCESO DESACTIVADO';
+      badgeText = 'EQUIPO DESVINCULADO';
       title = 'Sesión cerrada';
       body =
-          'Tu cuenta fue desactivada por el administrador y tu sesión se cerró automáticamente.\n\nSi creés que es un error o ya fue reactivada, volvé a iniciar sesión.';
+          'Este dispositivo fue desvinculado de tu cuenta desde el panel de administración.\n\nPodés volver a iniciar sesión si contás con un cupo disponible.';
+    } else if (info.reason == AccountBlockReason.revoked) {
+      icon = Icons.lock_person_rounded;
+      badgeText = 'CUENTA PAUSADA';
+      title = 'Acceso suspendido';
+      body =
+          'Tu cuenta fue desactivada temporalmente y cerramos la sesión de forma segura.\n\nSi ya fue reactivada, volvé a iniciar sesión.';
     } else {
       icon = Icons.shield_outlined;
-      badgeText = 'SIN ACCESO HABILITADO';
-      title = 'Cuenta sin activar';
+      badgeText = 'PERFIL INCOMPLETO';
+      title = 'Cuenta sin habilitar';
       body =
-          'Esta cuenta todavía no cuenta con un perfil habilitado en Pivote.\n\nContactá al administrador para solicitar activación.';
+          'Esta cuenta aún no dispone de un perfil activo asignado en Pivote.\n\nContactá al administrador para completar la habilitación.';
     }
 
     return Scaffold(
@@ -97,120 +98,167 @@ class AccountStatusScreen extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: AppAnimations.smoothFadeInScale(
-                  child: PivoteDiffusedCard(
-                    borderRadius: AppRadius.hero,
-                    glowColor: statusColor,
-                    glowAlignment: const Alignment(0.0, -0.9),
-                    glowOpacity: 1.4,
-                    highlighted: true,
-                    borderColor: statusColor.withValues(alpha: 0.36),
-                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 78,
-                          height: 78,
-                          decoration: BoxDecoration(
-                            color: statusDim,
-                            borderRadius: BorderRadius.circular(AppRadius.hero),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.40),
-                              width: 1.3,
-                            ),
-                          ),
-                          child: Icon(
-                            icon,
-                            size: 36,
-                            color: statusColor,
-                          ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Marca sutil superior
+                      Opacity(
+                        opacity: 0.85,
+                        child: SvgPicture.asset(
+                          'assets/logo.svg',
+                          width: 34,
+                          height: 34,
                         ),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 4.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusDim,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            badgeText,
-                            style: AppFont.mono(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.9,
-                              color: statusColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style: AppFont.primary(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary(context),
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        if (info.email != null && info.email!.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            info.email!,
-                            textAlign: TextAlign.center,
-                            style: AppFont.mono(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textTertiary(context),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Text(
-                          body,
-                          textAlign: TextAlign.center,
-                          style: AppFont.primary(
-                            fontSize: 13.8,
-                            height: 1.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textSecondary(context),
-                          ),
-                        ),
-                        const SizedBox(height: 26),
-                        ApplePressable(
-                          scaleDownFactor: 0.97,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            context.read<UserProvider>().returnToLogin();
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            height: 50,
-                            decoration: BoxDecoration(
-                              color: accent,
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              boxShadow: AppShadows.glow(accent, alpha: 0.25),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Volver a iniciar sesión',
-                              style: AppFont.primary(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                                color: onAccent,
+                      ),
+                      const SizedBox(height: 20),
+                      PivoteDiffusedCard(
+                        borderRadius: AppRadius.hero,
+                        glowColor: statusColor,
+                        glowAlignment: const Alignment(0.0, -0.9),
+                        glowOpacity: 1.35,
+                        highlighted: true,
+                        borderColor: statusColor.withValues(alpha: 0.34),
+                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 74,
+                              height: 74,
+                              decoration: BoxDecoration(
+                                color: statusDim,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.lg),
+                                border: Border.all(
+                                  color: statusColor.withValues(alpha: 0.38),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Icon(
+                                icon,
+                                size: 34,
+                                color: statusColor,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 18),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusDim,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: statusColor.withValues(alpha: 0.32),
+                                ),
+                              ),
+                              child: Text(
+                                badgeText,
+                                style: AppFont.mono(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.9,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: AppFont.primary(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary(context),
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            if (info.email != null &&
+                                info.email!.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surface2(context),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border: Border.all(
+                                    color: AppTheme.border(context),
+                                  ),
+                                ),
+                                child: Text(
+                                  info.email!,
+                                  textAlign: TextAlign.center,
+                                  style: AppFont.mono(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textSecondary(context),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            Text(
+                              body,
+                              textAlign: TextAlign.center,
+                              style: AppFont.primary(
+                                fontSize: 13.8,
+                                height: 1.52,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.textSecondary(context),
+                              ),
+                            ),
+                            const SizedBox(height: 26),
+                            ApplePressable(
+                              scaleDownFactor: 0.975,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.md + 2),
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                context.read<UserProvider>().returnToLogin();
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md + 2),
+                                  boxShadow:
+                                      AppShadows.glow(accent, alpha: 0.25),
+                                ),
+                                alignment: Alignment.center,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Volver a iniciar sesión',
+                                      style: AppFont.primary(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.15,
+                                        color: onAccent,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 17,
+                                      color: onAccent,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

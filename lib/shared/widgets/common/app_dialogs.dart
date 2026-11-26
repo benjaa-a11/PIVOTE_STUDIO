@@ -6,6 +6,7 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/dialog_styles.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
 export 'package:pivote/core/theme/dialog_styles.dart' show AppDialogType;
@@ -417,6 +418,7 @@ class _ModernInputDialogState extends State<_ModernInputDialog> {
                       autofocus: true,
                       obscureText: widget.obscureText,
                       keyboardType: widget.keyboardType,
+                      contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
                       style: AppFont.primary(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,

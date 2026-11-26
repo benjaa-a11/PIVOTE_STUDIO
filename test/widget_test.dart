@@ -1,9 +1,19 @@
 // Pruebas unitarias del modelo de usuario privado y control de acceso de Pivote.
 // No conecta a Firebase ni servicios externos.
 
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
+import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
+import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
 
 void main() {
   group('UserModel (users/{uid})', () {
@@ -152,10 +162,28 @@ void main() {
       expect(multiFull.isDeviceAuthorized('and_33333333'), false);
     });
 
-    test('isValidEmail detecta correos válidos e inválidos', () {
+    test('isValidEmail detecta correos válidos e inválidos con rigor', () {
       expect(UserModel.isValidEmail('user@example.com'), true);
+      expect(UserModel.isValidEmail('juan.perez+tv@dominio.com.ar'), true);
       expect(UserModel.isValidEmail('invalido'), false);
       expect(UserModel.isValidEmail('sin-arroba.com'), false);
+      expect(UserModel.isValidEmail('a@.'), false);
+      expect(UserModel.isValidEmail('correo@dominio.'), false);
+      expect(UserModel.isValidEmail('con espacio@dominio.com'), false);
+    });
+
+    test('sanitizeInvitationCode limpia espacios y caracteres invisibles', () {
+      expect(
+        UserModel.sanitizeInvitationCode('  PVT-\u200B1234-\uFEFFABCD \n'),
+        'PVT-1234-ABCD',
+      );
+    });
+
+    test('sanitizePersonName normaliza espacios múltiples', () {
+      expect(
+        UserModel.sanitizePersonName('  Juan   Martín \u200B '),
+        'Juan Martín',
+      );
     });
 
     test('copyWith actualiza solo los campos especificados', () {
@@ -196,10 +224,78 @@ void main() {
       expect(AuthService.getErrorMessage(expired), contains('venció'));
     });
 
-    test('getErrorMessage retorna mensaje para error de red', () {
+    test('getErrorMessage retorna mensaje para error de red y transitorios', () {
       final msg =
           AuthService.getErrorMessage('network error: connection refused');
       expect(msg, isNotEmpty);
+      expect(
+        AuthService.isTransientNetworkError(TimeoutException('slow')),
+        true,
+      );
+    });
+  });
+
+  group('Pantallas de Login y Registro (UI limpia, en español y sin carteles)', () {
+    setUpAll(() {
+      GoogleFonts.config.allowRuntimeFetching = false;
+    });
+
+    Widget buildTestableAuth(Widget home) {
+      return ChangeNotifierProvider<UserProvider>(
+        create: (_) => UserProvider(),
+        child: MaterialApp(
+          locale: const Locale('es', 'AR'),
+          supportedLocales: const [Locale('es', 'AR'), Locale('es')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.darkTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(412, 915),
+              disableAnimations: true,
+            ),
+            child: home,
+          ),
+        ),
+      );
+    }
+
+    testWidgets('LoginScreen no muestra texto de acceso por invitación y valida campos',
+        (tester) async {
+      await tester.pumpWidget(buildTestableAuth(const LoginScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Iniciá sesión'), findsOneWidget);
+      expect(find.textContaining('INVITACIÓN'), findsNothing);
+      expect(find.textContaining('invitación'), findsNothing);
+
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ingresá tu correo electrónico'), findsOneWidget);
+      expect(find.text('Ingresá tu contraseña'), findsOneWidget);
+    });
+
+    testWidgets('SignUpScreen no muestra cartel de invitación y evalúa fortaleza de clave',
+        (tester) async {
+      await tester.pumpWidget(buildTestableAuth(const SignUpScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Creá tu cuenta'), findsOneWidget);
+      expect(find.text('Pegar'), findsOneWidget);
+      expect(find.textContaining('REQUIERE CÓDIGO'), findsNothing);
+      expect(find.textContaining('INVITACIÓN'), findsNothing);
+
+      // Escribir contraseña fuerte actualiza el medidor en vivo
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(5));
+      await tester.enterText(fields.at(4), 'ClaveSegura2026!');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Contraseña fuerte'), findsOneWidget);
     });
   });
 }

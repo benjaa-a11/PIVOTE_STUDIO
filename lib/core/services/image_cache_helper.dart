@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -60,32 +62,55 @@ class ImageCacheHelper {
     debugPrint('✅ Flutter image cache configurado: 1500 imgs / 150 MB');
   }
 
-  /// Pre-carga una lista de URLs en el caché en background usando [logoCacheManager].
-  /// No bloquea la UI — las requests corren en paralelo de forma silenciosa.
-  ///
-  /// Usar [isLogos] = true para logos/escudos pequeños (default),
-  /// false para imágenes grandes como fondos o banners.
+  static final Set<String> _queuedOrWarmedUrls = <String>{};
+  static final Queue<({String url, bool isLogos})> _warmUpQueue =
+      Queue<({String url, bool isLogos})>();
+  static int _activeWarmUpWorkers = 0;
+  static const int _maxConcurrentWarmUps = 4;
+  static Timer? _warmUpStartTimer;
+
+  /// Pre-carga una lista de URLs en el caché en background usando [logoCacheManager]
+  /// con concurrencia limitada y retardo de cortesía para no competir con el arranque.
   static void warmUpCache(List<String> urls, {bool isLogos = true}) {
     if (kIsWeb || urls.isEmpty) return;
-    final manager = isLogos ? logoCacheManager : customCacheManager;
 
-    // Filtrar URLs inválidas y limitar para no sobrecargar la red
+    // Filtrar URLs válidas y limitar a las prioritarias visibles en el viewport inicial
     final urlsToPreload = urls
         .where((url) => url.isNotEmpty && url.startsWith('http'))
-        .take(80)
+        .take(28)
         .toList();
 
-    if (urlsToPreload.isEmpty) return;
-    debugPrint(
-        '🔥 Pre-cargando ${urlsToPreload.length} imágenes en background...');
-
+    var added = 0;
     for (final url in urlsToPreload) {
-      // ignore: unawaited_futures
-      (() async {
-        try {
-          await manager.getSingleFile(url);
-        } catch (_) {}
-      })();
+      if (_queuedOrWarmedUrls.add(url)) {
+        _warmUpQueue.add((url: url, isLogos: isLogos));
+        added++;
+      }
+    }
+
+    if (added == 0) return;
+
+    // Esperar a que termine la transición inicial y las lecturas de Firestore
+    _warmUpStartTimer ??= Timer(const Duration(milliseconds: 900), () {
+      _warmUpStartTimer = null;
+      _pumpWarmUpQueue();
+    });
+  }
+
+  static void _pumpWarmUpQueue() {
+    while (_activeWarmUpWorkers < _maxConcurrentWarmUps &&
+        _warmUpQueue.isNotEmpty) {
+      final item = _warmUpQueue.removeFirst();
+      _activeWarmUpWorkers++;
+      final manager = item.isLogos ? logoCacheManager : customCacheManager;
+      unawaited(
+        manager.getSingleFile(item.url).then<void>((_) {}, onError: (_) {}).whenComplete(() {
+          _activeWarmUpWorkers--;
+          if (_warmUpQueue.isNotEmpty) {
+            _pumpWarmUpQueue();
+          }
+        }),
+      );
     }
   }
 }

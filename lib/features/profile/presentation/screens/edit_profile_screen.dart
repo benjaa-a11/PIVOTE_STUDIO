@@ -8,6 +8,7 @@ import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -474,6 +475,7 @@ class _EditableProfileFieldState extends State<_EditableProfileField> {
               enabled: !widget.readOnly,
               keyboardType: widget.keyboardType,
               obscureText: widget.obscureText,
+              contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
               onTap: widget.onTap,
               style: AppFont.primary(
                 fontSize: 16,

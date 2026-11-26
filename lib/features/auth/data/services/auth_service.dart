@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -79,9 +80,9 @@ class AuthService {
   }
 
   /// Inicializa sesión y limpia rastros de la antigua autenticación custom.
-  static Future<void> initSession() async {
+  static Future<void> initSession({SharedPreferences? initialPrefs}) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = initialPrefs ?? await SharedPreferences.getInstance();
       if (prefs.containsKey(_legacySessionKey)) {
         await prefs.remove(_legacySessionKey);
       }
@@ -98,6 +99,28 @@ class AuthService {
   static Future<bool> isLoggedIn() async {
     if (!FirebaseService.isInitialized) return false;
     return _auth.currentUser != null;
+  }
+
+  /// Determina si un error corresponde a una falla temporal de red o timeout.
+  static bool isTransientNetworkError(Object error) {
+    if (error is TimeoutException) return true;
+    if (error is PivoteAuthException) {
+      return error.code == 'network-request-failed' ||
+          error.code == 'unavailable' ||
+          error.code == 'deadline-exceeded' ||
+          error.code == 'timeout';
+    }
+    if (error is FirebaseAuthException) {
+      return error.code == 'network-request-failed';
+    }
+    if (error is FirebaseException) {
+      return error.code == 'unavailable' || error.code == 'deadline-exceeded';
+    }
+    final raw = error.toString().toLowerCase();
+    return raw.contains('unavailable') ||
+        raw.contains('network-request-failed') ||
+        raw.contains('socketexception') ||
+        raw.contains('timed out');
   }
 
   // ─── Registro con código de invitación (Transacción Atómica) ────
@@ -118,24 +141,25 @@ class AuthService {
   }) async {
     _requireFirebase();
 
-    final rawCode = invitationCode.trim();
+    final rawCode = UserModel.sanitizeInvitationCode(invitationCode);
     final upperCode = rawCode.toUpperCase();
     final normalizedEmail = email.trim().toLowerCase();
-    final cleanNombre = nombre.trim();
-    final cleanApellido = apellido.trim();
+    final cleanNombre = UserModel.sanitizePersonName(nombre);
+    final cleanApellido = UserModel.sanitizePersonName(apellido);
 
-    if (rawCode.length < 6 ||
-        rawCode.length > 64 ||
-        rawCode.contains('/')) {
+    if (rawCode.length < 6 || rawCode.length > 64 || rawCode.contains('/')) {
       throw const PivoteAuthException(
         code: 'invalid-invitation',
         message: 'Ingresá un código de invitación válido.',
       );
     }
-    if (cleanNombre.isEmpty || cleanApellido.isEmpty) {
+    if (cleanNombre.isEmpty ||
+        cleanApellido.isEmpty ||
+        cleanNombre.length > 80 ||
+        cleanApellido.length > 80) {
       throw const PivoteAuthException(
         code: 'invalid-name',
-        message: 'Ingresá tu nombre y apellido.',
+        message: 'Ingresá tu nombre y apellido válidos.',
       );
     }
     if (!UserModel.isValidEmail(normalizedEmail)) {
@@ -150,21 +174,34 @@ class AuthService {
         message: 'La contraseña debe tener al menos 6 caracteres.',
       );
     }
+    if (password.length > 128) {
+      throw const PivoteAuthException(
+        code: 'invalid-password',
+        message: 'La contraseña supera el límite permitido (128 caracteres).',
+      );
+    }
 
     User? createdAuthUser;
-    bool createdInAuth = false;
+    bool shouldRollbackOnError = false;
 
     try {
       debugPrint('🔵 AuthService: Creando cuenta Auth para $normalizedEmail...');
-      createdAuthUser = await _createUserWithFallback(normalizedEmail, password);
-      createdInAuth = true;
+      final authSetup = await _createOrRecoverOrphanAuthUser(
+        normalizedEmail,
+        password,
+      );
+      createdAuthUser = authSetup.user;
+      shouldRollbackOnError = authSetup.shouldRollback;
 
       final authUser = createdAuthUser;
       final uid = authUser.uid;
-      final authEmail = (authUser.email ?? normalizedEmail).toLowerCase();
+      final authEmail = (authUser.email ?? normalizedEmail).trim().toLowerCase();
 
-      // Asegura que el ID Token recién emitido esté disponible antes de la transacción.
-      await authUser.getIdToken(true);
+      // Asegura que el ID Token esté listo en memoria antes de la transacción
+      final initialToken = await authUser.getIdToken();
+      if (initialToken == null || initialToken.isEmpty) {
+        await authUser.getIdToken(true);
+      }
 
       bool willAutoActivate = false;
       DateTime? assignedVence;
@@ -207,7 +244,7 @@ class AuthService {
             !invVenceTs.toDate().isAfter(DateTime.now())) {
           throw const PivoteAuthException(
             code: 'invitation-expired',
-            message: 'Este código de invitación venció. Pedí uno nuevo al administrador.',
+            message: 'Este código de invitación venció. Solicitá uno nuevo al administrador.',
           );
         }
 
@@ -230,9 +267,6 @@ class AuthService {
         });
 
         // 2. Crear `users/{uid}` cumpliendo exactamente el contrato de las Rules.
-        // Cuando requiere aprobación manual (`activo: false`), `vence` queda `null`
-        // para que al aprobarse (`activo: true`) funcione de inmediato incluso si
-        // el admin no define una fecha límite.
         tx.set(userRef, {
           'uid': uid,
           'email': authEmail,
@@ -250,12 +284,17 @@ class AuthService {
           'creadoEn': FieldValue.serverTimestamp(),
           'actualizadoEn': FieldValue.serverTimestamp(),
         });
-      });
+      }).timeout(const Duration(seconds: 15));
 
-      // Actualizar displayName en Auth (no crítico si falla)
-      try {
-        await authUser.updateDisplayName('$cleanNombre $cleanApellido');
-      } catch (_) {}
+      // La transacción ya confirmó `users/{uid}` -> nunca eliminar el usuario a partir de acá
+      shouldRollbackOnError = false;
+
+      // Actualizar displayName en Auth en segundo plano (no crítico si falla)
+      unawaited(
+        authUser
+            .updateDisplayName('$cleanNombre $cleanApellido')
+            .catchError((Object _) {}),
+      );
 
       final createdModel = UserModel(
         uid: uid,
@@ -290,14 +329,25 @@ class AuthService {
       debugPrint('✅ AuthService: Registro pre-aprobado exitoso para $uid');
       return SignUpResult(user: boundUser, requiresApproval: false);
     } on PivoteAuthException {
-      if (createdInAuth) {
+      if (shouldRollbackOnError) {
         await _rollbackCreatedAuthUser(createdAuthUser);
       }
       rethrow;
+    } on TimeoutException {
+      if (shouldRollbackOnError) {
+        await _rollbackCreatedAuthUser(createdAuthUser);
+      }
+      throw const PivoteAuthException(
+        code: 'timeout',
+        message: 'La conexión tardó demasiado. Revisá tu red e intentá nuevamente.',
+      );
     } on FirebaseAuthException catch (e) {
+      if (shouldRollbackOnError) {
+        await _rollbackCreatedAuthUser(createdAuthUser);
+      }
       throw _mapFirebaseAuthException(e);
     } on FirebaseException catch (e) {
-      if (createdInAuth) {
+      if (shouldRollbackOnError) {
         await _rollbackCreatedAuthUser(createdAuthUser);
       }
       debugPrint('❌ AuthService: FirebaseException en registro (${e.code}): ${e.message}');
@@ -312,7 +362,7 @@ class AuthService {
         message: 'No se pudo completar el registro. Verificá tu conexión e intentá de nuevo.',
       );
     } catch (e) {
-      if (createdInAuth) {
+      if (shouldRollbackOnError) {
         await _rollbackCreatedAuthUser(createdAuthUser);
       }
       debugPrint('❌ AuthService: Error inesperado en registro: $e');
@@ -320,6 +370,51 @@ class AuthService {
         code: 'signup-error',
         message: 'No se pudo crear la cuenta. Intentá nuevamente.',
       );
+    }
+  }
+
+  /// Crea el usuario en Firebase Auth, o recupera una cuenta huérfana si un intento
+  /// previo se interrumpió por red antes de crear `users/{uid}` en Firestore.
+  static Future<({User user, bool shouldRollback})> _createOrRecoverOrphanAuthUser(
+    String email,
+    String password,
+  ) async {
+    try {
+      final created = await _createUserWithFallback(email, password)
+          .timeout(const Duration(seconds: 15));
+      return (user: created, shouldRollback: true);
+    } on FirebaseAuthException catch (createErr) {
+      if (createErr.code != 'email-already-in-use') {
+        rethrow;
+      }
+
+      // Verificar si es una cuenta huérfana sin documento en `users/{uid}`
+      try {
+        final existingAuthUser = await _signInWithFallback(email, password)
+            .timeout(const Duration(seconds: 12));
+        final profileSnap = await FirebaseService.usersCollection
+            .doc(existingAuthUser.uid)
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 8));
+
+        if (!profileSnap.exists) {
+          debugPrint(
+            '♻️ AuthService: Recuperando cuenta Auth sin perfil previo (${existingAuthUser.uid})',
+          );
+          return (user: existingAuthUser, shouldRollback: true);
+        }
+
+        // Tiene perfil real -> cerrar sesión inmediatamente y reportar correo en uso
+        await _auth.signOut();
+      } catch (_) {
+        try {
+          if (_auth.currentUser != null) {
+            await _auth.signOut();
+          }
+        } catch (_) {}
+      }
+
+      throw _mapFirebaseAuthException(createErr);
     }
   }
 
@@ -408,11 +503,28 @@ class AuthService {
     _requireFirebase();
 
     final normalizedEmail = email.trim().toLowerCase();
+    if (!UserModel.isValidEmail(normalizedEmail)) {
+      throw const PivoteAuthException(
+        code: 'invalid-email',
+        message: 'Ingresá un correo electrónico válido.',
+      );
+    }
+    if (password.isEmpty) {
+      throw const PivoteAuthException(
+        code: 'empty-password',
+        message: 'Ingresá tu contraseña.',
+      );
+    }
 
     try {
-      final authUser = await _signInWithFallback(normalizedEmail, password);
+      final authUser = await _signInWithFallback(normalizedEmail, password)
+          .timeout(const Duration(seconds: 15));
       final uid = authUser.uid;
-      await authUser.getIdToken(true);
+
+      final token = await authUser.getIdToken();
+      if (token == null || token.isEmpty) {
+        await authUser.getIdToken(true);
+      }
 
       final user = await fetchUserFromServer(uid);
 
@@ -451,6 +563,19 @@ class AuthService {
       return boundUser;
     } on AccountAccessBlockedException {
       rethrow;
+    } on PivoteAuthException {
+      try {
+        if (_auth.currentUser != null) await _auth.signOut();
+      } catch (_) {}
+      rethrow;
+    } on TimeoutException {
+      try {
+        await _auth.signOut();
+      } catch (_) {}
+      throw const PivoteAuthException(
+        code: 'timeout',
+        message: 'La conexión está tardando demasiado. Revisá tu internet e intentá otra vez.',
+      );
     } on FirebaseAuthException catch (e) {
       throw _mapFirebaseAuthException(e);
     } on FirebaseException catch (e) {
@@ -566,14 +691,43 @@ class AuthService {
 
   // ─── Lectura y escucha en tiempo real de `users/{uid}` ──────────
 
+  /// Lectura instantánea desde la caché local de Firestore (~5 ms) para arranque rápido.
+  static Future<UserModel?> getCachedUser(String uid) async {
+    if (kIsWeb || !FirebaseService.isInitialized) return null;
+    try {
+      final cached = await FirebaseService.usersCollection
+          .doc(uid)
+          .get(const GetOptions(source: Source.cache));
+      if (!cached.exists || cached.data() == null) return null;
+      return UserModel.fromJson(cached.data()!, docId: cached.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Lee `users/{uid}` priorizando el servidor para evitar saltear bloqueos con caché local.
   static Future<UserModel?> fetchUserFromServer(String uid) async {
     _requireFirebase();
-    final doc = await FirebaseService.usersCollection
-        .doc(uid)
-        .get(const GetOptions(source: Source.server));
-    if (!doc.exists || doc.data() == null) return null;
-    return UserModel.fromJson(doc.data()!, docId: doc.id);
+    try {
+      final doc = await FirebaseService.usersCollection
+          .doc(uid)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 9));
+      if (!doc.exists || doc.data() == null) return null;
+      return UserModel.fromJson(doc.data()!, docId: doc.id);
+    } on FirebaseException catch (e) {
+      // Un único reintento rápido si la red móvil recién despierta
+      if (e.code == 'unavailable') {
+        await Future.delayed(const Duration(milliseconds: 350));
+        final retryDoc = await FirebaseService.usersCollection
+            .doc(uid)
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 8));
+        if (!retryDoc.exists || retryDoc.data() == null) return null;
+        return UserModel.fromJson(retryDoc.data()!, docId: retryDoc.id);
+      }
+      rethrow;
+    }
   }
 
   /// Obtiene el usuario actual (intenta servidor primero; si no hay red temporal, cae a caché).
@@ -583,21 +737,20 @@ class AuthService {
 
     _requireFirebase();
     try {
-      final doc = await FirebaseService.usersCollection.doc(uid).get(
+      final doc = await FirebaseService.usersCollection
+          .doc(uid)
+          .get(
             GetOptions(
               source: forceServer ? Source.server : Source.serverAndCache,
             ),
-          );
+          )
+          .timeout(const Duration(seconds: 8));
       if (!doc.exists || doc.data() == null) return null;
       return UserModel.fromJson(doc.data()!, docId: doc.id);
-    } on FirebaseException catch (e) {
-      if (e.code == 'unavailable' && forceServer) {
-        final cached = await FirebaseService.usersCollection
-            .doc(uid)
-            .get(const GetOptions(source: Source.cache));
-        if (cached.exists && cached.data() != null) {
-          return UserModel.fromJson(cached.data()!, docId: cached.id);
-        }
+    } catch (e) {
+      if (forceServer && isTransientNetworkError(e) && !kIsWeb) {
+        final cached = await getCachedUser(uid);
+        if (cached != null) return cached;
       }
       rethrow;
     }
@@ -737,7 +890,14 @@ class AuthService {
       );
     }
     try {
-      await _auth.sendPasswordResetEmail(email: normalized);
+      await _auth
+          .sendPasswordResetEmail(email: normalized)
+          .timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      throw const PivoteAuthException(
+        code: 'timeout',
+        message: 'La solicitud tardó demasiado. Revisá tu conexión e intentá otra vez.',
+      );
     } on FirebaseAuthException catch (e) {
       throw _mapFirebaseAuthException(e);
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -55,16 +56,15 @@ class FirebaseService {
 
       await Firebase.initializeApp(options: options);
 
-      // Endurecimiento (ETAPA 5): activar Firebase App Check
-      // Release Android -> Play Integrity | Debug -> Debug Provider (imprime token en logcat)
-      await _activateAppCheck();
-
       _firestore = FirebaseFirestore.instance;
 
-      // Enable offline persistence (optional but recommended)
+      // Enable offline persistence with generous cache for instant cold start
       if (!kIsWeb) {
         try {
-          _firestore!.settings = const Settings(persistenceEnabled: true);
+          _firestore!.settings = const Settings(
+            persistenceEnabled: true,
+            cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+          );
           debugPrint('✅ Firestore offline persistence enabled');
         } catch (e) {
           debugPrint('⚠️ Could not enable offline persistence: $e');
@@ -73,6 +73,10 @@ class FirebaseService {
 
       _isInitialized = true;
       _initializationError = null;
+
+      // Endurecimiento (ETAPA 5): activar Firebase App Check en segundo plano
+      // para no bloquear el primer frame de la app (Play Integrity puede tardar 1.5-4s)
+      unawaited(_activateAppCheck());
 
       debugPrint('✅ Firebase initialized successfully');
       debugPrint(

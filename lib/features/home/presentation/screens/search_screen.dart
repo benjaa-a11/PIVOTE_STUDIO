@@ -21,6 +21,7 @@ import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/app_state_views.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -331,6 +332,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       onChanged: _onQueryChanged,
                       onSubmitted: _executeSearch,
                       textInputAction: TextInputAction.search,
+                      contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
                       cursorColor: accent,
                       style: AppFont.primary(
                         fontSize: 14.5,

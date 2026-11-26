@@ -497,7 +497,7 @@ class AppTheme {
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: darkAccent,
-      selectionColor: darkAccentDim,
+      selectionColor: Color(0x3DC8FF47),
       selectionHandleColor: darkAccent,
     ),
     pageTransitionsTheme: _pageTransitionsTheme,
@@ -856,7 +856,7 @@ class AppTheme {
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: lightAccent,
-      selectionColor: lightAccentDim,
+      selectionColor: Color(0x334D7C0F),
       selectionHandleColor: lightAccent,
     ),
     pageTransitionsTheme: _pageTransitionsTheme,

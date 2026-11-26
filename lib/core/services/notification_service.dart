@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,8 @@ class NotificationService {
       'Notificaciones de la aplicación Pivote';
   static ValueChanged<RemoteMessage>? onMessageReceived;
   static final List<RemoteMessage> _pendingMessages = [];
+  static bool _handlersRegistered = false;
+  static bool _localInitialized = false;
 
   static List<RemoteMessage> takePendingMessages() {
     final messages = List<RemoteMessage>.from(_pendingMessages);
@@ -52,17 +55,34 @@ class NotificationService {
   static Future<void> _setupNotificationHandlers() async {
     if (kIsWeb) return;
     await _initializeLocalNotifications();
-    final token = await getToken();
-    if (token != null) await _saveTokenToFirestore(token);
-    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-    FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) _handleNotificationTap(initialMessage);
-    _messaging.onTokenRefresh.listen(_saveTokenToFirestore);
+
+    if (!_handlersRegistered) {
+      _handlersRegistered = true;
+      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
+      _messaging.onTokenRefresh.listen(_saveTokenToFirestore);
+
+      // No bloquear el hilo de arranque esperando mensajes o tokens de red
+      unawaited(
+        _messaging.getInitialMessage().then((initialMessage) {
+          if (initialMessage != null) _handleNotificationTap(initialMessage);
+        }).catchError((Object _) {}),
+      );
+    }
+
+    // Sincronizar token FCM en segundo plano sin bloquear la UI
+    unawaited(
+      getToken().then((token) {
+        if (token != null && token.isNotEmpty) {
+          unawaited(_saveTokenToFirestore(token));
+        }
+      }).catchError((Object _) {}),
+    );
   }
 
   static Future<void> _initializeLocalNotifications() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _localInitialized) return;
+    _localInitialized = true;
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings(

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
@@ -65,6 +66,19 @@ class UserProvider with ChangeNotifier {
   static const String _avatarCachePathKey = 'profile_image_path_v2';
   static const String _avatarCacheUidKey = 'profile_image_uid_v2';
 
+  bool _isCheckingInitial = false;
+
+  UserProvider() {
+    if (FirebaseService.isInitialized) {
+      if (AuthService.currentUserId == null) {
+        _authStatus = AuthGateStatus.unauthenticated;
+      } else {
+        // Inicia verificación inmediata en caché local (~10 ms) antes del primer frame
+        unawaited(checkInitialAuth());
+      }
+    }
+  }
+
   /// Callback opcional registrado por el wrapper raíz para limpiar stacks/providers al revocar.
   void setOnSessionRevoked(VoidCallback? callback) {
     _onSessionRevoked = callback;
@@ -72,21 +86,65 @@ class UserProvider with ChangeNotifier {
 
   // ─── Arranque y verificación inicial ────────────────────────────
 
-  /// Verifica sesión actual en Firebase Auth + estado real de `users/{uid}` en servidor.
+  /// Verifica sesión actual en Firebase Auth con hidratación ultrarrápida desde caché local
+  /// (solo si la cuenta ya estaba activa, vigente y con este dispositivo autorizado)
+  /// seguida de verificación obligatoria en tiempo real contra el servidor.
   Future<void> checkInitialAuth() async {
-    _authStatus = AuthGateStatus.checking;
-    _blockInfo = null;
-    notifyListeners();
-
-    final uid = AuthService.currentUserId;
-    if (uid == null) {
-      _authStatus = AuthGateStatus.unauthenticated;
-      _user = null;
-      notifyListeners();
-      return;
-    }
+    if (_isCheckingInitial) return;
+    _isCheckingInitial = true;
 
     try {
+      final uid = AuthService.currentUserId;
+      if (uid == null) {
+        _user = null;
+        _blockInfo = null;
+        if (_authStatus != AuthGateStatus.unauthenticated) {
+          _authStatus = AuthGateStatus.unauthenticated;
+          notifyListeners();
+        }
+        return;
+      }
+
+      // 1. Vía rápida segura (Cache-First, ~10 ms):
+      // SOLO habilita paso inmediato si el documento en caché existe, está activo,
+      // no venció y este dispositivo exacto YA figura autorizado.
+      if (!kIsWeb) {
+        try {
+          final localResults = await Future.wait<dynamic>([
+            AuthService.getCachedUser(uid),
+            DeviceIdentityService.getDeviceIdentity(),
+          ]);
+          final cached = localResults[0] as UserModel?;
+          final identity = localResults[1] as DeviceIdentity;
+          _currentDevice = identity;
+
+          if (cached != null &&
+              cached.hasValidAccess &&
+              cached.isDeviceAuthorized(identity.id)) {
+            _user = cached;
+            _blockInfo = null;
+            _authStatus = AuthGateStatus.authenticatedActive;
+            notifyListeners();
+
+            _startRealtimeUserListener(cached.uid);
+            _scheduleExpirationWatch(cached);
+            unawaited(_loadAvatarForUser(cached.uid));
+            unawaited(_syncFcmTokenSilently());
+
+            // Revalidar silenciosamente contra el servidor para expulsar al instante si hubo cambios
+            unawaited(_revalidateActiveSessionFromServer(cached.uid));
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // 2. Vía completa contra servidor (primer inicio de sesión o caché no concluyente)
+      if (_authStatus != AuthGateStatus.checking) {
+        _authStatus = AuthGateStatus.checking;
+        _blockInfo = null;
+        notifyListeners();
+      }
+
       final fetched = await AuthService.getUser(forceServer: true);
       if (fetched == null) {
         await _forceBlockAndSignOut(
@@ -138,11 +196,86 @@ class UserProvider with ChangeNotifier {
       );
     } catch (e) {
       debugPrint('❌ UserProvider: Error verificando sesión inicial: $e');
-      // Política fail-closed: si no podemos verificar acceso activo, nunca dejamos pasar a la home.
-      await AuthService.logout();
+      // Si es un fallo temporal de red sin caché previa, volver a Login sin destruir
+      // innecesariamente credenciales, o cerrar sesión si el token es inválido.
+      if (!AuthService.isTransientNetworkError(e)) {
+        try {
+          await AuthService.logout();
+        } catch (_) {}
+      }
       _user = null;
       _authStatus = AuthGateStatus.unauthenticated;
       notifyListeners();
+    } finally {
+      _isCheckingInitial = false;
+    }
+  }
+
+  /// Revalidación estricta en segundo plano tras hidratar desde caché local.
+  Future<void> _revalidateActiveSessionFromServer(String uid) async {
+    try {
+      if (AuthService.currentUserId != uid) return;
+      final serverUser = await AuthService.fetchUserFromServer(uid);
+      if (AuthService.currentUserId != uid ||
+          _authStatus != AuthGateStatus.authenticatedActive) {
+        return;
+      }
+
+      if (serverUser == null) {
+        await _handleRealtimeRevocation(
+          AccountBlockInfo(
+            reason: AccountBlockReason.revoked,
+            email: _user?.email,
+          ),
+        );
+        return;
+      }
+
+      if (!serverUser.activo) {
+        await _handleRealtimeRevocation(
+          AccountBlockInfo(
+            reason: AccountBlockReason.revoked,
+            email: serverUser.email,
+            vence: serverUser.vence,
+            plan: serverUser.plan,
+          ),
+        );
+        return;
+      }
+
+      if (serverUser.isExpired) {
+        await _handleRealtimeRevocation(
+          AccountBlockInfo(
+            reason: AccountBlockReason.expired,
+            email: serverUser.email,
+            vence: serverUser.vence,
+            plan: serverUser.plan,
+          ),
+        );
+        return;
+      }
+
+      final bound = await AuthService.verifyAndBindDevice(serverUser);
+      _user = bound;
+      _scheduleExpirationWatch(bound);
+      notifyListeners();
+    } on AccountAccessBlockedException catch (blocked) {
+      await _handleRealtimeRevocation(
+        AccountBlockInfo(
+          reason: blocked.reason,
+          email: blocked.email,
+          vence: blocked.vence,
+          plan: blocked.plan,
+          maxDispositivos: blocked.maxDispositivos,
+          linkedDevicesCount: blocked.linkedDevicesCount,
+        ),
+      );
+    } catch (e) {
+      // Si es error transitorio de red, mantenemos la sesión activa ya validada en caché
+      // y dejamos que el listener `snapshots()` aplique cualquier cambio al reconectar.
+      if (!AuthService.isTransientNetworkError(e)) {
+        debugPrint('⚠️ UserProvider: Error no transitorio revalidando sesión: $e');
+      }
     }
   }
 
@@ -326,6 +459,7 @@ class UserProvider with ChangeNotifier {
   // ─── Login y Registro con Invitación ────────────────────────────
 
   Future<void> login(String email, String password) async {
+    if (_isLoading) return;
     _isLoading = true;
     notifyListeners();
 
@@ -359,6 +493,12 @@ class UserProvider with ChangeNotifier {
     required String nombre,
     required String apellido,
   }) async {
+    if (_isLoading) {
+      throw const PivoteAuthException(
+        code: 'operation-in-progress',
+        message: 'Ya estamos procesando tu registro. Aguardá un instante.',
+      );
+    }
     _isLoading = true;
     notifyListeners();
 

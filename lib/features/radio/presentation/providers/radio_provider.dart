@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
@@ -67,12 +67,45 @@ class RadioProvider extends ChangeNotifier {
 
   Future<void> loadRadiosFromFirestore() async {
     if (AuthService.currentUserId == null) return;
-    _isLoading = true;
-    _isInitialized = false;
-    notifyListeners();
 
+    // 1. Hidratación instantánea desde caché local de Firestore (0 espera de red)
+    bool hydratedFromCache = false;
+    if (!kIsWeb && _radios.isEmpty) {
+      try {
+        final cached = await FirebaseService.radiosCollection.get(
+          const GetOptions(source: Source.cache),
+        );
+        if (cached.docs.isNotEmpty) {
+          _radios = cached.docs.map((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            final radio = radio_model.Radio.fromJson({...data, 'id': doc.id});
+            radio.isFavorite = _favoriteRadioIds.contains(radio.id);
+            return radio;
+          }).toList();
+          _applyFilters();
+          _isInitialized = true;
+          _isLoading = false;
+          hydratedFromCache = true;
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
+
+    if (!hydratedFromCache) {
+      _isLoading = true;
+      _isInitialized = false;
+      notifyListeners();
+    }
+
+    // 2. Sincronización fresca desde el servidor
     try {
-      final snapshot = await FirebaseService.radiosCollection.get();
+      final snapshot = await FirebaseService.radiosCollection
+          .get(
+            const GetOptions(
+              source: kIsWeb ? Source.serverAndCache : Source.server,
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
       _radios = snapshot.docs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         final radio = radio_model.Radio.fromJson({...data, 'id': doc.id});

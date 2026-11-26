@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/favorites/data/services/viewing_history_service.dart';
@@ -70,60 +72,75 @@ void main() async {
     debugPrint('⚠️ Error configuring image cache: $e');
   }
 
-  try {
-    await FirebaseService.initialize();
-  } catch (e) {
-    debugPrint('❌ Error initializing Firebase in main: $e');
-  }
+  // Inicialización paralela ultrarrápida: Firebase + SharedPreferences + orientaciones
+  SharedPreferences? initialPrefs;
+  await Future.wait<void>([
+    FirebaseService.initialize().catchError((Object e) {
+      debugPrint('❌ Error initializing Firebase in main: $e');
+    }),
+    SharedPreferences.getInstance().then((prefs) {
+      initialPrefs = prefs;
+    }).catchError((Object e) {
+      debugPrint('⚠️ Error preloading SharedPreferences: $e');
+    }),
+    if (!kIsWeb)
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]).catchError((Object e) {
+        debugPrint('⚠️ Error setting preferred orientations: $e');
+      }),
+  ]);
 
   if (!kIsWeb) {
     try {
       FirebaseMessaging.onBackgroundMessage(
           _firebaseMessagingBackgroundHandler);
-      await NotificationService.initializeWithoutPermission();
     } catch (e) {
-      debugPrint('⚠️ Error initializing notifications in main: $e');
+      debugPrint('⚠️ Error registering FCM background handler: $e');
     }
   }
 
-  try {
-    await AuthService.initSession();
-  } catch (e) {
-    debugPrint('⚠️ Error initializing AuthService session: $e');
-  }
+  // Limpieza instantánea de claves legadas reutilizando SharedPreferences ya cargada
+  await AuthService.initSession(initialPrefs: initialPrefs);
 
-  late final AudioManager audioManager;
-  try {
-    audioManager = AudioManager();
-  } catch (e) {
-    debugPrint('⚠️ Error creating AudioManager: $e');
-  }
+  // AudioManager perezoso: no levanta codecs ni servicios nativos hasta reproducir radio
+  final audioManager = AudioManager();
 
+  runApp(
+    PivoteApp(
+      audioManager: audioManager,
+      initialPrefs: initialPrefs,
+    ),
+  );
+
+  // Inicializar notificaciones en segundo plano DESPUÉS del primer frame para no frenar el arranque
   if (!kIsWeb) {
-    try {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } catch (e) {
-      debugPrint('⚠️ Error setting preferred orientations: $e');
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(NotificationService.initializeWithoutPermission());
+    });
   }
-
-  runApp(PivoteApp(audioManager: audioManager));
 }
 
 class PivoteApp extends StatelessWidget {
   final AudioManager audioManager;
-  const PivoteApp({super.key, required this.audioManager});
+  final SharedPreferences? initialPrefs;
+
+  const PivoteApp({
+    super.key,
+    required this.audioManager,
+    this.initialPrefs,
+  });
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(
+          create: (_) => ThemeProvider(initialPrefs: initialPrefs),
+        ),
         ChangeNotifierProvider(create: (_) => AppActivityService()),
         ChangeNotifierProvider(create: (_) => WakelockService()),
         ChangeNotifierProxyProvider<ThemeProvider, ChannelProvider>(
@@ -154,6 +171,17 @@ class PivoteApp extends StatelessWidget {
               navigatorKey: rootNavigatorKey,
               title: 'Pivote',
               debugShowCheckedModeBanner: false,
+              locale: const Locale('es', 'AR'),
+              supportedLocales: const [
+                Locale('es', 'AR'),
+                Locale('es'),
+                Locale('en'),
+              ],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
               scrollBehavior: const _NoBounceScrollBehavior(),
               theme: AppTheme.lightTheme,
               darkTheme: AppTheme.darkTheme,
@@ -205,6 +233,7 @@ class _AuthenticationWrapper extends StatefulWidget {
 
 class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
   String? _hydratedUid;
+  bool _splashRemoved = false;
 
   @override
   void initState() {
@@ -213,7 +242,8 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
       if (!mounted) return;
       final userProvider = context.read<UserProvider>();
       userProvider.setOnSessionRevoked(_handleRealtimeRevocation);
-      if (FirebaseService.isInitialized) {
+      if (FirebaseService.isInitialized &&
+          userProvider.authStatus == AuthGateStatus.checking) {
         unawaited(userProvider.checkInitialAuth());
       }
     });
@@ -245,16 +275,22 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     final favoritesProvider = context.read<FavoritesProvider>();
     final activityService = context.read<AppActivityService>();
 
-    unawaited(soccerProvider.startAuthenticatedSession());
+    // Prioridad 1: canales y partidos de inicio
     unawaited(channelProvider.loadChannelsFromFirestore());
-    unawaited(radioProvider.loadForAuthenticatedUser());
-    unawaited(favoritesProvider.refreshFromFirestore());
-    unawaited(ViewingHistoryService.syncFromCloud().then((_) {
-      if (mounted) {
-        unawaited(channelProvider.refreshViewCounts());
-      }
-    }));
-    unawaited(activityService.onUserLogin());
+    unawaited(soccerProvider.startAuthenticatedSession());
+
+    // Prioridad 2: sincronización diferida ligera para no congestionar el arranque
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (!mounted || _hydratedUid != uid) return;
+      unawaited(radioProvider.loadForAuthenticatedUser());
+      unawaited(favoritesProvider.refreshFromFirestore());
+      unawaited(ViewingHistoryService.syncFromCloud().then((_) {
+        if (mounted && _hydratedUid == uid) {
+          unawaited(channelProvider.refreshViewCounts());
+        }
+      }));
+      unawaited(activityService.onUserLogin());
+    });
   }
 
   /// Limpia datos en memoria/caché local al salir o ser revocado (SIN borrar la nube).
@@ -274,6 +310,8 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
   }
 
   void _removeSplash() {
+    if (_splashRemoved) return;
+    _splashRemoved = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       try {
         FlutterNativeSplash.remove();
@@ -288,11 +326,18 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
       return const FirebaseRequiredScreen();
     }
 
-    return Consumer2<UserProvider, ChannelProvider>(
-      builder: (context, userProvider, channelProvider, child) {
+    return Consumer<UserProvider>(
+      builder: (context, userProvider, _) {
+        Widget activeScreen;
+
         switch (userProvider.authStatus) {
           case AuthGateStatus.checking:
-            return const _BrandedStartupView();
+            // Retirar el splash nativo del SO inmediatamente para que la vista de Pivote
+            // se perciba viva y fluida mientras termina cualquier chequeo pendiente.
+            _removeSplash();
+            activeScreen = const _BrandedStartupView(
+              key: ValueKey<String>('auth_checking'),
+            );
 
           case AuthGateStatus.unauthenticated:
             if (_hydratedUid != null) {
@@ -301,7 +346,9 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               });
             }
             _removeSplash();
-            return const LoginScreen();
+            activeScreen = const LoginScreen(
+              key: ValueKey<String>('auth_login'),
+            );
 
           case AuthGateStatus.blocked:
             if (_hydratedUid != null) {
@@ -310,7 +357,10 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               });
             }
             _removeSplash();
-            return AccountStatusScreen(
+            activeScreen = AccountStatusScreen(
+              key: ValueKey<String>(
+                'auth_blocked_${userProvider.blockInfo?.reason.name ?? 'pending'}',
+              ),
               info: userProvider.blockInfo ??
                   const AccountBlockInfo(reason: AccountBlockReason.pending),
             );
@@ -319,7 +369,8 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
             final user = userProvider.user;
             if (user == null || !user.hasValidAccess) {
               _removeSplash();
-              return AccountStatusScreen(
+              activeScreen = AccountStatusScreen(
+                key: const ValueKey<String>('auth_blocked_invalid'),
                 info: AccountBlockInfo(
                   reason: user?.blockReason ?? AccountBlockReason.pending,
                   email: user?.email,
@@ -327,28 +378,44 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
                   plan: user?.plan,
                 ),
               );
+            } else {
+              if (_hydratedUid != user.uid) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _hydrateForActiveUser(user.uid);
+                });
+              }
+              _removeSplash();
+              activeScreen = const MainScreen(
+                key: ValueKey<String>('auth_main'),
+              );
             }
-
-            if (_hydratedUid != user.uid) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _hydrateForActiveUser(user.uid);
-              });
-            }
-
-            if (!channelProvider.isInitialized) {
-              return const _BrandedStartupView();
-            }
-
-            _removeSplash();
-            return const MainScreen();
         }
+
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: AppAnimations.appleSpringEase,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            final scale = Tween<double>(begin: 0.985, end: 1.0).animate(
+              CurvedAnimation(
+                parent: animation,
+                curve: AppAnimations.appleSpringEase,
+              ),
+            );
+            return FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(scale: scale, child: child),
+            );
+          },
+          child: activeScreen,
+        );
       },
     );
   }
 }
 
 class _BrandedStartupView extends StatelessWidget {
-  const _BrandedStartupView();
+  const _BrandedStartupView({super.key});
 
   @override
   Widget build(BuildContext context) {

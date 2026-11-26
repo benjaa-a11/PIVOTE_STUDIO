@@ -56,13 +56,31 @@ class AppRemoteConfigService {
 
   static Future<void> _executeLoad({required bool forceRefresh}) async {
     try {
+      // Arranque rápido: si no se exige forzar red, hidratar primero desde caché local (~3 ms)
+      // y refrescar desde el servidor en segundo plano para no bloquear el inicio.
+      if (!forceRefresh) {
+        try {
+          final cached = await FirebaseService.appConfigDoc.get(
+            const GetOptions(source: Source.cache),
+          );
+          if (cached.exists && cached.data() != null) {
+            _config = Map<String, dynamic>.from(cached.data()!);
+            _loaded = true;
+            _refreshServerSilently();
+            return;
+          }
+        } catch (_) {}
+      }
+
       DocumentSnapshot<Map<String, dynamic>> doc;
       try {
-        doc = await FirebaseService.appConfigDoc.get(
-          GetOptions(
-            source: forceRefresh ? Source.server : Source.serverAndCache,
-          ),
-        );
+        doc = await FirebaseService.appConfigDoc
+            .get(
+              GetOptions(
+                source: forceRefresh ? Source.server : Source.serverAndCache,
+              ),
+            )
+            .timeout(const Duration(seconds: 7));
       } on FirebaseException catch (e) {
         if (forceRefresh && e.code == 'unavailable') {
           doc = await FirebaseService.appConfigDoc.get(
@@ -84,6 +102,18 @@ class AppRemoteConfigService {
     } catch (e) {
       debugPrint('⚠️ AppRemoteConfigService: Error leyendo config/app: $e');
     }
+  }
+
+  static void _refreshServerSilently() {
+    FirebaseService.appConfigDoc
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 8))
+        .then((doc) {
+      if (doc.exists && doc.data() != null) {
+        _config = Map<String, dynamic>.from(doc.data()!);
+        _loaded = true;
+      }
+    }).catchError((Object _) {});
   }
 
   /// Construye headers HTTP adjuntando `Authorization: Bearer <Firebase ID Token>`

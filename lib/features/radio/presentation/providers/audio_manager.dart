@@ -10,13 +10,12 @@ enum AudioManagerStatus { initial, loading, playing, paused, error }
 class AudioManager extends ChangeNotifier {
   static final AudioManager _instance = AudioManager._internal();
   factory AudioManager() => _instance;
-  AudioManager._internal() {
-    initialize();
-  }
+  AudioManager._internal();
 
   bool _isInitialized = false;
-
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  Future<void>? _initFuture;
+  AudioPlayer? _audioPlayer;
+  double _volume = 1.0;
 
   // State
   AudioManagerStatus _status = AudioManagerStatus.initial;
@@ -30,61 +29,81 @@ class AudioManager extends ChangeNotifier {
   bool get isPlaying => _status == AudioManagerStatus.playing;
   bool get isLoading => _status == AudioManagerStatus.loading;
 
-  // Streams for UI consumption
-  Stream<Duration> get positionStream => _audioPlayer.positionStream;
+  // Streams for UI consumption (seguros antes de inicializar el motor nativo)
+  Stream<Duration> get positionStream =>
+      _audioPlayer?.positionStream ?? const Stream<Duration>.empty();
   Stream<Duration> get bufferedPositionStream =>
-      _audioPlayer.bufferedPositionStream;
+      _audioPlayer?.bufferedPositionStream ?? const Stream<Duration>.empty();
 
   // Volume control
-  double get volume => _audioPlayer.volume;
-  Stream<double> get volumeStream => _audioPlayer.volumeStream;
+  double get volume => _audioPlayer?.volume ?? _volume;
+  Stream<double> get volumeStream =>
+      _audioPlayer?.volumeStream ?? Stream<double>.value(_volume);
+
   Future<void> setVolume(double value) async {
-    await _audioPlayer.setVolume(value);
+    _volume = value.clamp(0.0, 1.0);
+    if (_audioPlayer != null) {
+      await _audioPlayer!.setVolume(_volume);
+    }
     notifyListeners();
   }
 
-  Future<void> initialize() async {
-    if (_isInitialized) return;
-    _isInitialized = true;
+  /// Inicialización perezosa: evita instanciar ExoPlayer y MediaBrowserService
+  /// durante el arranque en frío si el usuario aún no reprodujo una radio.
+  Future<void> initialize() {
+    if (_isInitialized && _audioPlayer != null) return Future.value();
+    return _initFuture ??= _doInitialize();
+  }
 
-    // Listen to player state changes
-    _audioPlayer.playerStateStream.listen((playerState) {
-      final processingState = playerState.processingState;
-      final playing = playerState.playing;
+  Future<void> _doInitialize() async {
+    try {
+      final player = _audioPlayer ??= AudioPlayer();
+      await player.setVolume(_volume);
 
-      if (processingState == ProcessingState.loading ||
-          processingState == ProcessingState.buffering) {
-        _status = AudioManagerStatus.loading;
-      } else if (!playing) {
-        _status = AudioManagerStatus.paused;
-      } else if (processingState != ProcessingState.completed) {
-        _status = AudioManagerStatus.playing;
-      } else {
-        _audioPlayer.seek(Duration.zero);
-        _audioPlayer.pause();
-      }
+      // Listen to player state changes
+      player.playerStateStream.listen((playerState) {
+        final processingState = playerState.processingState;
+        final playing = playerState.playing;
 
-      notifyListeners();
-    });
+        if (processingState == ProcessingState.loading ||
+            processingState == ProcessingState.buffering) {
+          _status = AudioManagerStatus.loading;
+        } else if (!playing) {
+          _status = AudioManagerStatus.paused;
+        } else if (processingState != ProcessingState.completed) {
+          _status = AudioManagerStatus.playing;
+        } else {
+          player.seek(Duration.zero);
+          player.pause();
+        }
 
-    if (!kIsWeb) {
-      try {
-        await AudioServiceHelper.init();
-      } catch (e) {
-        debugPrint("AudioService error: $e");
-      }
-    }
-
-    // Listen to playback errors
-    _audioPlayer.playbackEventStream.listen(
-      (event) {},
-      onError: (Object e, StackTrace stackTrace) {
-        debugPrint('A stream error occurred: $e');
-        _status = AudioManagerStatus.error;
-        _errorMessage = e.toString();
         notifyListeners();
-      },
-    );
+      });
+
+      if (!kIsWeb && AudioServiceHelper.handler == null) {
+        unawaited(
+          AudioServiceHelper.init().catchError((Object e) {
+            debugPrint("AudioService error: $e");
+            return null;
+          }),
+        );
+      }
+
+      // Listen to playback errors
+      player.playbackEventStream.listen(
+        (event) {},
+        onError: (Object e, StackTrace stackTrace) {
+          debugPrint('A stream error occurred: $e');
+          _status = AudioManagerStatus.error;
+          _errorMessage = e.toString();
+          notifyListeners();
+        },
+      );
+
+      _isInitialized = true;
+    } finally {
+      _initFuture = null;
+    }
   }
 
   Future<void> playRadio(radio_model.Radio radio) async {
@@ -104,13 +123,16 @@ class AudioManager extends ChangeNotifier {
       _errorMessage = null;
       notifyListeners();
 
+      await initialize();
+      final player = _audioPlayer!;
+
       // Setup Background Audio Service MediaItem
       final mediaItem = MediaItem(
         id: radio.id,
         album: "Radio en Vivo",
         title: radio.name,
         artist: radio.frequency,
-        artUri: Uri.parse(radio.logoUrl),
+        artUri: Uri.tryParse(radio.logoUrl),
       );
 
       final headers = {
@@ -121,8 +143,8 @@ class AudioManager extends ChangeNotifier {
         'Icy-MetaData': '1',
       };
 
-      if (_audioPlayer.playing) {
-        await _audioPlayer.stop();
+      if (player.playing) {
+        await player.stop();
       }
 
       // Update AudioService
@@ -130,22 +152,22 @@ class AudioManager extends ChangeNotifier {
         AudioServiceHelper.handler!.mediaItem.add(mediaItem);
       }
 
-      await _audioPlayer.setUrl(
+      await player.setUrl(
         radio.streamUrl.first,
         headers: kIsWeb ? null : headers,
       );
 
-      await _audioPlayer.play();
+      await player.play();
     } catch (e) {
       _status = AudioManagerStatus.error;
-      _errorMessage = "No se pudo conectar a la emisora. Revisa tu conexión.";
+      _errorMessage = "No se pudo conectar a la emisora. Revisá tu conexión.";
       debugPrint("Error playing radio: $e");
       notifyListeners();
     }
   }
 
   Future<void> pause() async {
-    await _audioPlayer.pause();
+    await _audioPlayer?.pause();
   }
 
   Future<void> resume() async {
@@ -154,6 +176,9 @@ class AudioManager extends ChangeNotifier {
       try {
         _status = AudioManagerStatus.loading;
         notifyListeners();
+
+        await initialize();
+        final player = _audioPlayer!;
 
         final headers = {
           'User-Agent':
@@ -164,12 +189,12 @@ class AudioManager extends ChangeNotifier {
         };
 
         // Reconectar al stream para obtener el audio en vivo
-        await _audioPlayer.setUrl(
+        await player.setUrl(
           _currentRadio!.streamUrl.first,
           headers: kIsWeb ? null : headers,
         );
 
-        await _audioPlayer.play();
+        await player.play();
       } catch (e) {
         _status = AudioManagerStatus.error;
         _errorMessage = "No se pudo reconectar a la emisora.";
@@ -180,7 +205,7 @@ class AudioManager extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    await _audioPlayer.stop();
+    await _audioPlayer?.stop();
     _currentRadio = null;
     _status = AudioManagerStatus.initial;
     notifyListeners();
@@ -188,7 +213,7 @@ class AudioManager extends ChangeNotifier {
 
   @override
   void dispose() {
-    _audioPlayer.dispose();
+    _audioPlayer?.dispose();
     super.dispose();
   }
 }

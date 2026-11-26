@@ -176,14 +176,34 @@ class UserModel {
   }
 
   static bool isValidEmail(String email) {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty || trimmed.length > 254 || trimmed.contains(' ')) {
+      return false;
+    }
     final emailRegex = RegExp(
-      r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+",
+      r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
     );
-    return emailRegex.hasMatch(email.trim());
+    return emailRegex.hasMatch(trimmed);
+  }
+
+  /// Limpia caracteres invisibles (p. ej. copiados desde WhatsApp/Telegram) y espacios.
+  static String sanitizeInvitationCode(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF\u00A0\s]'), '')
+        .trim();
+  }
+
+  /// Normaliza nombres propios colapsando espacios múltiples.
+  static String sanitizePersonName(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
   }
 
   static bool isValidName(String name) {
-    return name.trim().isNotEmpty && name.trim().length >= 2;
+    final clean = sanitizePersonName(name);
+    return clean.length >= 2 && clean.length <= 80;
   }
 
   UserModel copyWith({

@@ -106,7 +106,7 @@ class SoccerProvider extends ChangeNotifier {
       _error = null;
       notifyListeners();
     }
-    await AppRemoteConfigService.load(forceRefresh: true);
+    await AppRemoteConfigService.load();
     if (sessionGen != _sessionGeneration) return;
     await fetchData(silent: _soccerData != null);
     if (sessionGen != _sessionGeneration) return;
