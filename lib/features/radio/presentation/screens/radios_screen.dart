@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
@@ -26,6 +28,7 @@ class _RadiosScreenState extends State<RadiosScreen> {
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final hPad = AppResponsive.screenHorizontalPadding(context);
+    final accent = AppTheme.accent(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -34,26 +37,37 @@ class _RadiosScreenState extends State<RadiosScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
-            child: CustomScrollView(
-              physics: const ClampingScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: hPad.add(EdgeInsets.only(top: topPad + 14)),
-                  sliver: SliverToBoxAdapter(
-                    child: _buildHeader(context, radioProvider.radios.length),
+            child: RefreshIndicator(
+              color: accent,
+              backgroundColor: AppTheme.surface1(context),
+              edgeOffset: topPad + 12,
+              onRefresh: () async {
+                unawaited(HapticFeedback.lightImpact());
+                await radioProvider.loadRadiosFromFirestore();
+              },
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
+                slivers: [
+                  SliverPadding(
+                    padding: hPad.add(EdgeInsets.only(top: topPad + 14)),
+                    sliver: SliverToBoxAdapter(
+                      child: _buildHeader(context, radioProvider.radios.length),
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  child: _buildCategoryPills(context, radioProvider),
-                ),
-                SliverPadding(
-                  padding: hPad.add(const EdgeInsets.only(top: 6)),
-                  sliver: _buildRadiosList(context, radioProvider),
-                ),
-                SliverToBoxAdapter(
-                  child: SizedBox(height: math.max(110, bottomPad + 94)),
-                ),
-              ],
+                  SliverToBoxAdapter(
+                    child: _buildCategoryPills(context, radioProvider),
+                  ),
+                  SliverPadding(
+                    padding: hPad.add(const EdgeInsets.only(top: 14)),
+                    sliver: _buildRadiosList(context, radioProvider),
+                  ),
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: math.max(110, bottomPad + 94)),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -84,8 +98,8 @@ class _RadiosScreenState extends State<RadiosScreen> {
                 const SizedBox(height: 4),
                 Text(
                   totalCount == 1
-                      ? '1 emisora en vivo'
-                      : '$totalCount emisoras en vivo',
+                      ? '1 emisora disponible en vivo'
+                      : '$totalCount emisoras disponibles en vivo',
                   style: AppFont.primary(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -158,7 +172,11 @@ class _RadiosScreenState extends State<RadiosScreen> {
             liveIcon: isFavPill,
             count: isFavPill && favCount > 0 ? favCount : null,
             selected: _selectedCategory == cat,
-            onTap: () => setState(() => _selectedCategory = cat),
+            onTap: () {
+              if (_selectedCategory == cat) return;
+              unawaited(HapticFeedback.selectionClick());
+              setState(() => _selectedCategory = cat);
+            },
           );
         },
       ),

@@ -6,6 +6,7 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/favorites/presentation/screens/favorites_screen.dart';
+import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/history_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
@@ -56,7 +57,13 @@ class ActivityScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppTheme.accent(context);
     final danger = AppTheme.danger(context);
-    final favCount = context.watch<FavoritesProvider>().favoriteIds.length;
+    final radioFavs = context
+        .watch<RadioProvider>()
+        .radios
+        .where((r) => r.isFavorite)
+        .length;
+    final favCount =
+        context.watch<FavoritesProvider>().favoriteIds.length + radioFavs;
     final activityService = context.watch<AppActivityService>();
     final totalMinutes = activityService.totalActiveSeconds / 60.0;
 

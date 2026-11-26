@@ -761,22 +761,29 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
   }
 }
 
-/// Píldora moderna de estado de cuenta (VIP en acento de marca / Estándar neutro).
+/// Píldora moderna de estado de cuenta (Admin / VIP en acento de marca / Estándar neutro).
 class ProfilePlanBadge extends StatelessWidget {
   final bool isVip;
+  final String? plan;
   final bool compact;
 
   const ProfilePlanBadge({
     super.key,
     required this.isVip,
+    this.plan,
     this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.accent(context);
+    final normalizedPlan = (plan ?? '').trim().toLowerCase();
+    final isAdmin = normalizedPlan == 'admin';
 
-    if (isVip) {
+    if (isVip || isAdmin) {
+      final label = isAdmin
+          ? (compact ? 'Admin' : 'Administrador')
+          : (compact ? 'VIP' : 'Miembro VIP');
       return Container(
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 10 : 11,
@@ -802,7 +809,7 @@ class ProfilePlanBadge extends StatelessWidget {
               const SizedBox(width: 5),
             ],
             Text(
-              compact ? 'VIP' : 'Miembro VIP',
+              label,
               style: AppFont.mono(
                 fontSize: compact ? 11 : 11.5,
                 fontWeight: FontWeight.w800,

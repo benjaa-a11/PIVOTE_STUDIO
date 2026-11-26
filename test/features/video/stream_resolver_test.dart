@@ -26,10 +26,13 @@ void main() {
 
       expect(candidates, isNotEmpty);
       final top = candidates.first;
-      expect(top.url, contains('fubo18.com:443/dsports/mono.m3u8?token='));
+      expect(top.url, contains('fubo18.com/dsports/mono.m3u8?token='));
       expect(top.score, greaterThanOrEqualTo(50));
 
-      final expiry = StreamTokenInspector.detectExpiry(top.url);
+      final issuedUtc =
+          DateTime.fromMillisecondsSinceEpoch(1795190950 * 1000, isUtc: true);
+      final expiry =
+          StreamTokenInspector.detectExpiry(top.url, serverNow: issuedUtc);
       expect(expiry, isNotNull);
       // El token tiene fecha unix 1795208950
       expect(expiry!.year, greaterThanOrEqualTo(2026));
@@ -75,14 +78,21 @@ eval(function(p,a,c,k,e,d){e=function(c){return c.toString(36)};if(!''.replace(/
     });
 
     test('StreamTokenInspector detecta unix timestamps en tokens de Flussonic/Akamai', () {
+      final serverRef =
+          DateTime.fromMillisecondsSinceEpoch(1795192405 * 1000, isUtc: true);
       const urlFlussonic = 'https://stream.net/live/mono.m3u8?token=abc-12-1795210405-1795192405';
-      final exp = StreamTokenInspector.detectExpiry(urlFlussonic);
+      final exp =
+          StreamTokenInspector.detectExpiry(urlFlussonic, serverNow: serverRef);
       expect(exp, isNotNull);
 
       const urlExpires = 'https://cdn.net/hls/canal.m3u8?expires=1795210405&sig=xyz';
-      final exp2 = StreamTokenInspector.detectExpiry(urlExpires);
+      final exp2 =
+          StreamTokenInspector.detectExpiry(urlExpires, serverNow: serverRef);
       expect(exp2, isNotNull);
-      expect(exp!.millisecondsSinceEpoch, equals(exp2!.millisecondsSinceEpoch));
+      expect(
+        (exp!.millisecondsSinceEpoch - exp2!.millisecondsSinceEpoch).abs(),
+        lessThan(250),
+      );
     });
   });
 }

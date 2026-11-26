@@ -14,6 +14,7 @@ import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
+import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 
@@ -318,6 +319,58 @@ void main() {
       expect(msg, contains('SportsCenter'));
       expect(msg, contains('Pivote'));
       expect(msg, contains('cuenta registrada'));
+    });
+
+    test('MembershipTimeStatus calcula vigencia, aviso próximo y acceso ilimitado',
+        () {
+      final fixedNow = DateTime(2026, 11, 26, 12, 0, 0);
+
+      const unlimitedUser = UserModel(
+        uid: 'uid-vip-unlimited',
+        nombre: 'Sofía',
+        apellido: 'Paz',
+        email: 'sofia@pivote.com',
+        activo: true,
+        plan: 'vip',
+        vence: null,
+      );
+      final unlimited = MembershipTimeStatus.compute(
+        unlimitedUser,
+        nowOverride: fixedNow,
+      );
+      expect(unlimited.isUnlimited, true);
+      expect(unlimited.compactBadge, 'Ilimitado');
+      expect(unlimited.progressFraction, 1.0);
+
+      final activeUser = UserModel(
+        uid: 'uid-active-20d',
+        nombre: 'Lucas',
+        apellido: 'Gómez',
+        email: 'lucas@pivote.com',
+        activo: true,
+        plan: 'standard',
+        creadoEn: fixedNow.subtract(const Duration(days: 10)),
+        vence: fixedNow.add(const Duration(days: 20, hours: 6)),
+      );
+      final activeStatus = MembershipTimeStatus.compute(
+        activeUser,
+        nowOverride: fixedNow,
+      );
+      expect(activeStatus.isUnlimited, false);
+      expect(activeStatus.isExpiringSoon, false);
+      expect(activeStatus.days, 20);
+      expect(activeStatus.hours, 6);
+      expect(activeStatus.headline, '20 días y 6h');
+
+      final soonUser = activeUser.copyWith(
+        vence: fixedNow.add(const Duration(days: 2, hours: 4)),
+      );
+      final soonStatus = MembershipTimeStatus.compute(
+        soonUser,
+        nowOverride: fixedNow,
+      );
+      expect(soonStatus.isExpiringSoon, true);
+      expect(soonStatus.statusPillLabel, 'VENCE PRONTO');
     });
   });
 }

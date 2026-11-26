@@ -5,6 +5,7 @@ import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
@@ -361,15 +362,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     title: 'Tu plan actual',
                     trailing: ProfilePlanBadge(
                       isVip: isVip,
+                      plan: user?.plan,
                       compact: true,
                     ),
                   ),
-                  if (user?.vence != null)
-                    ProfileGroupRow(
-                      title: 'Vigencia del acceso',
-                      subtitle: 'Gestionado por el administrador',
-                      valueText: _formatDate(user!.vence!),
+                  ProfileGroupRow(
+                    title: 'Vigencia del acceso',
+                    subtitle: user?.vence != null
+                        ? 'Vence el ${_formatDate(user!.vence!)} · Ver contador'
+                        : 'Acceso permanente · Ver ficha de cuenta',
+                    valueText: user?.vence != null
+                        ? MembershipTimeStatus.compute(user).compactBadge
+                        : 'Ilimitado',
+                    showChevron: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      AppAnimations.createRoute(
+                        const AccountMembershipScreen(),
+                      ),
                     ),
+                  ),
                 ],
               ),
             ],
