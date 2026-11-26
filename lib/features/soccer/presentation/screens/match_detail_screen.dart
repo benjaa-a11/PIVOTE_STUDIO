@@ -11,6 +11,7 @@ import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
+import 'package:pivote/features/soccer/presentation/widgets/soccer_pitch_painter.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
@@ -310,7 +311,15 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 SliverPadding(
                   padding: hPad.add(const EdgeInsets.only(bottom: 44)),
                   sliver: SliverToBoxAdapter(
-                    child: _buildTabContent(match),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 230),
+                      switchInCurve: AppAnimations.appleSpringEase,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: KeyedSubtree(
+                        key: ValueKey<int>(_selectedTab),
+                        child: _buildTabContent(match),
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -544,8 +553,119 @@ class _ScoreboardCard extends StatelessWidget {
               ),
             ),
           ],
+
+          // Goleadores integrados en el Scoreboard Hero (estilo broadcast)
+          if (match.goals.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Divider(height: 1, thickness: 1, color: AppTheme.border(context)),
+            const SizedBox(height: 11),
+            _ScoreboardGoalsStrip(match: match),
+          ],
+
+          if (match.note.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              match.note.trim(),
+              textAlign: TextAlign.center,
+              style: AppFont.primary(
+                color: AppTheme.textSecondary(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _ScoreboardGoalsStrip extends StatelessWidget {
+  final SoccerMatch match;
+
+  const _ScoreboardGoalsStrip({required this.match});
+
+  String _goalLabel(SoccerGoal g) {
+    final name =
+        g.playerShortName.isNotEmpty ? g.playerShortName : g.playerName;
+    final tag = g.isPenalty
+        ? ' (P)'
+        : g.isOwnGoal
+            ? ' (EC)'
+            : '';
+    return '${g.timeToDisplay} $name$tag';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final homeGoals = match.goals
+        .where((g) =>
+            g.teamSide == 'home' ||
+            (g.teamId.isNotEmpty && g.teamId == match.homeTeamId))
+        .toList();
+    final awayGoals = match.goals
+        .where((g) =>
+            g.teamSide == 'away' ||
+            (g.teamId.isNotEmpty && g.teamId == match.awayTeamId))
+        .toList();
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: homeGoals
+                .map(
+                  (g) => Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      _goalLabel(g),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.primary(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary(context),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: Icon(
+            Icons.sports_soccer_rounded,
+            size: 13.5,
+            color: AppTheme.accent(context),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: awayGoals
+                .map(
+                  (g) => Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      _goalLabel(g),
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.primary(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary(context),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -911,6 +1031,47 @@ class _SummaryTab extends StatelessWidget {
             ),
           ),
         ],
+        if (match.odds != null && match.odds!.hasValues) ...[
+          const SizedBox(height: 14),
+          _SectionCard(
+            title: 'Probabilidades de encuentro',
+            trailing: match.odds!.provider.isNotEmpty
+                ? Text(
+                    match.odds!.provider,
+                    style: AppFont.mono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textTertiary(context),
+                    ),
+                  )
+                : null,
+            child: Row(
+              children: [
+                _H2HStatBox(
+                  label: match.homeTeamData.shortName.isNotEmpty
+                      ? match.homeTeamData.shortName
+                      : 'Local',
+                  value: match.odds!.home!.toStringAsFixed(2),
+                  color: AppTheme.accent(context),
+                ),
+                const SizedBox(width: 8),
+                _H2HStatBox(
+                  label: 'Empate',
+                  value: match.odds!.draw!.toStringAsFixed(2),
+                  color: AppTheme.textSecondary(context),
+                ),
+                const SizedBox(width: 8),
+                _H2HStatBox(
+                  label: match.awayTeamData.shortName.isNotEmpty
+                      ? match.awayTeamData.shortName
+                      : 'Visita',
+                  value: match.odds!.away!.toStringAsFixed(2),
+                  color: AppTheme.textPrimary(context),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1132,23 +1293,33 @@ class _StatsTab extends StatelessWidget {
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: SizedBox(
-                    height: 6,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: (homeFrac * 100).round().clamp(1, 99),
-                          child: Container(color: accent),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.5, end: homeFrac),
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, animFrac, _) {
+                      final leftFlex = (animFrac * 100).round().clamp(1, 99);
+                      final rightFlex =
+                          ((1 - animFrac) * 100).round().clamp(1, 99);
+                      return SizedBox(
+                        height: 6.5,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: leftFlex,
+                              child: Container(color: accent),
+                            ),
+                            const SizedBox(width: 2.5),
+                            Expanded(
+                              flex: rightFlex,
+                              child: Container(
+                                color: awayBar.withValues(alpha: 0.42),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 2),
-                        Expanded(
-                          flex: ((1 - homeFrac) * 100).round().clamp(1, 99),
-                          child: Container(
-                            color: awayBar.withValues(alpha: 0.45),
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -1227,7 +1398,7 @@ class _LineupsTabState extends State<_LineupsTab> {
         ],
         _SectionCard(
           title:
-              'Titulares${current.formation.isNotEmpty ? ' · ${current.formation}' : ''}',
+              'Cancha táctica${current.formation.isNotEmpty ? ' · ${current.formation}' : ''}',
           trailing: current.coach != null && current.coach!.name.isNotEmpty
               ? Text(
                   'DT: ${current.coach!.name}',
@@ -1239,9 +1410,22 @@ class _LineupsTabState extends State<_LineupsTab> {
                 )
               : null,
           child: Column(
-            children: current.starters
-                .map((p) => _PlayerRow(player: p))
-                .toList(),
+            children: [
+              if (current.starters.isNotEmpty) ...[
+                _TacticalPitchBoard(
+                  starters: current.starters,
+                  formation: current.formation,
+                ),
+                const SizedBox(height: 14),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppTheme.border(context),
+                ),
+                const SizedBox(height: 8),
+              ],
+              ...current.starters.map((p) => _PlayerRow(player: p)),
+            ],
           ),
         ),
         if (current.bench.isNotEmpty) ...[
@@ -1256,6 +1440,181 @@ class _LineupsTabState extends State<_LineupsTab> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _TacticalPitchBoard extends StatelessWidget {
+  final List<SoccerLineupPlayer> starters;
+  final String formation;
+
+  const _TacticalPitchBoard({
+    required this.starters,
+    required this.formation,
+  });
+
+  List<List<SoccerLineupPlayer>> _buildFormationColumns() {
+    if (starters.isEmpty) return const [];
+    final digits = formation
+        .split(RegExp(r'[^0-9]+'))
+        .where((s) => s.isNotEmpty)
+        .map(int.tryParse)
+        .whereType<int>()
+        .where((n) => n > 0)
+        .toList();
+
+    final cols = <List<SoccerLineupPlayer>>[];
+    if (digits.isNotEmpty &&
+        digits.fold<int>(0, (a, b) => a + b) == starters.length - 1) {
+      // Arquero + líneas tácticas
+      cols.add([starters.first]);
+      var offset = 1;
+      for (final count in digits) {
+        final end = (offset + count).clamp(0, starters.length);
+        if (offset < end) {
+          cols.add(starters.sublist(offset, end));
+        }
+        offset = end;
+      }
+      return cols;
+    }
+
+    // Fallback estándar 1 - 4 - 3 - 3 adaptable
+    cols.add([starters.first]);
+    final rest = starters.skip(1).toList();
+    if (rest.length <= 4) {
+      cols.add(rest);
+    } else if (rest.length <= 7) {
+      cols.add(rest.sublist(0, 4));
+      cols.add(rest.sublist(4));
+    } else {
+      final defCount = 4.clamp(1, rest.length);
+      final midCount = 3.clamp(1, rest.length - defCount);
+      cols.add(rest.sublist(0, defCount));
+      cols.add(rest.sublist(defCount, defCount + midCount));
+      if (defCount + midCount < rest.length) {
+        cols.add(rest.sublist(defCount + midCount));
+      }
+    }
+    return cols;
+  }
+
+  String _shortName(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '-';
+    final parts = clean.split(RegExp(r'\s+'));
+    return parts.last;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = _buildFormationColumns();
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.accent(context);
+
+    return Container(
+      height: 224,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkBg2 : AppColors.lightBg2,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppTheme.border(context)),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: SoccerPitchPainter(
+                lineColor: accent.withValues(alpha: isDark ? 0.22 : 0.24),
+                strokeWidth: 1.25,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: columns.map((col) {
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: col.map((player) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: isDark ? 0.45 : 0.14,
+                                      ),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  player.jerseyNumber != null
+                                      ? '${player.jerseyNumber}'
+                                      : '•',
+                                  style: AppFont.mono(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.onAccent(context),
+                                  ),
+                                ),
+                              ),
+                              if (player.goals > 0)
+                                Positioned(
+                                  right: -4,
+                                  top: -4,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(1.5),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.surface1(context),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.sports_soccer_rounded,
+                                      size: 10,
+                                      color: accent,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 2.5),
+                          Text(
+                            _shortName(player.name),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: AppFont.primary(
+                              fontSize: 9.8,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary(context),
+                              height: 1.05,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

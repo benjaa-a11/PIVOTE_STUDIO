@@ -166,7 +166,8 @@ class _RadiosScreenState extends State<RadiosScreen> {
   }
 
   Widget _buildRadiosList(BuildContext context, RadioProvider provider) {
-    if (provider.isLoading && provider.radios.isEmpty) {
+    if ((provider.isLoading || !provider.isInitialized) &&
+        provider.radios.isEmpty) {
       return const PivoteRadioListSkeleton(itemCount: 7);
     }
 

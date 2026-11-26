@@ -82,14 +82,15 @@ class _HomeScreenState extends State<HomeScreen>
                       builder: (context, channelProvider, _) {
                         final category = channelProvider.selectedCategory;
                         final count = channelProvider.channels.length;
+                        final busy = channelProvider.isLoading ||
+                            !channelProvider.isInitialized;
                         return Padding(
                           padding: const EdgeInsets.only(top: 10, bottom: 4),
                           child: PivoteSectionHeader(
                             title: category == 'Todos'
                                 ? 'Canales en vivo'
                                 : category,
-                            badgeText:
-                                channelProvider.isLoading ? null : '$count',
+                            badgeText: busy ? null : '$count',
                             padding: hPad,
                           ),
                         );
@@ -107,8 +108,9 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     sliver: Consumer<ChannelProvider>(
                       builder: (context, channelProvider, child) {
-                        final isLoading = channelProvider.isLoading;
-                        if (isLoading) {
+                        final showSkeleton = channelProvider.isLoading ||
+                            !channelProvider.isInitialized;
+                        if (showSkeleton && channelProvider.channels.isEmpty) {
                           return const PivoteChannelGridSkeleton(itemCount: 8);
                         }
 

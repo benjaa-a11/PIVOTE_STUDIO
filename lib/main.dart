@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
@@ -28,7 +27,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/shared/screens/firebase_required_screen.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
@@ -326,18 +324,15 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
       return const FirebaseRequiredScreen();
     }
 
-    return Consumer<UserProvider>(
-      builder: (context, userProvider, _) {
+    return Consumer2<UserProvider, ChannelProvider>(
+      builder: (context, userProvider, channelProvider, _) {
         Widget activeScreen;
 
         switch (userProvider.authStatus) {
           case AuthGateStatus.checking:
-            // Retirar el splash nativo del SO inmediatamente para que la vista de Pivote
-            // se perciba viva y fluida mientras termina cualquier chequeo pendiente.
-            _removeSplash();
-            activeScreen = const _BrandedStartupView(
-              key: ValueKey<String>('auth_checking'),
-            );
+            // Mantenemos el splash nativo original del sistema sin mostrar una segunda
+            // pantalla intermedia con logo y barra de carga.
+            return const ColoredBox(color: Color(0xFF0B0D12));
 
           case AuthGateStatus.unauthenticated:
             if (_hydratedUid != null) {
@@ -380,10 +375,19 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               );
             } else {
               if (_hydratedUid != user.uid) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
+                // Disparamos la carga de la base de datos en el microtask inmediato
+                // ANTES de soltar el splash nativo para entrar directo con canales listos.
+                Future.microtask(() {
                   if (mounted) _hydrateForActiveUser(user.uid);
                 });
               }
+
+              // Obligatorio: esperar a que la base de datos de canales esté cargada
+              // antes de retirar el splash nativo y mostrar MainScreen.
+              if (!channelProvider.isInitialized) {
+                return const ColoredBox(color: Color(0xFF0B0D12));
+              }
+
               _removeSplash();
               activeScreen = const MainScreen(
                 key: ValueKey<String>('auth_main'),
@@ -392,7 +396,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
         }
 
         return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 280),
           switchInCurve: AppAnimations.appleSpringEase,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) {
@@ -410,59 +414,6 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
           child: activeScreen,
         );
       },
-    );
-  }
-}
-
-class _BrandedStartupView extends StatelessWidget {
-  const _BrandedStartupView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      body: PivoteAmbientBackdrop(
-        intensity: 1.35,
-        child: Center(
-          child: AppAnimations.smoothFadeInScale(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PivoteDiffusedCard(
-                  borderRadius: 28,
-                  glowColor: accent,
-                  glowAlignment: const Alignment(0.0, -0.6),
-                  glowOpacity: 1.4,
-                  highlighted: true,
-                  padding: const EdgeInsets.all(20),
-                  child: SizedBox(
-                    width: 68,
-                    height: 68,
-                    child: SvgPicture.asset(
-                      'assets/logo.svg',
-                      width: 68,
-                      height: 68,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 28),
-                SizedBox(
-                  width: 112,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      minHeight: 3.5,
-                      backgroundColor: AppTheme.surface3(context),
-                      valueColor: AlwaysStoppedAnimation<Color>(accent),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

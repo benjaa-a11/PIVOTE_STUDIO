@@ -186,8 +186,7 @@ class ChannelProvider extends ChangeNotifier {
 
     if (!hydratedFromCache) {
       _isLoading = true;
-      // Permitir que MainScreen muestre el skeleton shimmer inmediato sin congelar el splash
-      _isInitialized = true;
+      _isInitialized = false;
       notifyListeners();
     }
 

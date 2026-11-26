@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/home/data/services/search_service.dart';
@@ -43,37 +44,37 @@ class _SearchScreenState extends State<SearchScreen> {
       _quickCategories = [
     (
       name: 'Deportes',
-      subtitle: 'Canales en vivo',
+      subtitle: 'Señales deportivas 24/7',
       icon: Icons.sports_soccer_rounded,
       type: 'category',
     ),
     (
       name: 'Noticias',
-      subtitle: 'Actualidad 24/7',
+      subtitle: 'Actualidad en directo',
       icon: Icons.newspaper_rounded,
       type: 'category',
     ),
     (
       name: 'Entretenimiento',
-      subtitle: 'TV y variedades',
+      subtitle: 'Series, cine y variedades',
       icon: Icons.live_tv_rounded,
       type: 'category',
     ),
     (
       name: 'Música',
-      subtitle: 'TV y conciertos',
+      subtitle: 'Recitales y videoclips',
       icon: Icons.music_note_rounded,
       type: 'category',
     ),
     (
       name: 'Radios',
-      subtitle: 'Emisoras FM / AM',
+      subtitle: 'Emisoras FM y AM',
       icon: Icons.radio_rounded,
       type: 'tab_radios',
     ),
     (
       name: 'Fútbol Hoy',
-      subtitle: 'Agenda y señales',
+      subtitle: 'Agenda y marcadores',
       icon: Icons.stadium_rounded,
       type: 'tab_soccer',
     ),
@@ -105,27 +106,37 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _onQueryChanged(String query) {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 120), () {
+    _debounceTimer = Timer(const Duration(milliseconds: 90), () {
       if (mounted) setState(() {});
     });
   }
 
-  void _executeSearch(String query) {
-    _searchController.text = query;
-    _onQueryChanged(query);
+  void _executeSearch(String query, {SearchFilterTab? forceTab}) {
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    if (forceTab != null) {
+      _selectedTab = forceTab;
+    }
+    if (mounted) setState(() {});
     if (query.trim().isNotEmpty) {
-      SearchService.saveSearchQuery(query.trim()).then((_) => _loadHistory());
+      unawaited(
+        SearchService.saveSearchQuery(query.trim()).then((_) => _loadHistory()),
+      );
     }
     _searchFocusNode.unfocus();
   }
 
   void _clearSearch() {
+    HapticFeedback.selectionClick();
     _searchController.clear();
     setState(() => _selectedTab = SearchFilterTab.all);
     context.read<ChannelProvider>().clearFilters();
   }
 
   Future<void> _removeHistoryItem(String item) async {
+    unawaited(HapticFeedback.selectionClick());
     await SearchService.removeSearchQuery(item);
     await _loadHistory();
   }
@@ -151,6 +162,59 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  /// Normaliza tildes y mayúsculas para que "futbol", "musica", "atletico", etc.
+  /// encuentren coincidencias exactas sin exigir acentos.
+  static String _normalize(String input) {
+    if (input.isEmpty) return '';
+    return input
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('à', 'a')
+        .replaceAll('ä', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('è', 'e')
+        .replaceAll('ë', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ì', 'i')
+        .replaceAll('ï', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ò', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ù', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ñ', 'n')
+        .trim();
+  }
+
+  static int _scoreMatch({
+    required String primary,
+    required String secondary,
+    required String normalizedQuery,
+    required List<String> tokens,
+    int bonus = 0,
+  }) {
+    final normPrimary = _normalize(primary);
+    final normSecondary = _normalize(secondary);
+    final combined = '$normPrimary $normSecondary';
+
+    for (final token in tokens) {
+      if (!combined.contains(token)) return 0;
+    }
+
+    var score = 10 + bonus;
+    if (normPrimary == normalizedQuery) {
+      score += 100;
+    } else if (normPrimary.startsWith(normalizedQuery)) {
+      score += 65;
+    } else if (normPrimary.contains(normalizedQuery)) {
+      score += 40;
+    } else if (normSecondary.contains(normalizedQuery)) {
+      score += 20;
+    }
+    return score;
+  }
+
   @override
   Widget build(BuildContext context) {
     final channelProvider = context.watch<ChannelProvider>();
@@ -168,6 +232,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final totalCount =
         filteredChannels.length + filteredRadios.length + filteredMatches.length;
+
+    final isAnySyncing = (!channelProvider.isInitialized ||
+            channelProvider.isLoading) ||
+        (!radioProvider.isInitialized || radioProvider.isLoading) ||
+        (soccerProvider.isLoading && soccerProvider.soccerData == null);
 
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
@@ -188,23 +257,31 @@ class _SearchScreenState extends State<SearchScreen> {
                   constraints: const BoxConstraints(maxWidth: 820),
                   child: Column(
                     children: [
-                      _buildSearchHeader(context, isSearching),
+                      _buildSearchHeader(
+                        context: context,
+                        isSearching: isSearching,
+                        liveMatchesCount: soccerProvider.liveMatchesCount,
+                      ),
                       if (isSearching) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         SearchFilterChips(
                           selectedTab: _selectedTab,
                           totalCount: totalCount,
                           channelsCount: filteredChannels.length,
                           radiosCount: filteredRadios.length,
                           soccerCount: filteredMatches.length,
-                          onTabSelected: (tab) =>
-                              setState(() => _selectedTab = tab),
+                          onTabSelected: (tab) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedTab = tab);
+                          },
                         ),
                         const SizedBox(height: 8),
                       ],
                       Expanded(
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
+                          duration: const Duration(milliseconds: 240),
+                          switchInCurve: AppAnimations.appleSpringEase,
+                          switchOutCurve: Curves.easeInCubic,
                           child: isSearching
                               ? _buildSearchResults(
                                   context: context,
@@ -213,6 +290,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   radios: filteredRadios,
                                   matches: filteredMatches,
                                   soccerData: soccerProvider.soccerData,
+                                  isSyncing: isAnySyncing,
                                 )
                               : _buildDiscoveryView(
                                   context: context,
@@ -234,56 +312,127 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   List<Channel> _getFilteredChannels(List<Channel> channels, String query) {
-    if (query.isEmpty) return channels;
-    final q = query.toLowerCase();
-    return channels.where((c) {
-      return c.name.toLowerCase().contains(q) ||
-          c.category.toLowerCase().contains(q) ||
-          c.description.toLowerCase().contains(q);
-    }).toList();
+    final normQ = _normalize(query);
+    if (normQ.isEmpty) return channels;
+    if (normQ == 'tv' || normQ == 'canales') return channels;
+
+    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final scored = <({Channel item, int score})>[];
+
+    for (final c in channels) {
+      final s = _scoreMatch(
+        primary: c.name,
+        secondary: '${c.category} ${c.description}',
+        normalizedQuery: normQ,
+        tokens: tokens,
+      );
+      if (s > 0) {
+        scored.add((item: c, score: s));
+      }
+    }
+
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    return scored.map((e) => e.item).toList();
   }
 
   List<radio_model.Radio> _getFilteredRadios(
     List<radio_model.Radio> radios,
     String query,
   ) {
-    if (query.isEmpty) return radios;
-    final q = query.toLowerCase();
-    return radios.where((r) {
-      return r.name.toLowerCase().contains(q) ||
-          (r.category ?? '').toLowerCase().contains(q) ||
-          r.frequency.toLowerCase().contains(q);
-    }).toList();
+    final normQ = _normalize(query);
+    if (normQ.isEmpty) return radios;
+    if (normQ == 'radio' || normQ == 'radios' || normQ == 'fm' || normQ == 'am') {
+      return radios;
+    }
+
+    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final scored = <({radio_model.Radio item, int score})>[];
+
+    for (final r in radios) {
+      final s = _scoreMatch(
+        primary: r.name,
+        secondary: '${r.frequency} ${r.category ?? ''}',
+        normalizedQuery: normQ,
+        tokens: tokens,
+        bonus: r.isFavorite ? 5 : 0,
+      );
+      if (s > 0) {
+        scored.add((item: r, score: s));
+      }
+    }
+
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    return scored.map((e) => e.item).toList();
   }
 
   List<SoccerMatch> _getFilteredMatches(SoccerData? soccerData, String query) {
-    if (soccerData == null || query.isEmpty) return [];
-    final q = query.toLowerCase();
-    return soccerData.matches.where((m) {
-      final homeName = m.homeTeam.toLowerCase();
-      final awayName = m.awayTeam.toLowerCase();
-      final leagueName = soccerData.leagues
-          .firstWhere(
-            (l) => l.id == m.leagueId,
-            orElse: () =>
-                SoccerLeague(id: '', name: '', country: '', shortName: ''),
-          )
-          .name
-          .toLowerCase();
-      final channelNames =
-          m.tvChannels.map((c) => c.name.toLowerCase()).join(' ');
+    if (soccerData == null) return const [];
+    final normQ = _normalize(query);
+    if (normQ.isEmpty) return const [];
 
-      return homeName.contains(q) ||
-          awayName.contains(q) ||
-          leagueName.contains(q) ||
-          channelNames.contains(q);
-    }).toList();
+    if (normQ == 'futbol' ||
+        normQ == 'partidos' ||
+        normQ == 'hoy' ||
+        normQ == 'en vivo' ||
+        normQ == 'vivo') {
+      final all = List<SoccerMatch>.from(soccerData.matches);
+      if (normQ == 'en vivo' || normQ == 'vivo') {
+        final liveOnly = all.where((m) => m.isLive).toList();
+        if (liveOnly.isNotEmpty) return liveOnly;
+      }
+      all.sort((a, b) {
+        if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+        if (a.isScheduled != b.isScheduled) return a.isScheduled ? -1 : 1;
+        return 0;
+      });
+      return all;
+    }
+
+    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final scored = <({SoccerMatch item, int score})>[];
+
+    for (final m in soccerData.matches) {
+      final leagueName = m.leagueData.name.isNotEmpty
+          ? m.leagueData.name
+          : soccerData.leagues
+              .firstWhere(
+                (l) => l.id == m.leagueId,
+                orElse: () => SoccerLeague(
+                  id: '',
+                  name: '',
+                  country: '',
+                  shortName: '',
+                ),
+              )
+              .name;
+      final channelNames = m.tvChannels.map((c) => c.name).join(' ');
+
+      final s = _scoreMatch(
+        primary: '${m.homeTeam} ${m.awayTeam}',
+        secondary:
+            '$leagueName ${m.leagueData.country} ${m.stageRound} $channelNames',
+        normalizedQuery: normQ,
+        tokens: tokens,
+        bonus: m.isLive ? 25 : (m.isScheduled ? 10 : 0),
+      );
+      if (s > 0) {
+        scored.add((item: m, score: s));
+      }
+    }
+
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    return scored.map((e) => e.item).toList();
   }
 
-  Widget _buildSearchHeader(BuildContext context, bool isSearching) {
+  Widget _buildSearchHeader({
+    required BuildContext context,
+    required bool isSearching,
+    required int liveMatchesCount,
+  }) {
     final hasFocus = _searchFocusNode.hasFocus;
     final hPad = AppResponsive.screenHorizontalPadding(context);
     final accent = AppTheme.accent(context);
+    final danger = AppTheme.danger(context);
 
     return Padding(
       padding: hPad.add(const EdgeInsets.only(top: 10, bottom: 8)),
@@ -301,16 +450,18 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: AnimatedContainer(
               duration: AppMotion.fast,
-              height: 46,
+              height: 48,
               decoration: BoxDecoration(
-                color: AppTheme.surface1(context),
+                color: hasFocus
+                    ? AppTheme.surface2(context)
+                    : AppTheme.surface1(context),
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(
                   color: hasFocus ? accent : AppTheme.border(context),
                   width: hasFocus ? 1.4 : 1.0,
                 ),
                 boxShadow: hasFocus
-                    ? AppShadows.glow(accent, alpha: 0.18)
+                    ? AppShadows.glow(accent, alpha: 0.16)
                     : AppShadows.card(context),
               ),
               child: Row(
@@ -335,16 +486,16 @@ class _SearchScreenState extends State<SearchScreen> {
                       contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
                       cursorColor: accent,
                       style: AppFont.primary(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary(context),
                       ),
                       decoration: InputDecoration(
                         isDense: true,
                         filled: false,
-                        hintText: 'Buscar canal, radio o partido...',
+                        hintText: 'Canal, partido, club o emisora...',
                         hintStyle: AppFont.primary(
-                          fontSize: 14,
+                          fontSize: 14.2,
                           fontWeight: FontWeight.w500,
                           color: AppTheme.textTertiary(context),
                         ),
@@ -366,14 +517,60 @@ class _SearchScreenState extends State<SearchScreen> {
                           width: 28,
                           height: 28,
                           decoration: BoxDecoration(
-                            color: AppTheme.surface2(context),
+                            color: AppTheme.surface3(context),
                             shape: BoxShape.circle,
-                            border: Border.all(color: AppTheme.border(context)),
                           ),
                           child: Icon(
                             Icons.close_rounded,
                             size: 15,
                             color: AppTheme.textSecondary(context),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (liveMatchesCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ApplePressable(
+                        scaleDownFactor: 0.94,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        onTap: () => _executeSearch(
+                          'En vivo',
+                          forceTab: SearchFilterTab.soccer,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.dangerDim(context),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(
+                              color: danger.withValues(alpha: 0.34),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: danger,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '$liveMatchesCount VIVO',
+                                style: AppFont.mono(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: danger,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -396,15 +593,31 @@ class _SearchScreenState extends State<SearchScreen> {
     required SoccerProvider soccerProvider,
   }) {
     final soccerData = soccerProvider.soccerData;
+    final soccerSyncing = soccerData == null &&
+        soccerProvider.error == null &&
+        (soccerProvider.isLoading || soccerProvider.lastFetchedAt == null);
+
     final liveOrScheduledMatches = soccerData != null
-        ? soccerData.matches
-            .where((m) =>
-                (m.isLive || m.isScheduled) &&
-                !m.shouldRemoveFromHero &&
-                !m.isAutoFinished)
+        ? (soccerData.matches
+                .where((m) =>
+                    (m.isLive || m.isScheduled) &&
+                    !m.shouldRemoveFromHero &&
+                    !m.isAutoFinished)
+                .toList()
+              ..sort((a, b) {
+                if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+                return 0;
+              }))
             .take(3)
             .toList()
         : <SoccerMatch>[];
+
+    final channelsLoading =
+        (channelProvider.isLoading || !channelProvider.isInitialized) &&
+            channelProvider.allChannels.isEmpty;
+    final radiosLoading =
+        (radioProvider.isLoading || !radioProvider.isInitialized) &&
+            radioProvider.radios.isEmpty;
 
     final topChannels = channelProvider.allChannels.take(6).toList();
     final topRadios = radioProvider.radios.take(4).toList();
@@ -420,106 +633,111 @@ class _SearchScreenState extends State<SearchScreen> {
           SliverPadding(
             padding: hPad.add(const EdgeInsets.only(top: 10)),
             sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PivoteSectionHeader(
-                    title: 'Búsquedas recientes',
-                    trailing: GestureDetector(
-                      onTap: _confirmClearAllHistory,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerDim(context),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: danger.withValues(alpha: 0.30),
+              child: AppAnimations.staggeredSlideIn(
+                index: 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PivoteSectionHeader(
+                      title: 'Búsquedas recientes',
+                      trailing: ApplePressable(
+                        scaleDownFactor: 0.94,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        onTap: _confirmClearAllHistory,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
                           ),
-                        ),
-                        child: Text(
-                          'Limpiar',
-                          style: AppFont.primary(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: danger,
+                          decoration: BoxDecoration(
+                            color: AppTheme.dangerDim(context),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(
+                              color: danger.withValues(alpha: 0.30),
+                            ),
+                          ),
+                          child: Text(
+                            'Limpiar',
+                            style: AppFont.primary(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: danger,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _searchHistory.map((item) {
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface1(context),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(color: AppTheme.border(context)),
-                        ),
-                        child: InkWell(
-                          onTap: () => _executeSearch(item),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.history_rounded,
-                                  size: 14,
-                                  color: AppTheme.textTertiary(context),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  item,
-                                  style: AppFont.primary(
-                                    fontSize: 12.8,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.textPrimary(context),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _searchHistory.map((item) {
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: AppTheme.surface1(context),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: Border.all(color: AppTheme.border(context)),
+                          ),
+                          child: InkWell(
+                            onTap: () => _executeSearch(item),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.history_rounded,
+                                    size: 14,
+                                    color: AppTheme.textTertiary(context),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                GestureDetector(
-                                  onTap: () => _removeHistoryItem(item),
-                                  child: Container(
-                                    width: 20,
-                                    height: 20,
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.surface2(context),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.close_rounded,
-                                      size: 12,
-                                      color: AppTheme.textTertiary(context),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    item,
+                                    style: AppFont.primary(
+                                      fontSize: 12.8,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textPrimary(context),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  GestureDetector(
+                                    onTap: () => _removeHistoryItem(item),
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.surface2(context),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 12,
+                                        color: AppTheme.textTertiary(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 18),
-                ],
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                ),
               ),
             ),
           ),
 
-        // Explorar por categoría (Tarjetas difuminadas estilo MatchesHero)
+        // Explorar por categoría
         SliverPadding(
           padding: hPad.add(
             EdgeInsets.only(top: _searchHistory.isEmpty ? 10 : 0, bottom: 12),
           ),
           sliver: const SliverToBoxAdapter(
-            child: PivoteSectionHeader(title: 'Explorar categorías'),
+            child: PivoteSectionHeader(title: 'Explorar en Pivote'),
           ),
         ),
         SliverPadding(
@@ -529,7 +747,7 @@ class _SearchScreenState extends State<SearchScreen> {
               crossAxisCount: AppResponsive.channelColumns(context),
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              childAspectRatio: 2.25,
+              childAspectRatio: 2.28,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
@@ -537,76 +755,87 @@ class _SearchScreenState extends State<SearchScreen> {
                 final isHighlight = cat.type == 'tab_soccer';
                 final glow = isHighlight ? danger : accent;
 
-                return PivoteDiffusedCard(
-                  borderRadius: AppRadius.card,
-                  glowColor: glow,
-                  glowAlignment: const Alignment(-0.85, -0.65),
-                  glowOpacity: 0.95,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    if (cat.type == 'tab_radios') {
-                      _executeSearch('Radio');
-                      setState(() => _selectedTab = SearchFilterTab.radios);
-                    } else if (cat.type == 'tab_soccer') {
-                      _executeSearch('Fútbol');
-                      setState(() => _selectedTab = SearchFilterTab.soccer);
-                    } else {
-                      _executeSearch(cat.name);
-                    }
-                  },
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: isHighlight
-                              ? AppTheme.dangerDim(context)
-                              : AppTheme.accentDim(context),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(
-                            color: glow.withValues(alpha: 0.28),
+                return AppAnimations.staggeredSlideIn(
+                  index: index,
+                  delay: const Duration(milliseconds: 35),
+                  child: PivoteDiffusedCard(
+                    borderRadius: AppRadius.card,
+                    glowColor: glow,
+                    glowAlignment: const Alignment(-0.85, -0.65),
+                    glowOpacity: 0.95,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      if (cat.type == 'tab_radios') {
+                        _executeSearch(
+                          'Radios',
+                          forceTab: SearchFilterTab.radios,
+                        );
+                      } else if (cat.type == 'tab_soccer') {
+                        _executeSearch(
+                          'Fútbol',
+                          forceTab: SearchFilterTab.soccer,
+                        );
+                      } else {
+                        _executeSearch(
+                          cat.name,
+                          forceTab: SearchFilterTab.channels,
+                        );
+                      }
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: isHighlight
+                                ? AppTheme.dangerDim(context)
+                                : AppTheme.accentDim(context),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: Border.all(
+                              color: glow.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(cat.icon, size: 19, color: glow),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                cat.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFont.primary(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                  color: AppTheme.textPrimary(context),
+                                ),
+                              ),
+                              const SizedBox(height: 1.5),
+                              Text(
+                                cat.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFont.primary(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textTertiary(context),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: Icon(cat.icon, size: 19, color: glow),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.2,
-                                color: AppTheme.textPrimary(context),
-                              ),
-                            ),
-                            const SizedBox(height: 1.5),
-                            Text(
-                              cat.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textTertiary(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },
@@ -615,8 +844,27 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
 
-        // Partidos de hoy
-        if (liveOrScheduledMatches.isNotEmpty && soccerData != null) ...[
+        // Partidos destacados (con skeleton limpio mientras carga)
+        if (soccerSyncing) ...[
+          SliverPadding(
+            padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
+            sliver: const SliverToBoxAdapter(
+              child: PivoteSectionHeader(title: 'Partidos de hoy'),
+            ),
+          ),
+          SliverPadding(
+            padding: hPad,
+            sliver: SliverList.separated(
+              itemCount: 2,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, __) => const LoadingShimmer(
+                width: double.infinity,
+                height: 108,
+                borderRadius: AppRadius.card,
+              ),
+            ),
+          ),
+        ] else if (liveOrScheduledMatches.isNotEmpty && soccerData != null) ...[
           SliverPadding(
             padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
             sliver: SliverToBoxAdapter(
@@ -625,10 +873,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 badgeText: '${liveOrScheduledMatches.length}',
                 isLive: liveOrScheduledMatches.any((m) => m.isLive),
                 actionLabel: 'Ver todos',
-                onActionTap: () {
-                  _executeSearch('Fútbol');
-                  setState(() => _selectedTab = SearchFilterTab.soccer);
-                },
+                onActionTap: () => _executeSearch(
+                  'Fútbol',
+                  forceTab: SearchFilterTab.soccer,
+                ),
               ),
             ),
           ),
@@ -645,8 +893,8 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
 
-        // Canales recomendados (con skeleton shimmer si está cargando)
-        if (channelProvider.isLoading) ...[
+        // Canales recomendados
+        if (channelsLoading) ...[
           SliverPadding(
             padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
             sliver: const SliverToBoxAdapter(
@@ -663,7 +911,12 @@ class _SearchScreenState extends State<SearchScreen> {
             sliver: SliverToBoxAdapter(
               child: PivoteSectionHeader(
                 title: 'Canales recomendados',
-                badgeText: '${topChannels.length}',
+                badgeText: '${channelProvider.allChannels.length}',
+                actionLabel: 'Ver todos',
+                onActionTap: () => _executeSearch(
+                  'Canales',
+                  forceTab: SearchFilterTab.channels,
+                ),
               ),
             ),
           ),
@@ -684,18 +937,29 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
 
         // Radios destacadas
-        if (topRadios.isNotEmpty) ...[
+        if (radiosLoading) ...[
+          SliverPadding(
+            padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
+            sliver: const SliverToBoxAdapter(
+              child: PivoteSectionHeader(title: 'Radios destacadas'),
+            ),
+          ),
+          SliverPadding(
+            padding: hPad,
+            sliver: const PivoteRadioListSkeleton(itemCount: 3),
+          ),
+        ] else if (topRadios.isNotEmpty) ...[
           SliverPadding(
             padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
             sliver: SliverToBoxAdapter(
               child: PivoteSectionHeader(
                 title: 'Radios destacadas',
-                badgeText: '${topRadios.length}',
+                badgeText: '${radioProvider.radios.length}',
                 actionLabel: 'Ver todas',
-                onActionTap: () {
-                  _executeSearch('Radio');
-                  setState(() => _selectedTab = SearchFilterTab.radios);
-                },
+                onActionTap: () => _executeSearch(
+                  'Radios',
+                  forceTab: SearchFilterTab.radios,
+                ),
               ),
             ),
           ),
@@ -710,7 +974,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
 
-        const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        const SliverToBoxAdapter(child: SizedBox(height: 44)),
       ],
     );
   }
@@ -722,22 +986,36 @@ class _SearchScreenState extends State<SearchScreen> {
     required List<radio_model.Radio> radios,
     required List<SoccerMatch> matches,
     required SoccerData? soccerData,
+    required bool isSyncing,
   }) {
     final totalResults = channels.length + radios.length + matches.length;
+    final hPad = AppResponsive.screenHorizontalPadding(context);
+
+    if (totalResults == 0 && isSyncing) {
+      return CustomScrollView(
+        key: const ValueKey('results_syncing'),
+        physics: const ClampingScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: hPad.add(const EdgeInsets.only(top: 12)),
+            sliver: const PivoteChannelGridSkeleton(itemCount: 6),
+          ),
+        ],
+      );
+    }
+
     if (totalResults == 0) {
       return AppStateView.empty(
         key: const ValueKey('no_results'),
         icon: Icons.search_off_rounded,
         title: 'Sin resultados para "$query"',
         subtitle:
-            'Probá con otra palabra clave o explorá las categorías disponibles.',
+            'Probá con otra palabra clave, equipo o explorá las categorías.',
         actionLabel: 'Limpiar búsqueda',
         actionIcon: Icons.refresh_rounded,
         onAction: _clearSearch,
       );
     }
-
-    final hPad = AppResponsive.screenHorizontalPadding(context);
 
     return CustomScrollView(
       key: ValueKey('results_${_selectedTab.name}_$totalResults'),
@@ -780,6 +1058,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: PivoteSectionHeader(
                   title: 'Fútbol y partidos',
                   badgeText: '${matches.length}',
+                  isLive: matches.any((m) => m.isLive),
                   actionLabel: matches.length > 3 ? 'Ver todos' : null,
                   onActionTap: matches.length > 3
                       ? () =>
@@ -912,7 +1191,8 @@ class _SearchScreenState extends State<SearchScreen> {
               child: AppStateView.empty(
                 icon: Icons.sports_soccer_rounded,
                 title: 'Sin partidos encontrados',
-                subtitle: 'No hay partidos ni equipos que coincidan con "$query".',
+                subtitle:
+                    'No hay partidos ni equipos que coincidan con "$query".',
                 compact: true,
               ),
             )

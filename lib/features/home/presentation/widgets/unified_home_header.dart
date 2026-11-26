@@ -83,7 +83,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                 onTap: () {
                   Navigator.push(
                     context,
-                    AppAnimations.createFadeRoute(const SearchScreen()),
+                    AppAnimations.createAuthRoute(const SearchScreen()),
                   );
                 },
               ),
@@ -102,7 +102,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                         onTap: () {
                           Navigator.push(
                             context,
-                            AppAnimations.createFadeRoute(
+                            AppAnimations.createAuthRoute(
                               const NotificationsScreen(),
                             ),
                           );
@@ -152,10 +152,12 @@ class UnifiedHomeHeader extends StatelessWidget {
   Widget _buildMatchesSection() {
     return Consumer<SoccerProvider>(
       builder: (context, soccerProvider, child) {
-        final isLoading = soccerProvider.isLoading;
+        final isInitialPending = soccerProvider.soccerData == null &&
+            soccerProvider.error == null &&
+            (soccerProvider.isLoading || soccerProvider.lastFetchedAt == null);
         final soccerData = soccerProvider.soccerData;
 
-        if (isLoading && soccerData == null) {
+        if (isInitialPending) {
           return const Padding(
             padding: EdgeInsets.only(top: 2),
             child: PivoteMatchesHeroSkeleton(),

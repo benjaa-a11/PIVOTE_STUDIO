@@ -14,6 +14,8 @@ import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
+import 'package:pivote/features/video/data/models/channel.dart';
+import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 
 void main() {
   group('UserModel (users/{uid})', () {
@@ -296,6 +298,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Contraseña fuerte'), findsOneWidget);
+    });
+
+    test('PivoteShareChannel genera mensaje promocional con requisito de cuenta', () {
+      final ch = Channel(
+        id: 'espn_ar',
+        name: 'ESPN Argentina',
+        category: 'Deportes',
+        quality: 'FHD',
+        description: 'Deportes en vivo',
+        logoUrl: const ['https://example.com/logo.png'],
+        streamUrl: [StreamSource(url: 'https://example.com/live.m3u8')],
+      );
+      final msg = PivoteShareChannel.buildChannelShareMessage(
+        ch,
+        currentProgram: 'SportsCenter',
+      );
+      expect(msg, contains('ESPN Argentina'));
+      expect(msg, contains('SportsCenter'));
+      expect(msg, contains('Pivote'));
+      expect(msg, contains('cuenta registrada'));
     });
   });
 }
