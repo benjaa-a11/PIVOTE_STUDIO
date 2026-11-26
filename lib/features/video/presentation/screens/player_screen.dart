@@ -9,7 +9,6 @@ import 'package:pivote/features/favorites/presentation/providers/favorites_provi
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/video_player_widget.dart';
 import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
-import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
@@ -191,16 +190,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  void _openShareSheet() {
-    final currentProgram =
-        _guideSlots.isNotEmpty ? _guideSlots.first.title : null;
-    PivoteShareChannel.showShareModal(
-      context: context,
-      channel: _currentChannel,
-      currentProgram: currentProgram,
-    );
-  }
-
   Widget _buildHeader(BuildContext context, ThemeData theme, bool isDark) {
     final horizontalPad = AppResponsive.horizontalPadding(context);
 
@@ -223,44 +212,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             iconSize: 17,
             onTap: () => Navigator.pop(context),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: AppColors.live,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    _currentChannel.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFont.primary(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.25,
-                      color: AppTheme.textPrimary(context),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          PivoteIconButton(
-            icon: Icons.ios_share_rounded,
-            size: 40,
-            iconSize: 18,
-            tooltip: 'Compartir canal',
-            onTap: _openShareSheet,
-          ),
-          const SizedBox(width: 8),
+          const Spacer(),
           Consumer<FavoritesProvider>(
             builder: (context, favoritesProvider, child) {
               final isFavorite =
@@ -276,8 +228,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ? 'Quitar de favoritos'
                     : 'Guardar en favoritos',
                 onTap: () {
-                  HapticFeedback.lightImpact();
-                  favoritesProvider.toggleFavorite(_currentChannel);
+                  unawaited(HapticFeedback.lightImpact());
+                  unawaited(favoritesProvider.toggleFavorite(_currentChannel));
+                  AppNotifications.showInfo(
+                    context,
+                    isFavorite
+                        ? 'Quitado de tus favoritos'
+                        : 'Guardado en tus favoritos',
+                  );
                 },
               );
             },
@@ -423,7 +381,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  // Barra de acciones rápidas del reproductor (Compartir · Diagnóstico · Reportar)
+  // Barra de acciones rápidas del reproductor (Diagnóstico · Reportar)
   Widget _buildChannelActions(
       BuildContext context, ThemeData theme, bool isDark) {
     final horizontalPad = AppResponsive.horizontalPadding(context);
@@ -436,21 +394,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         children: [
           Expanded(
             child: _actionButton(
-              icon: Icons.ios_share_rounded,
-              label: 'Compartir',
-              accent: accent,
-              highlighted: true,
-              onTap: _openShareSheet,
-            ),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: _actionButton(
               icon: Icons.speed_rounded,
               label: 'Diagnóstico',
               accent: accent,
+              highlighted: true,
               onTap: () {
-                HapticFeedback.lightImpact();
+                unawaited(HapticFeedback.lightImpact());
                 Navigator.push(
                   context,
                   AppAnimations.createRoute(const DiagnosticsScreen()),
@@ -458,14 +407,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               },
             ),
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 10),
           Expanded(
             child: _actionButton(
               icon: Icons.flag_outlined,
-              label: 'Reportar',
+              label: 'Reportar señal',
               accent: danger,
               onTap: () {
-                HapticFeedback.lightImpact();
+                unawaited(HapticFeedback.lightImpact());
                 _showReportModal(context);
               },
             ),

@@ -9,18 +9,21 @@ import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/soccer/presentation/screens/match_detail_screen.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
+import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/app_state_views.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
-enum _MatchStatusFilter { all, live, watchable, upcoming, finished }
+enum _MatchStatusFilter { all, live, following, watchable, upcoming, finished }
 
 class FutbolScreen extends StatefulWidget {
   const FutbolScreen({super.key});
@@ -32,11 +35,56 @@ class FutbolScreen extends StatefulWidget {
 class _FutbolScreenState extends State<FutbolScreen> {
   _MatchStatusFilter _statusFilter = _MatchStatusFilter.all;
   final Set<String> _collapsedLeagueIds = <String>{};
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _showSearch = false;
+  String _searchQuery = '';
+  Timer? _countdownTicker;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(FollowedMatchesService.ensureLoaded());
+    _countdownTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTicker?.cancel();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  static String _normalize(String input) {
+    return input
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ñ', 'n');
+  }
+
+  bool _matchesQuery(SoccerMatch m, SoccerLeague league, String normalizedQ) {
+    if (normalizedQ.isEmpty) return true;
+    final haystack = _normalize(
+      '${m.homeTeam} ${m.homeTeamData.name} ${m.awayTeam} ${m.awayTeamData.name} '
+      '${league.name} ${league.country} ${m.stageRound}',
+    );
+    final tokens = normalizedQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    return tokens.every(haystack.contains);
+  }
 
   List<_LeagueSectionData> _buildSections(
     SoccerData data,
     SoccerProvider soccerProvider,
     ChannelProvider channelProvider,
+    Set<String> followedIds,
   ) {
     List<_LeagueSectionData> rawSections;
     if (data.leagueGroups.isNotEmpty) {
@@ -60,16 +108,22 @@ class _FutbolScreenState extends State<FutbolScreen> {
           .toList();
     }
 
-    if (_statusFilter == _MatchStatusFilter.all) return rawSections;
+    final normalizedQ = _normalize(_searchQuery.trim());
+    if (_statusFilter == _MatchStatusFilter.all && normalizedQ.isEmpty) {
+      return rawSections;
+    }
 
     final filtered = <_LeagueSectionData>[];
     for (final s in rawSections) {
       final matching = s.matches.where((m) {
+        if (!_matchesQuery(m, s.league, normalizedQ)) return false;
         switch (_statusFilter) {
           case _MatchStatusFilter.all:
             return true;
           case _MatchStatusFilter.live:
             return m.isLive;
+          case _MatchStatusFilter.following:
+            return followedIds.contains(m.id);
           case _MatchStatusFilter.watchable:
             return m.isWatchable &&
                 soccerProvider
@@ -119,12 +173,61 @@ class _FutbolScreenState extends State<FutbolScreen> {
   }
 
   void _toggleLeagueCollapse(String leagueKey) {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       if (!_collapsedLeagueIds.remove(leagueKey)) {
         _collapsedLeagueIds.add(leagueKey);
       }
     });
+  }
+
+  void _toggleAllLeagues(List<_LeagueSectionData> sections) {
+    unawaited(HapticFeedback.selectionClick());
+    final keys = sections
+        .map((s) => s.league.id.isNotEmpty ? s.league.id : s.league.name)
+        .toSet();
+    final allCollapsed =
+        keys.isNotEmpty && keys.every(_collapsedLeagueIds.contains);
+    setState(() {
+      if (allCollapsed) {
+        _collapsedLeagueIds.removeAll(keys);
+      } else {
+        _collapsedLeagueIds.addAll(keys);
+      }
+    });
+  }
+
+  void _toggleSearch() {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _showSearch = !_showSearch;
+      if (!_showSearch) {
+        _searchController.clear();
+        _searchQuery = '';
+        _searchFocusNode.unfocus();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _searchFocusNode.requestFocus();
+        });
+      }
+    });
+  }
+
+  Future<void> _toggleFollowMatch(SoccerMatch match) async {
+    final nowFollowed = await FollowedMatchesService.toggle(match.id);
+    if (!mounted) return;
+    if (nowFollowed) {
+      AppNotifications.showSuccess(
+        context,
+        'Siguiendo ${match.homeTeam} vs ${match.awayTeam}',
+        title: 'SIGUIENDO',
+      );
+    } else {
+      AppNotifications.showInfo(
+        context,
+        'Dejaste de seguir este partido',
+      );
+    }
   }
 
   @override
@@ -137,7 +240,6 @@ class _FutbolScreenState extends State<FutbolScreen> {
     final data = soccerProvider.selectedDateData;
     final error = soccerProvider.selectedDateError;
 
-    // Nunca mostrar estado vacío prematuro si la primera carga aún no terminó
     final isInitialLoading = data == null &&
         error == null &&
         (soccerProvider.isLoadingSelectedDate ||
@@ -158,271 +260,462 @@ class _FutbolScreenState extends State<FutbolScreen> {
                 .isNotEmpty)
         .length;
 
-    final sections = data != null
-        ? _buildSections(data, soccerProvider, channelProvider)
-        : const <_LeagueSectionData>[];
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: FollowedMatchesService.followedIds,
+      builder: (context, followedIds, _) {
+        final followingCount =
+            allMatches.where((m) => followedIds.contains(m.id)).length;
+        final sections = data != null
+            ? _buildSections(data, soccerProvider, channelProvider, followedIds)
+            : const <_LeagueSectionData>[];
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      body: PivoteAmbientBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: CustomScrollView(
-            physics: const ClampingScrollPhysics(),
-            slivers: [
-              // Header principal unificado
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: hPad.add(const EdgeInsets.only(top: 14, bottom: 12)),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Fútbol',
-                              style: AppFont.primary(
-                                color: AppTheme.textPrimary(context),
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.7,
-                                height: 1.05,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Row(
+        final allKeys = sections
+            .map((s) => s.league.id.isNotEmpty ? s.league.id : s.league.name)
+            .toSet();
+        final allCollapsed =
+            allKeys.isNotEmpty && allKeys.every(_collapsedLeagueIds.contains);
+
+        return Scaffold(
+          backgroundColor: AppTheme.bg(context),
+          body: PivoteAmbientBackdrop(
+            child: SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 920),
+                  child: RefreshIndicator(
+                    color: accent,
+                    backgroundColor: AppTheme.surface1(context),
+                    onRefresh: () async {
+                      unawaited(HapticFeedback.lightImpact());
+                      await soccerProvider.refresh();
+                    },
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: ClampingScrollPhysics(),
+                      ),
+                      slivers: [
+                        // Header principal unificado
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding:
+                                hPad.add(const EdgeInsets.only(top: 14, bottom: 12)),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                if (liveCount > 0) ...[
-                                  Container(
-                                    width: 6.5,
-                                    height: 6.5,
-                                    margin: const EdgeInsets.only(right: 6),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.danger(context),
-                                      shape: BoxShape.circle,
-                                    ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Fútbol',
+                                        style: AppFont.primary(
+                                          color: AppTheme.textPrimary(context),
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.7,
+                                          height: 1.05,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          if (liveCount > 0) ...[
+                                            Container(
+                                              width: 6.5,
+                                              height: 6.5,
+                                              margin: const EdgeInsets.only(
+                                                right: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppTheme.danger(context),
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          ],
+                                          Flexible(
+                                            child: Text(
+                                              liveCount > 0
+                                                  ? '$liveCount ${liveCount == 1 ? 'partido en vivo ahora' : 'partidos en vivo ahora'}'
+                                                  : (allMatches.isNotEmpty
+                                                      ? '${allMatches.length} ${allMatches.length == 1 ? 'partido programado' : 'partidos en agenda'}'
+                                                      : 'Agenda deportiva diaria'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppFont.primary(
+                                                color: liveCount > 0
+                                                    ? AppTheme.danger(context)
+                                                    : AppTheme.textTertiary(
+                                                        context,
+                                                      ),
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                if (allMatches.isNotEmpty) ...[
+                                  PivoteIconButton(
+                                    icon: _showSearch
+                                        ? Icons.close_rounded
+                                        : Icons.search_rounded,
+                                    size: 40,
+                                    iconSize: 19,
+                                    active: _showSearch ||
+                                        _searchQuery.trim().isNotEmpty,
+                                    tooltip: 'Buscar equipo o liga',
+                                    onTap: _toggleSearch,
+                                  ),
+                                  const SizedBox(width: 8),
                                 ],
-                                Flexible(
-                                  child: Text(
-                                    liveCount > 0
-                                        ? '$liveCount ${liveCount == 1 ? 'partido en vivo ahora' : 'partidos en vivo ahora'}'
-                                        : (allMatches.isNotEmpty
-                                            ? '${allMatches.length} ${allMatches.length == 1 ? 'partido programado' : 'partidos en agenda'}'
-                                            : 'Agenda deportiva diaria'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppFont.primary(
-                                      color: liveCount > 0
-                                          ? AppTheme.danger(context)
-                                          : AppTheme.textTertiary(context),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                if (sections.length > 1) ...[
+                                  PivoteIconButton(
+                                    icon: allCollapsed
+                                        ? Icons.unfold_more_rounded
+                                        : Icons.unfold_less_rounded,
+                                    size: 40,
+                                    iconSize: 19,
+                                    tooltip: allCollapsed
+                                        ? 'Expandir ligas'
+                                        : 'Contraer ligas',
+                                    onTap: () => _toggleAllLeagues(sections),
                                   ),
+                                  const SizedBox(width: 8),
+                                ],
+                                PivoteIconButton(
+                                  icon: Icons.refresh_rounded,
+                                  size: 40,
+                                  iconSize: 19,
+                                  active: isRefreshingWithData,
+                                  tooltip: 'Actualizar jornada',
+                                  onTap: () {
+                                    unawaited(HapticFeedback.lightImpact());
+                                    unawaited(soccerProvider.refresh());
+                                  },
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                      PivoteIconButton(
-                        icon: Icons.refresh_rounded,
-                        active: isRefreshingWithData,
-                        tooltip: 'Actualizar jornada',
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          unawaited(soccerProvider.refresh());
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
 
-              // Selector de fecha moderno (Ayer · Hoy · Mañana · Fecha)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: hPad.add(const EdgeInsets.only(bottom: 12)),
-                  child: _DateSelectorBar(
-                    selectedDateKey: soccerProvider.selectedDateKey,
-                    onSelectDateKey: (k) {
-                      setState(() => _statusFilter = _MatchStatusFilter.all);
-                      unawaited(soccerProvider.selectDate(k));
-                    },
-                    onPickCustomDate: () =>
-                        _openCustomDatePicker(context, soccerProvider),
-                  ),
-                ),
-              ),
+                        // Buscador rápido desplegable por equipo o liga
+                        SliverToBoxAdapter(
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            child: _showSearch
+                                ? Padding(
+                                    padding:
+                                        hPad.add(const EdgeInsets.only(bottom: 12)),
+                                    child: Container(
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.surface1(context),
+                                        borderRadius:
+                                            BorderRadius.circular(AppRadius.md),
+                                        border: Border.all(
+                                          color: _searchFocusNode.hasFocus
+                                              ? accent.withValues(alpha: 0.55)
+                                              : AppTheme.border(context),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const SizedBox(width: 12),
+                                          Icon(
+                                            Icons.search_rounded,
+                                            size: 18,
+                                            color: AppTheme.textTertiary(context),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _searchController,
+                                              focusNode: _searchFocusNode,
+                                              contextMenuBuilder:
+                                                  PivoteContextMenu
+                                                      .editableTextBuilder,
+                                              onChanged: (v) => setState(
+                                                () => _searchQuery = v,
+                                              ),
+                                              style: AppFont.primary(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppTheme.textPrimary(
+                                                  context,
+                                                ),
+                                              ),
+                                              decoration: InputDecoration(
+                                                isDense: true,
+                                                border: InputBorder.none,
+                                                hintText:
+                                                    'Filtrar equipo, liga o país...',
+                                                hintStyle: AppFont.primary(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: AppTheme.textTertiary(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (_searchQuery.isNotEmpty)
+                                            IconButton(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              onPressed: () {
+                                                _searchController.clear();
+                                                setState(
+                                                  () => _searchQuery = '',
+                                                );
+                                              },
+                                              icon: Icon(
+                                                Icons.close_rounded,
+                                                size: 17,
+                                                color: AppTheme.textTertiary(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
 
-              // Barra sutil de actualización en segundo plano
-              SliverToBoxAdapter(
-                child: AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  child: isRefreshingWithData
-                      ? Padding(
-                          padding: hPad.add(const EdgeInsets.only(bottom: 10)),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: LinearProgressIndicator(
-                              minHeight: 2.5,
-                              backgroundColor: AppTheme.surface2(context),
-                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                        // Selector de fecha moderno (Ayer · Hoy · Mañana · Fecha)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding:
+                                hPad.add(const EdgeInsets.only(bottom: 12)),
+                            child: _DateSelectorBar(
+                              selectedDateKey: soccerProvider.selectedDateKey,
+                              onSelectDateKey: (k) {
+                                setState(
+                                  () => _statusFilter = _MatchStatusFilter.all,
+                                );
+                                unawaited(soccerProvider.selectDate(k));
+                              },
+                              onPickCustomDate: () =>
+                                  _openCustomDatePicker(context, soccerProvider),
                             ),
                           ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
+                        ),
 
-              // Filtros rápidos de estado (solo cuando hay partidos cargados)
-              if (allMatches.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: SizedBox(
-                      height: 36,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const ClampingScrollPhysics(),
-                        padding: hPad,
-                        children: [
-                          PivoteFilterPill(
-                            label: 'Todos',
-                            count: allMatches.length,
-                            selected: _statusFilter == _MatchStatusFilter.all,
-                            onTap: () => setState(
-                              () => _statusFilter = _MatchStatusFilter.all,
+                        // Barra sutil de actualización en segundo plano
+                        SliverToBoxAdapter(
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 200),
+                            child: isRefreshingWithData
+                                ? Padding(
+                                    padding: hPad
+                                        .add(const EdgeInsets.only(bottom: 10)),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.pill,
+                                      ),
+                                      child: LinearProgressIndicator(
+                                        minHeight: 2.5,
+                                        backgroundColor:
+                                            AppTheme.surface2(context),
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                          accent,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+
+                        // Filtros rápidos de estado
+                        if (allMatches.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: SizedBox(
+                                height: 36,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  physics: const ClampingScrollPhysics(),
+                                  padding: hPad,
+                                  children: [
+                                    PivoteFilterPill(
+                                      label: 'Todos',
+                                      count: allMatches.length,
+                                      selected: _statusFilter ==
+                                          _MatchStatusFilter.all,
+                                      onTap: () => setState(() =>
+                                          _statusFilter =
+                                              _MatchStatusFilter.all),
+                                    ),
+                                    if (liveCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'En vivo',
+                                        icon: Icons.fiber_manual_record_rounded,
+                                        liveIcon: true,
+                                        count: liveCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.live,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.live),
+                                      ),
+                                    ],
+                                    if (followingCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'Siguiendo',
+                                        icon: Icons.star_rounded,
+                                        count: followingCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.following,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.following),
+                                      ),
+                                    ],
+                                    if (watchableCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'En Pivote TV',
+                                        icon: Icons.live_tv_rounded,
+                                        count: watchableCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.watchable,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.watchable),
+                                      ),
+                                    ],
+                                    if (upcomingCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'Próximos',
+                                        count: upcomingCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.upcoming,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.upcoming),
+                                      ),
+                                    ],
+                                    if (finishedCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      PivoteFilterPill(
+                                        label: 'Finalizados',
+                                        count: finishedCount,
+                                        selected: _statusFilter ==
+                                            _MatchStatusFilter.finished,
+                                        onTap: () => setState(() =>
+                                            _statusFilter =
+                                                _MatchStatusFilter.finished),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                          if (liveCount > 0) ...[
-                            const SizedBox(width: 8),
-                            PivoteFilterPill(
-                              label: 'En vivo',
-                              icon: Icons.fiber_manual_record_rounded,
-                              liveIcon: true,
-                              count: liveCount,
-                              selected:
-                                  _statusFilter == _MatchStatusFilter.live,
-                              onTap: () => setState(
-                                () => _statusFilter = _MatchStatusFilter.live,
-                              ),
+
+                        // Contenido principal
+                        if (isInitialLoading)
+                          const PivoteFutbolSkeleton(leagueCount: 3)
+                        else if (error != null && data == null)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: AppStateView.error(
+                              icon: Icons.wifi_off_rounded,
+                              title: 'Error de conexión',
+                              subtitle:
+                                  'No se pudo cargar la jornada futbolística.',
+                              actionLabel: 'Reintentar',
+                              onAction: () =>
+                                  unawaited(soccerProvider.refresh()),
                             ),
-                          ],
-                          if (watchableCount > 0) ...[
-                            const SizedBox(width: 8),
-                            PivoteFilterPill(
-                              label: 'En Pivote TV',
-                              icon: Icons.live_tv_rounded,
-                              count: watchableCount,
-                              selected:
-                                  _statusFilter == _MatchStatusFilter.watchable,
-                              onTap: () => setState(
-                                () => _statusFilter =
-                                    _MatchStatusFilter.watchable,
-                              ),
+                          )
+                        else if (sections.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: AppStateView.empty(
+                              icon: Icons.sports_soccer_rounded,
+                              title: _searchQuery.trim().isNotEmpty
+                                  ? 'Sin resultados para "$_searchQuery"'
+                                  : _statusFilter == _MatchStatusFilter.all
+                                      ? 'Sin partidos para esta fecha'
+                                      : 'Sin partidos en este filtro',
+                              subtitle: _searchQuery.trim().isNotEmpty
+                                  ? 'Probá buscando otro equipo o liga.'
+                                  : _statusFilter == _MatchStatusFilter.all
+                                      ? 'Probá seleccionando otro día en el calendario superior.'
+                                      : 'Cambiá el filtro superior para ver toda la jornada.',
+                              actionLabel: _searchQuery.trim().isNotEmpty ||
+                                      _statusFilter != _MatchStatusFilter.all
+                                  ? 'Restablecer filtros'
+                                  : null,
+                              onAction: _searchQuery.trim().isNotEmpty ||
+                                      _statusFilter != _MatchStatusFilter.all
+                                  ? () {
+                                      _searchController.clear();
+                                      setState(() {
+                                        _searchQuery = '';
+                                        _statusFilter = _MatchStatusFilter.all;
+                                      });
+                                    }
+                                  : null,
                             ),
-                          ],
-                          if (upcomingCount > 0) ...[
-                            const SizedBox(width: 8),
-                            PivoteFilterPill(
-                              label: 'Próximos',
-                              count: upcomingCount,
-                              selected:
-                                  _statusFilter == _MatchStatusFilter.upcoming,
-                              onTap: () => setState(
-                                () =>
-                                    _statusFilter = _MatchStatusFilter.upcoming,
-                              ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: hPad.add(const EdgeInsets.only(bottom: 120)),
+                            sliver: SliverList.separated(
+                              itemCount: sections.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 14),
+                              itemBuilder: (context, idx) {
+                                final section = sections[idx];
+                                final leagueKey = section.league.id.isNotEmpty
+                                    ? section.league.id
+                                    : section.league.name;
+                                return AppAnimations.staggeredSlideIn(
+                                  index: idx,
+                                  delay: const Duration(milliseconds: 35),
+                                  child: _LeagueGroupCard(
+                                    league: section.league,
+                                    matches: section.matches,
+                                    channelProvider: channelProvider,
+                                    soccerProvider: soccerProvider,
+                                    followedIds: followedIds,
+                                    collapsed:
+                                        _collapsedLeagueIds.contains(leagueKey),
+                                    onToggleCollapse: () =>
+                                        _toggleLeagueCollapse(leagueKey),
+                                    onToggleFollow: _toggleFollowMatch,
+                                  ),
+                                );
+                              },
                             ),
-                          ],
-                          if (finishedCount > 0) ...[
-                            const SizedBox(width: 8),
-                            PivoteFilterPill(
-                              label: 'Finalizados',
-                              count: finishedCount,
-                              selected:
-                                  _statusFilter == _MatchStatusFilter.finished,
-                              onTap: () => setState(
-                                () =>
-                                    _statusFilter = _MatchStatusFilter.finished,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-
-              // Estados de contenido: Skeleton + Shimmer / Error / Vacío / Ligas
-              if (isInitialLoading)
-                const PivoteFutbolSkeleton(leagueCount: 3)
-              else if (error != null && data == null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: AppStateView.error(
-                    icon: Icons.wifi_off_rounded,
-                    title: 'Error de conexión',
-                    subtitle: 'No se pudo cargar la jornada futbolística.',
-                    actionLabel: 'Reintentar',
-                    onAction: () => unawaited(soccerProvider.refresh()),
-                  ),
-                )
-              else if (sections.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: AppStateView.empty(
-                    icon: Icons.sports_soccer_rounded,
-                    title: _statusFilter == _MatchStatusFilter.all
-                        ? 'Sin partidos para esta fecha'
-                        : 'Sin partidos en este filtro',
-                    subtitle: _statusFilter == _MatchStatusFilter.all
-                        ? 'Probá seleccionando otro día en el calendario superior.'
-                        : 'Cambiá el filtro superior para ver toda la jornada.',
-                    actionLabel: _statusFilter != _MatchStatusFilter.all
-                        ? 'Ver todos'
-                        : null,
-                    onAction: _statusFilter != _MatchStatusFilter.all
-                        ? () =>
-                            setState(() => _statusFilter = _MatchStatusFilter.all)
-                        : null,
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: hPad.add(const EdgeInsets.only(bottom: 120)),
-                  sliver: SliverList.separated(
-                    itemCount: sections.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, idx) {
-                      final section = sections[idx];
-                      final leagueKey = section.league.id.isNotEmpty
-                          ? section.league.id
-                          : section.league.name;
-                      return AppAnimations.staggeredSlideIn(
-                        index: idx,
-                        delay: const Duration(milliseconds: 40),
-                        child: _LeagueGroupCard(
-                          league: section.league,
-                          matches: section.matches,
-                          channelProvider: channelProvider,
-                          soccerProvider: soccerProvider,
-                          collapsed: _collapsedLeagueIds.contains(leagueKey),
-                          onToggleCollapse: () =>
-                              _toggleLeagueCollapse(leagueKey),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -508,16 +801,20 @@ class _LeagueGroupCard extends StatelessWidget {
   final List<SoccerMatch> matches;
   final ChannelProvider channelProvider;
   final SoccerProvider soccerProvider;
+  final Set<String> followedIds;
   final bool collapsed;
   final VoidCallback onToggleCollapse;
+  final ValueChanged<SoccerMatch> onToggleFollow;
 
   const _LeagueGroupCard({
     required this.league,
     required this.matches,
     required this.channelProvider,
     required this.soccerProvider,
+    required this.followedIds,
     required this.collapsed,
     required this.onToggleCollapse,
+    required this.onToggleFollow,
   });
 
   @override
@@ -528,7 +825,7 @@ class _LeagueGroupCard extends StatelessWidget {
       borderRadius: AppRadius.lg,
       glowColor: hasLive ? AppTheme.danger(context) : AppTheme.accent(context),
       glowAlignment: const Alignment(-0.85, -0.9),
-      glowOpacity: hasLive ? 1.15 : 0.65,
+      glowOpacity: hasLive ? 1.10 : 0.60,
       highlighted: hasLive,
       child: Column(
         children: [
@@ -668,6 +965,8 @@ class _LeagueGroupCard extends StatelessWidget {
                     ),
                   _MatchRow(
                     match: matches[i],
+                    isFollowed: followedIds.contains(matches[i].id),
+                    onToggleFollow: () => onToggleFollow(matches[i]),
                     resolvedChannels: matches[i].isWatchable
                         ? soccerProvider.resolveChannelsForMatch(
                             matches[i],
@@ -688,34 +987,33 @@ class _LeagueGroupCard extends StatelessWidget {
 
 class _MatchRow extends StatelessWidget {
   final SoccerMatch match;
+  final bool isFollowed;
+  final VoidCallback onToggleFollow;
   final List<Channel> resolvedChannels;
 
   const _MatchRow({
     required this.match,
+    required this.isFollowed,
+    required this.onToggleFollow,
     required this.resolvedChannels,
   });
 
-  String _formatScorers(SoccerMatch m) {
-    if (m.goals.isEmpty) return '';
-    return m.goals
-        .take(3)
-        .map((g) {
-          final p = g.playerShortName.isNotEmpty
-              ? g.playerShortName
-              : g.playerName;
-          final tag = g.isPenalty
-              ? ' (P)'
-              : g.isOwnGoal
-                  ? ' (EC)'
-                  : '';
-          return '$p ${g.timeToDisplay}$tag';
-        })
-        .join(' · ');
+  String? _kickoffCountdownLabel(SoccerMatch m) {
+    if (!m.isScheduled) return null;
+    final start = m.startDateTime;
+    if (start == null) return null;
+    final diff = start.difference(DateTime.now());
+    if (diff.isNegative || diff.inMinutes > 180) return null;
+    if (diff.inMinutes < 1) return 'Ya comienza';
+    if (diff.inMinutes < 60) return 'En ${diff.inMinutes} min';
+    final h = diff.inHours;
+    final remM = diff.inMinutes % 60;
+    return remM > 0 ? 'En ${h}h ${remM}m' : 'En ${h}h';
   }
 
   void _openWatchChannel(BuildContext context) {
     if (resolvedChannels.isEmpty) return;
-    HapticFeedback.lightImpact();
+    unawaited(HapticFeedback.lightImpact());
 
     if (resolvedChannels.length == 1) {
       Navigator.of(context).push(
@@ -726,7 +1024,6 @@ class _MatchRow extends StatelessWidget {
       return;
     }
 
-    // Múltiples señales en Pivote: selector limpio
     AppDialogs.showModal<void>(
       context: context,
       child: SafeArea(
@@ -812,6 +1109,7 @@ class _MatchRow extends StatelessWidget {
     final isFinished = match.isFinished;
     final hasScore = !match.isScheduled;
     final canWatch = match.isWatchable && resolvedChannels.isNotEmpty;
+    final accent = AppTheme.accent(context);
 
     final homeColor = match.homeTeamData.primaryColor;
     final statusLabel = isFinished
@@ -832,9 +1130,9 @@ class _MatchRow extends StatelessWidget {
         ? AppTheme.danger(context)
         : isFinished
             ? AppTheme.textTertiary(context)
-            : AppTheme.accent(context);
+            : accent;
 
-    final scorersLine = _formatScorers(match);
+    final countdown = _kickoffCountdownLabel(match);
     final tvLabel = match.tvChannels.isNotEmpty
         ? match.tvChannels.take(2).map((c) => c.name).join(' · ')
         : '';
@@ -843,234 +1141,263 @@ class _MatchRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
-          HapticFeedback.lightImpact();
+          unawaited(HapticFeedback.lightImpact());
           Navigator.of(context).push(
             AppAnimations.createRoute(MatchDetailScreen(match: match)),
           );
         },
-        child: Container(
-          decoration: homeColor != null
-              ? BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      homeColor.withValues(alpha: isDark ? 0.08 : 0.05),
-                      Colors.transparent,
-                    ],
-                  ),
-                )
-              : null,
-          padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        onLongPress: onToggleFollow,
+        child: Column(
+          children: [
+            Container(
+              decoration: homeColor != null
+                  ? BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          homeColor.withValues(alpha: isDark ? 0.075 : 0.045),
+                          Colors.transparent,
+                        ],
+                      ),
+                    )
+                  : null,
+              padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Columna de estado / horario
-                  SizedBox(
-                    width: 58,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6.5,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isLive
-                                ? AppTheme.dangerDim(context)
-                                : (match.isScheduled
-                                    ? AppTheme.accentDim(context)
-                                    : AppTheme.surface2(context)),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isLive)
-                                Container(
-                                  width: 5.5,
-                                  height: 5.5,
-                                  margin: const EdgeInsets.only(right: 4),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.danger(context),
-                                    shape: BoxShape.circle,
+                  Row(
+                    children: [
+                      // Columna de estado / horario / cuenta regresiva
+                      SizedBox(
+                        width: 60,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6.5,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isLive
+                                    ? AppTheme.dangerDim(context)
+                                    : (match.isScheduled
+                                        ? AppTheme.accentDim(context)
+                                        : AppTheme.surface2(context)),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isLive)
+                                    Container(
+                                      width: 5.5,
+                                      height: 5.5,
+                                      margin: const EdgeInsets.only(right: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.danger(context),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  Flexible(
+                                    child: Text(
+                                      statusLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppFont.mono(
+                                        color: statusColor,
+                                        fontSize: 10.8,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              Flexible(
+                                ],
+                              ),
+                            ),
+                            if (countdown != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
                                 child: Text(
-                                  statusLabel,
+                                  countdown,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppFont.mono(
-                                    color: statusColor,
-                                    fontSize: 10.8,
-                                    fontWeight: FontWeight.w800,
+                                    color: accent,
+                                    fontSize: 9.6,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              )
+                            else if (match.stageRound.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  match.stageRound,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFont.primary(
+                                    color: AppTheme.textTertiary(context),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                          ],
                         ),
-                        if (match.stageRound.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              match.stageRound,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                color: AppTheme.textTertiary(context),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                      ),
 
-                  const SizedBox(width: 8),
+                      const SizedBox(width: 8),
 
-                  // Equipos + marcador
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _TeamScoreLine(
-                          name: match.homeTeamData.name.isNotEmpty
-                              ? match.homeTeamData.name
-                              : match.homeTeam,
-                          logoUrl: match.homeTeamData.logoUrl ?? '',
-                          score:
-                              hasScore ? '${match.homeTeamData.score}' : null,
-                          redCards: match.homeTeamData.redCards,
-                          isLive: isLive,
-                          isWinner: isFinished &&
-                              hasScore &&
-                              match.homeTeamData.score >
-                                  match.awayTeamData.score,
-                        ),
-                        const SizedBox(height: 8),
-                        _TeamScoreLine(
-                          name: match.awayTeamData.name.isNotEmpty
-                              ? match.awayTeamData.name
-                              : match.awayTeam,
-                          logoUrl: match.awayTeamData.logoUrl ?? '',
-                          score:
-                              hasScore ? '${match.awayTeamData.score}' : null,
-                          redCards: match.awayTeamData.redCards,
-                          isLive: isLive,
-                          isWinner: isFinished &&
-                              hasScore &&
-                              match.awayTeamData.score >
-                                  match.homeTeamData.score,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Botón "Ver" cuando hay señal en Pivote
-                  if (canWatch) ...[
-                    const SizedBox(width: 12),
-                    ApplePressable(
-                      scaleDownFactor: 0.94,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      onTap: () => _openWatchChannel(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isLive
-                              ? AppTheme.danger(context)
-                              : AppTheme.accent(context),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      // Equipos + marcador (limpio, sin goleadores en la agenda)
+                      Expanded(
+                        child: Column(
                           children: [
-                            Icon(
-                              Icons.play_arrow_rounded,
-                              color: isLive
-                                  ? Colors.white
-                                  : AppTheme.onAccent(context),
-                              size: 16,
+                            _TeamScoreLine(
+                              name: match.homeTeamData.name.isNotEmpty
+                                  ? match.homeTeamData.name
+                                  : match.homeTeam,
+                              logoUrl: match.homeTeamData.logoUrl ?? '',
+                              score: hasScore
+                                  ? '${match.homeTeamData.score}'
+                                  : null,
+                              redCards: match.homeTeamData.redCards,
+                              isLive: isLive,
+                              isWinner: isFinished &&
+                                  hasScore &&
+                                  match.homeTeamData.score >
+                                      match.awayTeamData.score,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              'Ver',
-                              style: AppFont.primary(
-                                color: isLive
-                                    ? Colors.white
-                                    : AppTheme.onAccent(context),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            const SizedBox(height: 8),
+                            _TeamScoreLine(
+                              name: match.awayTeamData.name.isNotEmpty
+                                  ? match.awayTeamData.name
+                                  : match.awayTeam,
+                              logoUrl: match.awayTeamData.logoUrl ?? '',
+                              score: hasScore
+                                  ? '${match.awayTeamData.score}'
+                                  : null,
+                              redCards: match.awayTeamData.redCards,
+                              isLive: isLive,
+                              isWinner: isFinished &&
+                                  hasScore &&
+                                  match.awayTeamData.score >
+                                      match.homeTeamData.score,
                             ),
                           ],
                         ),
+                      ),
+
+                      // Acción rápida de seguimiento (estrella sutil)
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onToggleFollow,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            isFollowed
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            size: 19,
+                            color: isFollowed
+                                ? accent
+                                : AppTheme.textTertiary(context)
+                                    .withValues(alpha: 0.65),
+                          ),
+                        ),
+                      ),
+
+                      // Botón "Ver" cuando hay señal en Pivote
+                      if (canWatch) ...[
+                        const SizedBox(width: 4),
+                        ApplePressable(
+                          scaleDownFactor: 0.94,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          onTap: () => _openWatchChannel(context),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10.5,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  isLive ? AppTheme.danger(context) : accent,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: isLive
+                                      ? Colors.white
+                                      : AppTheme.onAccent(context),
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 2.5),
+                                Text(
+                                  'Ver',
+                                  style: AppFont.primary(
+                                    color: isLive
+                                        ? Colors.white
+                                        : AppTheme.onAccent(context),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+
+                  // Canal de transmisión (solo TV; los goleadores se ven al entrar al partido)
+                  if (tvLabel.isNotEmpty && !isFinished) ...[
+                    const SizedBox(height: 7),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 68),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.tv_rounded,
+                            size: 11.5,
+                            color: AppTheme.textTertiary(context),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              tvLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFont.primary(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textTertiary(context),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ],
               ),
+            ),
 
-              // Línea compacta de goles o canal de TV
-              if (scorersLine.isNotEmpty ||
-                  (tvLabel.isNotEmpty && !isFinished)) ...[
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(left: 66),
-                  child: Row(
-                    children: [
-                      if (scorersLine.isNotEmpty) ...[
-                        Icon(
-                          Icons.sports_soccer_rounded,
-                          size: 11.5,
-                          color: AppTheme.accent(context),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            scorersLine,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.primary(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textTertiary(context),
-                            ),
-                          ),
-                        ),
-                      ] else if (tvLabel.isNotEmpty) ...[
-                        Icon(
-                          Icons.tv_rounded,
-                          size: 11.5,
-                          color: AppTheme.textTertiary(context),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            tvLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.primary(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textTertiary(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+            // Barra sutil de progreso en vivo (0' a 90')
+            if (isLive)
+              LinearProgressIndicator(
+                value: match.elapsedPercent.clamp(0.05, 1.0),
+                minHeight: 2.0,
+                backgroundColor: AppTheme.surface2(context),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  AppTheme.danger(context).withValues(alpha: 0.78),
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -1267,8 +1594,6 @@ class _CustomCalendarSheetState extends State<_CustomCalendarSheet> {
               ),
             ),
             const SizedBox(height: 18),
-
-            // Cabeceras de día
             Row(
               children: _weekdays
                   .map(
@@ -1288,8 +1613,6 @@ class _CustomCalendarSheetState extends State<_CustomCalendarSheet> {
                   .toList(),
             ),
             const SizedBox(height: 8),
-
-            // Grilla de días
             for (var r = 0; r < rows; r++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -1316,7 +1639,7 @@ class _CustomCalendarSheetState extends State<_CustomCalendarSheet> {
                     return Expanded(
                       child: GestureDetector(
                         onTap: () {
-                          HapticFeedback.selectionClick();
+                          unawaited(HapticFeedback.selectionClick());
                           Navigator.of(context).pop(cellDate);
                         },
                         child: Container(
