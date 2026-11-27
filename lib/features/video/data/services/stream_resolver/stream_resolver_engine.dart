@@ -171,8 +171,13 @@ class StreamResolverEngine {
       preferMobileUa: true,
     );
 
-    // Si falló con móvil o 403, intentar con desktop Chrome
-    if (response == null || response.statusCode == 403 || response.body.isEmpty) {
+    // Si falló con móvil o 403, intentar con desktop Chrome (omitir si ya redirigió a un stream directo)
+    final redirectedDirectlyToStream = response != null &&
+        response.redirectChain.isNotEmpty &&
+        (StreamSource.isHlsUrl(response.finalUri.toString()) ||
+            response.finalUri.toString().toLowerCase().contains('.mpd'));
+    if (!redirectedDirectlyToStream &&
+        (response == null || response.statusCode == 403 || response.body.isEmpty)) {
       debugPrint('⚠️ StreamResolverEngine: Reintentando con User-Agent Desktop...');
       response = await StreamHttpClient.fetchPage(
         pageUrl,
@@ -206,8 +211,7 @@ class StreamResolverEngine {
     if (cleanBody.startsWith('#EXTM3U') ||
         ctLower.contains('mpegurl') ||
         ctLower.contains('x-mpegurl')) {
-      final cleanOriginReferer =
-          '${response.finalUri.scheme}://${response.finalUri.host}/';
+      final cleanOriginReferer = '${response.finalUri.origin}/';
       return ResolveResult(
         url: response.finalUri.toString(),
         strategy: 'direct-body',

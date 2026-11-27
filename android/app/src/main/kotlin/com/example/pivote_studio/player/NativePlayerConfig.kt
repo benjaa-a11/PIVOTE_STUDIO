@@ -152,7 +152,15 @@ object NativePlayerConfig {
         val uri = runCatching { Uri.parse(requestUrl) }.getOrNull()
         val scheme = uri?.scheme?.takeIf { it.isNotBlank() } ?: "https"
         val host = uri?.host?.takeIf { it.isNotBlank() }
-        val baseOrigin = if (host != null) "$scheme://$host" else null
+        val port = uri?.port ?: -1
+        val isDefaultPort = (scheme.equals("https", ignoreCase = true) && port == 443) ||
+            (scheme.equals("http", ignoreCase = true) && port == 80)
+        val authority = when {
+            host == null -> null
+            port > 0 && !isDefaultPort -> "$host:$port"
+            else -> host
+        }
+        val baseOrigin = authority?.let { "$scheme://$it" }
 
         val list = mutableListOf<Map<String, String>>()
         if (baseOrigin != null) {
