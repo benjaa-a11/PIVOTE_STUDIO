@@ -384,7 +384,8 @@ class StreamResolverEngine {
   }
 
   static bool _isWebViewExempt(String uLower) {
-    return uLower.contains('iframe') ||
+    return StreamSource.isYouTubeUrl(uLower) ||
+        uLower.contains('iframe') ||
         uLower.contains('embed') ||
         uLower.contains('pivo-pro') ||
         uLower.contains('pivopro') ||

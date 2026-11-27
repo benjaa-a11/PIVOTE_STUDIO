@@ -28,6 +28,14 @@ class MainActivity : FlutterActivity() {
                 )
             )
 
+        flutterEngine.platformViewsController.registry
+            .registerViewFactory(
+                "pivote-youtube-webview",
+                YouTubeCleanViewFactory(
+                    messenger = flutterEngine.dartExecutor.binaryMessenger
+                )
+            )
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pivote/share")
             .setMethodCallHandler { call, result ->
                 if (call.method == "shareText") {

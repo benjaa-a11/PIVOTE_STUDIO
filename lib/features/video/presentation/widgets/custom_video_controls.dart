@@ -10,7 +10,7 @@ import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 // SERVER INFO MODEL
 // ════════════════════════════════════════
 
-enum ServerType { hls, dash, flv, web, unknown }
+enum ServerType { hls, dash, flv, youtube, web, unknown }
 
 class ServerInfo {
   final int index;
@@ -31,6 +31,8 @@ class ServerInfo {
         return 'DASH';
       case ServerType.flv:
         return 'FLV';
+      case ServerType.youtube:
+        return 'YT';
       case ServerType.web:
         return 'WEB';
       case ServerType.unknown:
@@ -46,6 +48,8 @@ class ServerInfo {
         return AppColors.accent;
       case ServerType.flv:
         return AppColors.accentTint;
+      case ServerType.youtube:
+        return AppColors.live;
       case ServerType.web:
         return AppColors.warning;
       case ServerType.unknown:

@@ -34,3 +34,14 @@
 -keepattributes *Annotation*
 -keepattributes Signature
 -keepattributes Exceptions
+-keepattributes JavascriptInterface
+
+####################################
+# WEBVIEW JAVASCRIPT BRIDGE (YOUTUBE)
+####################################
+-keepclassmembers class com.example.pivote_studio.YouTubeCleanPlatformView$JsBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

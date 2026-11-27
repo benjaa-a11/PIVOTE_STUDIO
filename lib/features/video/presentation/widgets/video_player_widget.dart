@@ -7,10 +7,12 @@ import 'package:pivote/core/theme/app_typography.dart';
 
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/data/services/stream_token_service.dart';
+import 'package:pivote/features/video/data/services/youtube_live_resolver.dart';
 import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
 import 'package:pivote/features/video/presentation/widgets/player_enums.dart';
 import 'package:pivote/features/video/presentation/widgets/stream_url_resolver.dart';
+import 'package:pivote/features/video/presentation/widgets/youtube_clean_player.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -43,6 +45,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   /// Key constante para que el AndroidView nativo JAMÁS se desmonte ni recree
   /// al cambiar entre pantalla completa, retrato o modos de relación de aspecto.
   final GlobalKey _nativeViewKey = GlobalKey();
+  final GlobalKey _ytViewKey = GlobalKey();
 
   // ── State ─────────────────────────────────────────────────────────────────
   StreamSource? _currentStream;
@@ -52,6 +55,15 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   bool _disposed = false;
   bool _allServersFailed = false;
   bool _isFailoverInProgress = false;
+
+  // ── YouTube Live Dual-Engine State ────────────────────────────────────────
+  YouTubeCleanController? _ytController;
+  YouTubeLiveResult? _ytResult;
+  bool _isYouTubeSource = false;
+  bool _useYouTubeWebView = false;
+  bool _isCheckingYouTube = false;
+  int _ytHlsAttempts = 0;
+  Timer? _ytPollTimer;
 
   Timer? _orientationTimer;
   Timer? _serverTimeout;
@@ -94,6 +106,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _serverIndex = 0;
       _allServersFailed = false;
       _isFailoverInProgress = false;
+      _ytHlsAttempts = 0;
       _tokenRefreshAt.clear();
       _playCurrentServer();
     }
@@ -107,10 +120,18 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     // orientación (entrar/salir de pantalla completa) o al bajar la barra de estado.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _controller.pause();
+      if (_useYouTubeWebView) {
+        _ytController?.pause();
+      } else {
+        _controller.pause();
+      }
     } else if (state == AppLifecycleState.resumed) {
       if (!_allServersFailed) {
-        _controller.play();
+        if (_useYouTubeWebView) {
+          _ytController?.play();
+        } else if (!_isYouTubeStatusBlockingVideo) {
+          _controller.play();
+        }
       }
     }
   }
@@ -118,6 +139,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   @override
   void dispose() {
     _disposed = true;
+    _ytPollTimer?.cancel();
     if (_currentlyObservedSourcePage != null) {
       StreamUrlResolver.removeRenewalListener(_currentlyObservedSourcePage!, _onStreamAutoRenewed);
       _currentlyObservedSourcePage = null;
@@ -127,7 +149,66 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     _serverTimeout?.cancel();
     _controller.removeListener(_onPlayerState);
     _controller.dispose();
+    _ytController?.removeListener(_onYouTubeWebViewState);
+    _ytController?.dispose();
     super.dispose();
+  }
+
+  bool get _isYouTubeStatusBlockingVideo =>
+      _isYouTubeSource &&
+      (_ytResult?.status == YouTubeLiveStatus.upcoming ||
+          _ytResult?.status == YouTubeLiveStatus.offline ||
+          _ytResult?.status == YouTubeLiveStatus.notFound);
+
+  void _resetYouTubeState({bool releaseWebView = true}) {
+    _ytPollTimer?.cancel();
+    _ytPollTimer = null;
+    _isYouTubeSource = false;
+    _useYouTubeWebView = false;
+    _isCheckingYouTube = false;
+    _ytHlsAttempts = 0;
+    _ytResult = null;
+    if (releaseWebView) {
+      _ytController?.release();
+    }
+  }
+
+  YouTubeCleanController _ensureYouTubeController() {
+    if (_ytController == null) {
+      _ytController = YouTubeCleanController();
+      _ytController!.addListener(_onYouTubeWebViewState);
+    }
+    return _ytController!;
+  }
+
+  void _onYouTubeWebViewState() {
+    if (_disposed || !mounted || !_useYouTubeWebView) return;
+    final yt = _ytController;
+    if (yt == null) return;
+
+    if (yt.isVideoRevealed || yt.isPlaying) {
+      _allServersFailed = false;
+      _isFailoverInProgress = false;
+      _serverTimeout?.cancel();
+    }
+
+    if (yt.hasError && !_isFailoverInProgress && !_isResolvingSource) {
+      _serverTimeout?.cancel();
+      _resolutionErrorMessage = yt.errorMessage;
+      // Si hay otro servidor de respaldo, conmutar automáticamente; si no, mostrar mensaje
+      if (_serverIndex + 1 < widget.channel.streamUrl.length) {
+        _isFailoverInProgress = true;
+        _nextServer();
+        return;
+      } else {
+        setState(() {
+          _allServersFailed = true;
+        });
+        return;
+      }
+    }
+
+    setState(() {});
   }
 
   void _onStreamAutoRenewed(ResolveResult newResult) {
@@ -146,6 +227,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         _controller.isPlaying) {
       _allServersFailed = false;
       _isFailoverInProgress = false;
+      if (_isYouTubeSource && !_useYouTubeWebView) {
+        _ytHlsAttempts = 0;
+      }
       _serverTimeout?.cancel();
     } else if (_controller.retryCount != _lastObservedRetryCount) {
       // Si el motor nativo está probando otro perfil de cabeceras o extractor,
@@ -170,6 +254,28 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   void _handlePlaybackError() async {
     if (_isFailoverInProgress || _disposed || !mounted) return;
     _serverTimeout?.cancel();
+
+    // Si estamos reproduciendo un directo de YouTube vía HLS en ExoPlayer y falló
+    // (por ej. expiración del googlevideo.com HLS o bloqueo de token):
+    // 1) re-resolver una vez con token fresco; 2) conmutar sin cortes al WebView limpio sin controles de YouTube.
+    if (_isYouTubeSource && !_useYouTubeWebView && _currentStream != null) {
+      final (cleanYtUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
+      if (_ytHlsAttempts < 2) {
+        debugPrint('🔄 YouTube HLS falló en ExoPlayer (intento $_ytHlsAttempts); re-resolviendo manifiesto fresco…');
+        YouTubeLiveResolver.invalidate(cleanYtUrl);
+        await _playCurrentServer(forceRefresh: true);
+        return;
+      }
+      final fallbackVid = _ytResult?.videoId;
+      if (fallbackVid != null && fallbackVid.isNotEmpty) {
+        debugPrint('🎬 Activando fallback YouTube limpio sin controles para videoId=$fallbackVid');
+        await _activateYouTubeWebView(
+          fallbackVid,
+          isLive: _ytResult?.status == YouTubeLiveStatus.live,
+        );
+        return;
+      }
+    }
 
     // Servidores tokenizados (mpd_suffix): ante token vencido o rechazo del
     // edge, regeneramos el token UNA vez (con cooldown) antes de conmutar.
@@ -230,6 +336,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     if (_disposed || !mounted) return;
     if (_serverIndex + 1 < widget.channel.streamUrl.length) {
       _serverIndex++;
+      _ytHlsAttempts = 0;
       debugPrint(
           '➡️ Conmutando automáticamente al servidor ${_serverIndex + 1}/${widget.channel.streamUrl.length}...');
       _playCurrentServer();
@@ -275,6 +382,24 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     _currentStream = widget.channel.streamUrl[_serverIndex];
     final (cleanInitialUrl, pipeHeaders) =
         StreamSource.splitPipeHeaders(_currentStream!.url);
+
+    // Rama dedicada para enlaces/canales de YouTube (Live / Programado / Offline / VOD)
+    if (_currentStream!.isYouTube ||
+        (widget.channel.type?.toLowerCase() == 'youtube' &&
+            YouTubeUrlParser.isYouTubeUrl(cleanInitialUrl))) {
+      await _playYouTubeServer(
+        cleanInitialUrl,
+        requestId: requestId,
+        forceRefresh: forceRefresh,
+      );
+      return;
+    }
+
+    // Si veníamos de un servidor YouTube, limpiar su estado y WebView antes de usar ExoPlayer
+    if (_isYouTubeSource) {
+      _resetYouTubeState();
+    }
+
     String url = cleanInitialUrl;
     bool resolvedAsDirectHls = false;
     final Map<String, String> headers = {
@@ -438,12 +563,210 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       final label = rawLabel.isNotEmpty ? rawLabel : 'Opción ${i + 1}';
       final ServerType type = s.isDash
           ? ServerType.dash
-          : (s.isHls
-              ? ServerType.hls
-              : (s.isFlv ? ServerType.flv : ServerType.unknown));
+          : (s.isYouTube
+              ? ServerType.youtube
+              : (s.isHls
+                  ? ServerType.hls
+                  : (s.isFlv ? ServerType.flv : ServerType.unknown)));
       list.add(ServerInfo(index: i, label: label, type: type));
     }
     return list;
+  }
+
+  // ── YouTube Live Dual-Engine Pipeline ─────────────────────────────────────
+
+  Future<void> _playYouTubeServer(
+    String cleanUrl, {
+    required int requestId,
+    bool forceRefresh = false,
+  }) async {
+    bool isStale() => _disposed || requestId != _playRequestId;
+
+    _ytPollTimer?.cancel();
+    _isYouTubeSource = true;
+    _useYouTubeWebView = false;
+    _isResolvingSource = true;
+    _isCheckingYouTube = true;
+    if (mounted) setState(() {});
+
+    // Detener audio previo de ExoPlayer para evitar solapamientos
+    await _controller.stop();
+    if (isStale()) return;
+
+    final result = await YouTubeLiveResolver.resolve(
+      cleanUrl,
+      forceRefresh: forceRefresh,
+    );
+    if (isStale()) return;
+
+    _isResolvingSource = false;
+    _isCheckingYouTube = false;
+    _ytResult = result;
+
+    debugPrint(
+      '📺 YouTubeLiveResolver → status=${result.status.name} '
+      'videoId=${result.videoId} directHls=${result.hasDirectHls} '
+      'scheduled=${result.scheduledStartTime}',
+    );
+
+    switch (result.status) {
+      case YouTubeLiveStatus.live:
+        // Motor primario: HLS nativo en Media3 ExoPlayer (0 controles de YT, 100% nativo)
+        if (result.hasDirectHls && _ytHlsAttempts < 2) {
+          _ytHlsAttempts++;
+          _useYouTubeWebView = false;
+          await _ytController?.release();
+          if (isStale()) return;
+          if (mounted) setState(() {});
+          _scheduleServerTimeout(const Duration(seconds: 12));
+          await _controller.prepare(
+            url: result.hlsManifestUrl!,
+            type: 'hls',
+            channelName: widget.channel.name,
+            icono: widget.channel.logoUrl.isNotEmpty
+                ? widget.channel.logoUrl.first
+                : null,
+            headers: const {
+              'User-Agent': YouTubeLiveResolver.iosYouTubeUa,
+              'Origin': 'https://www.youtube.com',
+              'Referer': 'https://www.youtube.com/',
+            },
+          );
+          return;
+        }
+        // Motor secundario automático: WebView nativo limpio sin controles de YouTube
+        if (result.videoId != null && result.videoId!.isNotEmpty) {
+          await _activateYouTubeWebView(result.videoId!, isLive: true);
+          return;
+        }
+        break;
+
+      case YouTubeLiveStatus.vod:
+        if (result.videoId != null && result.videoId!.isNotEmpty) {
+          await _activateYouTubeWebView(result.videoId!, isLive: false);
+          return;
+        }
+        break;
+
+      case YouTubeLiveStatus.upcoming:
+        await _ytController?.release();
+        if (isStale()) return;
+        if (mounted) setState(() {});
+        _scheduleYouTubeAutoPoll(cleanUrl, result);
+        return;
+
+      case YouTubeLiveStatus.offline:
+      case YouTubeLiveStatus.notFound:
+        await _ytController?.release();
+        if (isStale()) return;
+        if (mounted) setState(() {});
+        if (result.status == YouTubeLiveStatus.offline) {
+          _scheduleYouTubeAutoPoll(cleanUrl, result);
+        }
+        return;
+
+      case YouTubeLiveStatus.error:
+        await _ytController?.release();
+        if (isStale()) return;
+        _resolutionErrorMessage = result.statusMessage;
+        if (_serverIndex + 1 < widget.channel.streamUrl.length) {
+          _isFailoverInProgress = true;
+          _nextServer();
+        } else if (mounted) {
+          setState(() {
+            _allServersFailed = true;
+          });
+        }
+        return;
+    }
+
+    // Fallback de seguridad si faltó videoId
+    _resolutionErrorMessage =
+        result.statusMessage ?? 'No se pudo iniciar la transmisión de YouTube.';
+    if (mounted) {
+      setState(() => _allServersFailed = true);
+    }
+  }
+
+  Future<void> _activateYouTubeWebView(
+    String videoId, {
+    required bool isLive,
+  }) async {
+    if (_disposed || !mounted) return;
+    await _controller.stop();
+    final yt = _ensureYouTubeController();
+    _useYouTubeWebView = true;
+    _allServersFailed = false;
+    _isFailoverInProgress = false;
+    if (mounted) setState(() {});
+
+    _serverTimeout?.cancel();
+    _serverTimeout = Timer(const Duration(seconds: 16), () {
+      if (!_disposed &&
+          mounted &&
+          _useYouTubeWebView &&
+          !yt.isVideoRevealed &&
+          !yt.isPlaying) {
+        if (_serverIndex + 1 < widget.channel.streamUrl.length) {
+          _nextServer();
+        } else {
+          setState(() {
+            _resolutionErrorMessage =
+                'La transmisión de YouTube tardó demasiado en responder.';
+            _allServersFailed = true;
+          });
+        }
+      }
+    });
+
+    await yt.loadVideo(
+      videoId,
+      live: isLive,
+      muted: _controller.isMuted,
+    );
+  }
+
+  void _scheduleYouTubeAutoPoll(String cleanUrl, YouTubeLiveResult current) {
+    _ytPollTimer?.cancel();
+
+    Duration interval;
+    if (current.status == YouTubeLiveStatus.upcoming) {
+      final start = current.scheduledStartTime;
+      final remaining = start?.difference(DateTime.now());
+      if (remaining != null && remaining <= const Duration(minutes: 2)) {
+        interval = const Duration(seconds: 12);
+      } else {
+        interval = const Duration(seconds: 30);
+      }
+    } else {
+      interval = const Duration(seconds: 60);
+    }
+
+    _ytPollTimer = Timer(interval, () async {
+      if (_disposed || !mounted || !_isYouTubeSource) return;
+      final fresh = await YouTubeLiveResolver.resolve(
+        cleanUrl,
+        forceRefresh: true,
+      );
+      if (_disposed || !mounted || !_isYouTubeSource) return;
+
+      if (fresh.status == YouTubeLiveStatus.live) {
+        _ytHlsAttempts = 0;
+        await _playCurrentServer(forceRefresh: true);
+      } else if (fresh.status == YouTubeLiveStatus.upcoming ||
+          fresh.status == YouTubeLiveStatus.offline) {
+        setState(() => _ytResult = fresh);
+        _scheduleYouTubeAutoPoll(cleanUrl, fresh);
+      }
+    });
+  }
+
+  Future<void> _manualRefreshYouTube() async {
+    if (_disposed || !mounted || _currentStream == null) return;
+    final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
+    YouTubeLiveResolver.invalidate(cleanUrl);
+    _ytHlsAttempts = 0;
+    await _playCurrentServer(forceRefresh: true);
   }
 
   // ── Fullscreen & Aspect Ratio ─────────────────────────────────────────────
@@ -503,10 +826,21 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   @override
   Widget build(BuildContext context) {
+    final bool isYouTubeUpcoming = _isYouTubeSource &&
+        !_isResolvingSource &&
+        _ytResult?.status == YouTubeLiveStatus.upcoming;
+    final bool isYouTubeOffline = _isYouTubeSource &&
+        !_isResolvingSource &&
+        (_ytResult?.status == YouTubeLiveStatus.offline ||
+            _ytResult?.status == YouTubeLiveStatus.notFound);
+    final bool hasAlternateServer = widget.channel.streamUrl.length > 1;
+
     final bool isVideoVisible = !_isResolvingSource &&
-        (_controller.firstFrameRendered ||
-            _controller.isReady ||
-            _controller.isPlaying);
+        (_useYouTubeWebView
+            ? (_ytController?.isVideoRevealed ?? false)
+            : (_controller.firstFrameRendered ||
+                _controller.isReady ||
+                _controller.isPlaying));
 
     // IMPORTANTE: Mantener SIEMPRE la misma estructura de árbol de widgets tanto en
     // retrato como en pantalla completa para que Flutter jamás desmonte el PlatformView
@@ -529,7 +863,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Capa de Video Nativo (Con GlobalKey fijo para preservar el surface)
+              // 1. Capa de Video Nativo ExoPlayer (GlobalKey fijo para preservar el surface)
               Positioned.fill(
                 child: PivotePlayerView(
                   key: _nativeViewKey,
@@ -537,8 +871,21 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                 ),
               ),
 
+              // 1b. Capa de Video Limpio YouTube (solo en fallback WebView / VOD; 0 controles YT)
+              if (_useYouTubeWebView && _ytController != null)
+                Positioned.fill(
+                  child: YouTubeCleanPlayerView(
+                    key: _ytViewKey,
+                    controller: _ytController!,
+                  ),
+                ),
+
               // 2. Loader limpio inicial (SOLO mientras conecta por primera vez)
-              if (!isVideoVisible && !_allServersFailed)
+              if (!isVideoVisible &&
+                  !_allServersFailed &&
+                  !isYouTubeUpcoming &&
+                  !isYouTubeOffline &&
+                  !_useYouTubeWebView)
                 Container(
                   color: Colors.black,
                   child: const Center(
@@ -546,11 +893,75 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                   ),
                 ),
 
-              // 3. Pantalla de Error si todos los servidores fallaron
-              if (_allServersFailed) _buildErrorOverlay(),
+              // 2b. Overlay de Transmisión Programada de YouTube (con cuenta regresiva en vivo)
+              if (isYouTubeUpcoming && _ytResult != null)
+                Positioned.fill(
+                  child: YouTubeUpcomingOverlay(
+                    result: _ytResult!,
+                    fallbackChannelName: widget.channel.name,
+                    isChecking: _isCheckingYouTube,
+                    isFullScreen: _isFullScreen,
+                    hasAlternateServer: hasAlternateServer,
+                    onRefresh: _manualRefreshYouTube,
+                    onNextServer: hasAlternateServer
+                        ? () {
+                            _serverIndex =
+                                (_serverIndex + 1) % widget.channel.streamUrl.length;
+                            _playCurrentServer();
+                          }
+                        : null,
+                    onExitFullScreen: _isFullScreen ? _toggleFullScreen : null,
+                  ),
+                ),
 
-              // 4. Controles personalizados de Video
-              if (!_allServersFailed)
+              // 2c. Overlay de Canal Fuera de Aire de YouTube
+              if (isYouTubeOffline && _ytResult != null)
+                Positioned.fill(
+                  child: YouTubeOfflineOverlay(
+                    result: _ytResult!,
+                    fallbackChannelName: widget.channel.name,
+                    isChecking: _isCheckingYouTube,
+                    isFullScreen: _isFullScreen,
+                    hasAlternateServer: hasAlternateServer,
+                    onRefresh: _manualRefreshYouTube,
+                    onNextServer: hasAlternateServer
+                        ? () {
+                            _serverIndex =
+                                (_serverIndex + 1) % widget.channel.streamUrl.length;
+                            _playCurrentServer();
+                          }
+                        : null,
+                    onExitFullScreen: _isFullScreen ? _toggleFullScreen : null,
+                  ),
+                ),
+
+              // 3. Pantalla de Error si todos los servidores fallaron
+              if (_allServersFailed && !isYouTubeUpcoming && !isYouTubeOffline)
+                _buildErrorOverlay(),
+
+              // 4a. Controles propios de Pivote para modo YouTube WebView (0 controles de YT)
+              if (_useYouTubeWebView &&
+                  _ytController != null &&
+                  !_allServersFailed &&
+                  !isYouTubeUpcoming &&
+                  !isYouTubeOffline)
+                Positioned.fill(
+                  child: YouTubeCleanOverlayControls(
+                    controller: _ytController!,
+                    channelName: widget.channel.name,
+                    streamTitle: _ytResult?.title,
+                    concurrentViewers: _ytResult?.concurrentViewers,
+                    isLive: _ytResult?.status != YouTubeLiveStatus.vod,
+                    isFullScreen: _isFullScreen,
+                    onFullScreenToggle: _toggleFullScreen,
+                  ),
+                ),
+
+              // 4b. Controles personalizados de Video para ExoPlayer nativo (incluye YouTube HLS)
+              if (!_allServersFailed &&
+                  !_useYouTubeWebView &&
+                  !isYouTubeUpcoming &&
+                  !isYouTubeOffline)
                 Positioned.fill(
                   child: widget.controlsBuilder != null
                       ? widget.controlsBuilder!(
@@ -578,6 +989,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                             _serverIndex = idx;
                             _allServersFailed = false;
                             _isFailoverInProgress = false;
+                            _ytHlsAttempts = 0;
                             _playCurrentServer();
                           },
                         ),
@@ -649,7 +1061,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                     _serverIndex = 0;
                     _allServersFailed = false;
                     _isFailoverInProgress = false;
+                    _ytHlsAttempts = 0;
                     _tokenRefreshAt.clear();
+                    YouTubeLiveResolver.clearCache();
                     _playCurrentServer(forceRefresh: true);
                   },
                   borderRadius: BorderRadius.circular(AppRadius.pill),
