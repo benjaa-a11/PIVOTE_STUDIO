@@ -321,13 +321,31 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
       if (canRefresh) {
         _tokenRefreshAt[_serverIndex] = DateTime.now();
-        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP ${_controller.httpStatus}…');
+        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP $
+{_controller.httpStatus}…');
+        await _playCurrentServer(forceRefresh: true);
+        return;
+      }
+    }
+
+    // Mantener la re-resolución existente para páginas web/PHP de otros proveedores.
+    if ((_controller.tokenExpired || _controller.httpStatus == 401 || _controller.httpStatus == 403) &&
+        _currentStream != null &&
+        !_isReResolvingCurrentServer &&
+        !_currentStream!.isTokenized &&
+        !_currentStream!.hasDrm &&
+        !_isTwitchChannelUrl(_currentStream!.url)) {
+      final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
+      if (cleanUrl.toLowerCase().contains('.php') ||
+          !StreamSource.isDirectMediaUrl(cleanUrl)) {
+        _isReResolvingCurrentServer = true;
+        debugPrint('🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
+        StreamUrlResolver.invalidate(cleanUrl);
         await _playCurrentServer(forceRefresh: true);
         _isReResolvingCurrentServer = false;
         return;
       }
     }
-
     _isFailoverInProgress = true;
     debugPrint(
         '⚠️ Error en servidor ${_serverIndex + 1}/${widget.channel.streamUrl.length}: ${_controller.errorMessage} (${_controller.errorCode})');
