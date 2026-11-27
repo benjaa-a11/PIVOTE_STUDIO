@@ -376,7 +376,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         uri.pathSegments.length != 1) {
       return false;
     }
-    return RegExp(r'^[a-zA-Z0-9_]{1,25}
+    final channel = uri.pathSegments.single;
+    return channel.length <= 25 &&
+        RegExp(r'^[a-zA-Z0-9_]+').firstMatch(channel)?.group(0) == channel;
+  }
+
     if (_disposed || widget.channel.streamUrl.isEmpty) return;
 
     if (_serverIndex >= widget.channel.streamUrl.length) {
