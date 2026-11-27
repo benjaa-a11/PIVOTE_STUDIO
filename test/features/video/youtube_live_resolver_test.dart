@@ -174,6 +174,7 @@ var ytInitialPlayerResponse = ${jsonEncode({
       expect(result.videoId, equals('AbCdEfGhIjK'));
       expect(result.hasDirectHls, isTrue);
       expect(result.hlsManifestUrl, equals(expectedHls));
+      expect(result.hlsUserAgent, equals(YouTubeLiveResolver.androidVrUa));
       expect(result.hlsExpiresAt, isNotNull);
       expect(result.title, equals('EN VIVO | Suma Play Deportes'));
       expect(result.channelName, equals('Suma Play'));
