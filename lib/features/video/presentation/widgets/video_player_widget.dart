@@ -321,8 +321,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
       if (canRefresh) {
         _tokenRefreshAt[_serverIndex] = DateTime.now();
-        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP $
-{_controller.httpStatus}…');
+        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP ' +
+            _controller.httpStatus.toString() + '…');
         await _playCurrentServer(forceRefresh: true);
         return;
       }
