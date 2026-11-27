@@ -399,6 +399,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         RegExp(r'^[a-zA-Z0-9_]+').firstMatch(channel)?.group(0) == channel;
   }
 
+  Future<void> _playCurrentServer({bool forceRefresh = false}) async {
     if (_disposed || widget.channel.streamUrl.isEmpty) return;
 
     if (_serverIndex >= widget.channel.streamUrl.length) {
