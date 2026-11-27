@@ -292,10 +292,10 @@ class Channel {
       return StreamType.dash;
     }
 
-    // Priority 3: Detect from URL extension
+    // Priority 3: Detect from URL extension / HLS proxy patterns
     if (url.contains('.mpd')) {
       return StreamType.dash;
-    } else if (url.contains('.m3u8') || url.contains('m3u')) {
+    } else if (StreamSource.isHlsUrl(url)) {
       return StreamType.m3u8;
     } else if (url.contains('.mp4') || url.contains('.mkv')) {
       return StreamType.mp4;
@@ -623,9 +623,11 @@ class StreamSource {
       final rawVal = pair.substring(eqIdx + 1).trim();
       if (rawKey.isNotEmpty && rawVal.isNotEmpty) {
         String decoded = rawVal;
-        try {
-          decoded = Uri.decodeQueryComponent(rawVal);
-        } catch (_) {}
+        if (rawVal.contains('%')) {
+          try {
+            decoded = Uri.decodeComponent(rawVal);
+          } catch (_) {}
+        }
         parsed[normalizeHeaderKey(rawKey)] = decoded;
       }
     }
@@ -648,6 +650,7 @@ class StreamSource {
       case 'origin':
         return 'Origin';
       case 'cookie':
+      case 'cookies':
         return 'Cookie';
       case 'authorization':
         return 'Authorization';
@@ -660,7 +663,7 @@ class StreamSource {
   }
 
   /// Extracts and normalizes HTTP headers from a JSON map (supports both nested
-  /// `headers` map and flat `user-agent`/`referer`/`origin` keys).
+  /// `headers` map and flat `user-agent`/`referer`/`origin`/`cookie`/`authorization` keys).
   static Map<String, String>? extractNormalizedHeaders(
       Map<String, dynamic> json) {
     final result = <String, String>{};
@@ -686,7 +689,10 @@ class StreamSource {
           lower == 'useragent' ||
           lower == 'referer' ||
           lower == 'referrer' ||
-          lower == 'origin') {
+          lower == 'origin' ||
+          lower == 'cookie' ||
+          lower == 'cookies' ||
+          lower == 'authorization') {
         final normKey = normalizeHeaderKey(entry.key);
         if (!result.containsKey(normKey)) {
           putHeader(normKey, entry.value);
@@ -921,17 +927,67 @@ class StreamSource {
   /// Returns true if this is a DASH stream (detected by URL, DRM keys or mpd_suffix)
   bool get isDash => isTokenized || url.contains('.mpd') || hasDrm;
 
-  /// Returns true if this is an HLS stream
-  bool get isHls {
-    if (isTokenized) return false;
-    final lower = url.toLowerCase();
-    return lower.contains('.m3u8') ||
+  static final RegExp _hlsQueryParamPattern = RegExp(
+    r'(?:^|&)(?:output|format|type|ext|protocol|stream_type)=(?:m3u8|hls)(?:&|$)',
+    caseSensitive: false,
+  );
+
+  /// Devuelve `true` si [rawUrl] corresponde a un stream HLS directo o proxy API
+  /// sin extensión (ej. `/api/hls?u=xt%3A...&s=...`, `/hls?...`, `.m3u8`, `chunklist`).
+  ///
+  /// Excluye manifiestos DASH (`.mpd`) y páginas web/PHP (`.php`, `.html`) para
+  /// preservar intacta la resolución de embeds y canales DASH/ClearKey.
+  static bool isHlsUrl(String rawUrl) {
+    final (cleanUrl, _) = splitPipeHeaders(rawUrl);
+    final trimmed = cleanUrl.trim();
+    if (trimmed.isEmpty) return false;
+
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('.mpd')) return false;
+
+    final uri = Uri.tryParse(trimmed);
+    final path =
+        (uri?.path ?? trimmed.split(RegExp(r'[?#]')).first).toLowerCase();
+    final query = (uri?.query ?? '').toLowerCase();
+
+    if (path.endsWith('.m3u8') ||
+        path.endsWith('.m3u') ||
+        lower.contains('.m3u8') ||
         lower.contains('.m3u') ||
         lower.contains('chunklist') ||
-        lower.contains('/hls/') ||
-        lower.contains('output=m3u8') ||
+        lower.contains('/hls/')) {
+      return true;
+    }
+
+    final isWebPage = path.endsWith('.php') ||
+        path.endsWith('.html') ||
+        path.endsWith('.htm');
+    if (!isWebPage) {
+      if (path == '/hls' ||
+          path.endsWith('/hls') ||
+          path.endsWith('/m3u8') ||
+          path.contains('/api/hls') ||
+          path.contains('/hls-proxy') ||
+          path.contains('/hls_proxy') ||
+          path.contains('/hlsproxy')) {
+        return true;
+      }
+    }
+
+    if (query.isNotEmpty && _hlsQueryParamPattern.hasMatch(query)) {
+      return true;
+    }
+
+    return lower.contains('output=m3u8') ||
         lower.contains('output=hls') ||
-        lower.contains('format=m3u8');
+        lower.contains('format=m3u8') ||
+        lower.contains('format=hls');
+  }
+
+  /// Returns true if this is an HLS stream (including extensionless HLS proxy APIs)
+  bool get isHls {
+    if (isTokenized) return false;
+    return isHlsUrl(url);
   }
 }
 

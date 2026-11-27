@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import com.example.pivote_studio.data.StreamChannel
 import com.example.pivote_studio.data.StreamFormat
 import com.example.pivote_studio.player.NativePlayerConfig
 import java.io.InputStream
@@ -200,7 +201,7 @@ object StreamHttpDataSourceFactory {
                     currentUrl = URL(URL(currentUrl), location).toString()
                     val redirectedLower = currentUrl.lowercase()
                     if (redirectedLower.contains(".mpd")) return StreamFormat.DASH
-                    if (redirectedLower.contains(".m3u8")) return StreamFormat.HLS
+                    if (StreamChannel.isHlsUrl(currentUrl)) return StreamFormat.HLS
                     redirects++
                     continue
                 }
@@ -208,11 +209,15 @@ object StreamHttpDataSourceFactory {
             }
 
             val finalConn = conn ?: return null
+            val statusCode = finalConn.responseCode
+            if (statusCode >= 400) return null
+
             val contentType = (finalConn.contentType ?: "").lowercase()
             when {
                 contentType.contains("dash+xml") || contentType.contains("application/mpd") ->
                     return StreamFormat.DASH
-                contentType.contains("mpegurl") || contentType.contains("x-mpegurl") ->
+                contentType.contains("mpegurl") || contentType.contains("x-mpegurl") ||
+                    contentType.contains("vnd.apple.mpegurl") || contentType.contains("hls+xml") ->
                     return StreamFormat.HLS
                 contentType.contains("mp2t") || contentType.contains("video/mp4") ||
                     contentType.contains("video/x-matroska") ->
@@ -221,7 +226,7 @@ object StreamHttpDataSourceFactory {
 
             // Inspeccionar los primeros bytes reales (para servidores con Content-Type: application/octet-stream o text/plain)
             val stream: InputStream = finalConn.inputStream
-            val buffer = ByteArray(512)
+            val buffer = ByteArray(1024)
             var totalRead = 0
             while (totalRead < buffer.size) {
                 val r = stream.read(buffer, totalRead, buffer.size - totalRead)
@@ -238,7 +243,9 @@ object StreamHttpDataSourceFactory {
                 return StreamFormat.PROGRESSIVE
             }
 
-            val headText = String(buffer, 0, totalRead, Charsets.UTF_8).trimStart()
+            val headText = String(buffer, 0, totalRead, Charsets.UTF_8)
+                .trimStart('\uFEFF')
+                .trimStart()
             when {
                 headText.startsWith("#EXTM3U", ignoreCase = true) || headText.contains("#EXT-X-", ignoreCase = true) -> {
                     NativePlayerConfig.logD(SUBTAG, "Sniff detectó manifiesto HLS (#EXTM3U)")

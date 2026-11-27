@@ -30,18 +30,18 @@ object NativePlayerConfig {
         isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 
-    // ── 1. Buffers de DefaultLoadControl (Live Zapping Rápido) ──────────────
+    // ── 1. Buffers de DefaultLoadControl (Live Zapping Rápido + Prefetch HLS) ─
     /** Buffer mínimo para empezar a reproducir el primer frame al hacer zapping. */
     const val BUFFER_FOR_PLAYBACK_MS = 450
 
     /** Buffer mínimo tras un corte/rebuffering para evitar micro-cortes sucesivos. */
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_200
+    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
 
-    /** Buffer mínimo sostenido en memoria (liviano para +100 canales). */
-    const val MIN_BUFFER_MS = 3_000
+    /** Buffer mínimo sostenido en memoria (garantiza prefetch de segmentos HLS de 4-10s). */
+    const val MIN_BUFFER_MS = 6_000
 
-    /** Buffer máximo en memoria (reduce huella de RAM y calentamiento). */
-    const val MAX_BUFFER_MS = 15_000
+    /** Buffer máximo en memoria (fluidez en proxies HLS sin elevar consumo de RAM). */
+    const val MAX_BUFFER_MS = 24_000
 
     /** Back-buffer corto para retroceso rápido en canales con ventana DVR. */
     const val BACK_BUFFER_MS = 8_000
@@ -77,10 +77,11 @@ object NativePlayerConfig {
     const val CELLULAR_AUTO_MAX_BITRATE = 2_800_000
 
     // ── 4. Timeouts de Red, Watchdogs y Reintentos ──────────────────────────
-    const val HTTP_CONNECT_TIMEOUT_MS = 8_000
-    const val HTTP_READ_TIMEOUT_MS = 10_000
-    const val PROBE_SNIFF_TIMEOUT_MS = 3_500
+    const val HTTP_CONNECT_TIMEOUT_MS = 10_000
+    const val HTTP_READ_TIMEOUT_MS = 15_000
+    const val PROBE_SNIFF_TIMEOUT_MS = 5_000
     const val LOAD_ERROR_MIN_RETRIES = 2
+    const val HLS_LOAD_ERROR_MIN_RETRIES = 4
 
     /** Máximo de reintentos de red con backoff exponencial en la misma fuente. */
     const val MAX_NETWORK_RETRIES = 3
@@ -163,15 +164,6 @@ object NativePlayerConfig {
                     "Accept" to "*/*"
                 )
             )
-        }
-        list.add(
-            mapOf(
-                "User-Agent" to IPTV_PLAYER_USER_AGENT,
-                "Accept" to "*/*",
-                "__STRIP_ORIGIN_REFERER__" to "true"
-            )
-        )
-        if (baseOrigin != null) {
             list.add(
                 mapOf(
                     "User-Agent" to DEFAULT_USER_AGENT,
@@ -181,6 +173,20 @@ object NativePlayerConfig {
                 )
             )
         }
+        list.add(
+            mapOf(
+                "User-Agent" to DEFAULT_USER_AGENT,
+                "Accept" to "*/*",
+                "__STRIP_ORIGIN_REFERER__" to "true"
+            )
+        )
+        list.add(
+            mapOf(
+                "User-Agent" to IPTV_PLAYER_USER_AGENT,
+                "Accept" to "*/*",
+                "__STRIP_ORIGIN_REFERER__" to "true"
+            )
+        )
         return list
     }
 

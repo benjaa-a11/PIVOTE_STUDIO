@@ -116,9 +116,10 @@ class StreamHttpClient {
           final nextUri = currentUri.resolve(location);
           redirects.add(nextUri.toString());
 
-          // Si en la redirección ya saltó directamente a un .m3u8/.mpd, terminar aquí
-          final locLower = nextUri.toString().toLowerCase();
-          if (locLower.contains('.m3u8') || locLower.contains('.mpd')) {
+          // Si en la redirección ya saltó directamente a un stream HLS/MPD, terminar aquí
+          final nextStr = nextUri.toString();
+          final locLower = nextStr.toLowerCase();
+          if (StreamSource.isHlsUrl(nextStr) || locLower.contains('.mpd')) {
             return HttpResponseInfo(
               statusCode: statusCode,
               body: '',
@@ -180,6 +181,10 @@ class StreamHttpClient {
 
       if (smart.containsKey('Referer')) req.headers.set('Referer', smart['Referer']!);
       if (smart.containsKey('Origin')) req.headers.set('Origin', smart['Origin']!);
+      if (smart.containsKey('Cookie')) req.headers.set('Cookie', smart['Cookie']!);
+      if (smart.containsKey('Authorization')) {
+        req.headers.set('Authorization', smart['Authorization']!);
+      }
 
       final res = await req.close().timeout(const Duration(seconds: 7));
       final finalUrl = res.redirects.isNotEmpty
@@ -197,7 +202,10 @@ class StreamHttpClient {
               [],
               (prev, el) => prev..addAll(el),
             );
-        final snippet = utf8.decode(chunk, allowMalformed: true).trimLeft();
+        final snippet = utf8
+            .decode(chunk, allowMalformed: true)
+            .replaceFirst('\uFEFF', '')
+            .trimLeft();
 
         final isValidManifest = snippet.startsWith('#EXTM3U') ||
             snippet.contains('<MPD') ||
@@ -227,9 +235,34 @@ class StreamHttpClient {
     }
   }
 
+  static const int _maxTextBodyBytes = 1024 * 1024; // 1 MB límite seguro para HTML/manifiestos
+
   static Future<String?> _readResponseBody(HttpClientResponse res) async {
     try {
-      final bytes = await res.fold<List<int>>([], (prev, el) => prev..addAll(el));
+      final ct = res.headers.contentType?.mimeType.toLowerCase() ?? '';
+      if (ct.startsWith('video/') ||
+          ct.startsWith('audio/') ||
+          ct == 'application/octet-stream') {
+        // Evitar leer streams binarios/MPEG-TS continuos indefinidamente en memoria
+        await res.listen((_) {}).cancel();
+        return '';
+      }
+
+      final bytes = <int>[];
+      await for (final chunk in res) {
+        if (bytes.isEmpty && chunk.isNotEmpty && chunk[0] == 0x47) {
+          // Sync byte MPEG-TS directo: no consumir stream binario como HTML
+          return '';
+        }
+        final remaining = _maxTextBodyBytes - bytes.length;
+        if (remaining <= 0) break;
+        if (chunk.length <= remaining) {
+          bytes.addAll(chunk);
+        } else {
+          bytes.addAll(chunk.sublist(0, remaining));
+          break;
+        }
+      }
       try {
         return utf8.decode(bytes, allowMalformed: true);
       } catch (_) {

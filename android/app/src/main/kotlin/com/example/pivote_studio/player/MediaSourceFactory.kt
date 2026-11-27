@@ -3,9 +3,12 @@ package com.example.pivote_studio.player
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.DefaultDashChunkSource
 import androidx.media3.exoplayer.drm.DrmSessionManager
@@ -15,6 +18,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
@@ -37,10 +41,75 @@ object StreamMediaSourceFactory {
     private const val SUBTAG = "MediaSource"
 
     /**
-     * Orden de fallback exigido cuando el formato no puede inferirse por extensión ni MIME:
-     * probar DASH → HLS → progresivo/TS.
+     * Orden de fallback cuando el formato no puede inferirse por extensión ni MIME:
+     *   • Con DRM: probar DASH → HLS → progresivo/TS.
+     *   • Sin DRM (proxies/IPTV sin extensión): probar HLS → progresivo/TS → DASH.
      */
     val PROBE_ORDER = listOf(StreamFormat.DASH, StreamFormat.HLS, StreamFormat.PROGRESSIVE)
+    val NON_DRM_PROBE_ORDER = listOf(StreamFormat.HLS, StreamFormat.PROGRESSIVE, StreamFormat.DASH)
+
+    /**
+     * Política inteligente de reintentos para Live TV y proxies HLS/Xtream:
+     *   • 401/403/410/451 y errores de parseo fallan rápido para que NativeMediaPlayer rote
+     *     cabeceras o renueve el token sin perder segundos reintentando el mismo rechazo.
+     *   • 404 en segmentos HLS en vivo (rotación de segmento en origen Xtream) y errores
+     *     transitorios 502/503/504/429/408/timeout reintentan con backoff corto sin cortar video.
+     */
+    private class LiveStreamLoadErrorHandlingPolicy(
+        private val isHls: Boolean,
+        private val minRetries: Int
+    ) : DefaultLoadErrorHandlingPolicy(minRetries) {
+
+        override fun getRetryDelayMsFor(
+            loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
+        ): Long {
+            val exception = loadErrorInfo.exception
+            val dataType = loadErrorInfo.mediaLoadData.dataType
+
+            if (exception is ParserException) {
+                return C.TIME_UNSET
+            }
+
+            if (exception is HttpDataSource.InvalidResponseCodeException) {
+                val status = exception.responseCode
+                return when {
+                    status == 401 || status == 403 || status == 410 || status == 451 ->
+                        C.TIME_UNSET
+
+                    status == 404 && dataType == C.DATA_TYPE_MANIFEST ->
+                        if (loadErrorInfo.errorCount <= 1) 400L else C.TIME_UNSET
+
+                    isHls && status == 404 && dataType == C.DATA_TYPE_MEDIA ->
+                        if (loadErrorInfo.errorCount <= 3) 400L * loadErrorInfo.errorCount else C.TIME_UNSET
+
+                    status == 408 || status == 429 || status in 500..599 -> {
+                        val maxAttempts = if (isHls) NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES else minRetries
+                        if (loadErrorInfo.errorCount <= maxAttempts) {
+                            (450L shl (loadErrorInfo.errorCount - 1).coerceAtMost(3)).coerceAtMost(3_000L)
+                        } else {
+                            C.TIME_UNSET
+                        }
+                    }
+
+                    else -> super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            }
+
+            if (isHls && loadErrorInfo.errorCount <= NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES) {
+                return (450L shl (loadErrorInfo.errorCount - 1).coerceAtMost(3)).coerceAtMost(3_000L)
+            }
+
+            return super.getRetryDelayMsFor(loadErrorInfo)
+        }
+
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int {
+            return if (isHls && dataType == C.DATA_TYPE_MEDIA) {
+                NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES
+            } else {
+                minRetries
+            }
+        }
+    }
 
     fun createMediaSource(
         context: Context,
@@ -76,7 +145,10 @@ object StreamMediaSourceFactory {
         val drmProvider: DrmSessionManagerProvider? =
             drmManager?.let { manager -> DrmSessionManagerProvider { manager } }
 
-        val errorPolicy = DefaultLoadErrorHandlingPolicy(NativePlayerConfig.LOAD_ERROR_MIN_RETRIES)
+        val errorPolicy = LiveStreamLoadErrorHandlingPolicy(
+            isHls = (format == StreamFormat.HLS),
+            minRetries = NativePlayerConfig.LOAD_ERROR_MIN_RETRIES
+        )
 
         NativePlayerConfig.logI(
             SUBTAG,
@@ -141,7 +213,7 @@ object StreamMediaSourceFactory {
                     )
                 )
                 .setAllowChunklessPreparation(allowChunklessHls)
-                .setTimestampAdjusterInitializationTimeoutMs(8_000L)
+                .setTimestampAdjusterInitializationTimeoutMs(12_000L)
                 .setLoadErrorHandlingPolicy(errorPolicy)
                 .apply { drmProvider?.let { setDrmSessionManagerProvider(it) } }
                 .createMediaSource(mediaItem)

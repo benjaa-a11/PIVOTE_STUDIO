@@ -1,3 +1,5 @@
+import 'package:pivote/features/video/data/models/channel.dart';
+
 import 'js_deobfuscator.dart';
 import 'resolver_models.dart';
 
@@ -51,8 +53,12 @@ class StreamCandidateExtractor {
     r'''(?:https?:)?//[^\s"'<>\\()\[\]{}]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\()\[\]{}]*)?''',
     caseSensitive: false,
   );
+  static final _reHlsApiAbs = RegExp(
+    r'''(?:https?:)?//[^\s"'<>\\()\[\]{}]+?/(?:api/)?(?:hls|hls[-_]?proxy)(?:/[^\s"'<>\\()\[\]{}]*)?(?:\?[^\s"'<>\\()\[\]{}]*)?''',
+    caseSensitive: false,
+  );
   static final _reQuotedRelative = RegExp(
-    r'''["']([^"'\s<>]+?\.(?:m3u8|mpd)(?:\?[^"'\s<>]*)?)["']''',
+    r'''["']([^"'\s<>]+?(?:\.(?:m3u8|mpd)|/(?:api/)?hls)(?:\?[^"'\s<>]*)?)["']''',
     caseSensitive: false,
   );
   static final _reHtmlMediaTag = RegExp(
@@ -151,6 +157,8 @@ class StreamCandidateExtractor {
 
     if (path.endsWith('.m3u8') || lower.contains('.m3u8')) {
       score += 60;
+    } else if (StreamSource.isHlsUrl(url)) {
+      score += 50;
     } else if (path.endsWith('.mpd')) {
       score += 45;
     } else if (lower.contains('chunklist') || lower.contains('/hls/') || lower.contains('playlist.m3u')) {
@@ -185,7 +193,7 @@ class StreamCandidateExtractor {
       final key = m.group(1)!;
       final url = m.group(2)!;
       final lower = url.toLowerCase();
-      final streamy = lower.contains('.m3u8') ||
+      final streamy = StreamSource.isHlsUrl(url) ||
           lower.contains('.mpd') ||
           lower.contains('chunklist') ||
           lower.contains('/hls/');
@@ -198,6 +206,9 @@ class StreamCandidateExtractor {
     }
     for (final m in _reGenericAbs.allMatches(text)) {
       add(m.group(0)!, 'generic');
+    }
+    for (final m in _reHlsApiAbs.allMatches(text)) {
+      add(m.group(0)!, 'hls-api');
     }
     for (final m in _reQuotedRelative.allMatches(text)) {
       final raw = m.group(1)!;

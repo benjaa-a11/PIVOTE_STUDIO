@@ -149,10 +149,10 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _serverTimeout?.cancel();
     } else if (_controller.retryCount != _lastObservedRetryCount) {
       // Si el motor nativo está probando otro perfil de cabeceras o extractor,
-      // extendemos la ventana del servidor (máximo 2 veces para no quedar
-      // colgado indefinidamente en servidores caídos).
+      // extendemos la ventana del servidor (máximo 3 veces para que complete
+      // presets HLS/proxy sin quedar colgado en servidores caídos).
       _lastObservedRetryCount = _controller.retryCount;
-      if (_controller.retryCount <= 2) {
+      if (_controller.retryCount <= 3) {
         _scheduleServerTimeout(const Duration(seconds: 9));
       }
     }
@@ -209,7 +209,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         !_currentStream!.isTokenized &&
         !_currentStream!.hasDrm) {
       final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
-      if (cleanUrl.toLowerCase().contains('.php') || !cleanUrl.toLowerCase().contains('.m3u8')) {
+      if (cleanUrl.toLowerCase().contains('.php') ||
+          (!StreamSource.isHlsUrl(cleanUrl) &&
+              !cleanUrl.toLowerCase().contains('.mpd'))) {
         _isReResolvingCurrentServer = true;
         debugPrint('🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
         StreamUrlResolver.invalidate(cleanUrl);
@@ -275,6 +277,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     final (cleanInitialUrl, pipeHeaders) =
         StreamSource.splitPipeHeaders(_currentStream!.url);
     String url = cleanInitialUrl;
+    bool resolvedAsDirectHls = false;
     final Map<String, String> headers = {
       ...?StreamSource.resolveSmartHeaders(url, {
         if (_currentStream!.headers != null) ..._currentStream!.headers!,
@@ -336,8 +339,10 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         ).timeout(const Duration(seconds: 10));
         if (isStale()) return;
         if (resolved.url.isNotEmpty) {
-          // Suscribirse a la renovación silenciosa de este servidor
-          if (_currentlyObservedSourcePage != cleanInitialUrl) {
+          resolvedAsDirectHls = resolved.strategy == 'direct-body';
+          // Suscribirse a la renovación silenciosa solo para páginas renovables
+          if (resolved.isRefreshable &&
+              _currentlyObservedSourcePage != cleanInitialUrl) {
             _currentlyObservedSourcePage = cleanInitialUrl;
             StreamUrlResolver.onStreamRenewed(cleanInitialUrl, _onStreamAutoRenewed);
           }
@@ -377,8 +382,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     }
 
     // Iniciamos el timeout del servidor DESPUÉS de resolver la URL para darle
-    // tiempo real a ExoPlayer y a sus presets de cabeceras M3U8.
-    _scheduleServerTimeout(const Duration(seconds: 12));
+    // tiempo real a ExoPlayer y a sus presets de cabeceras HLS/proxy.
+    _scheduleServerTimeout(const Duration(seconds: 14));
 
     final clearkeys = _currentStream!.effectiveClearkeys;
     final drmLicenseUri =
@@ -393,10 +398,12 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             : null);
 
     // Determinar el tipo específico de este servidor (para que un servidor .m3u8
-    // de respaldo en un canal DASH se cargue inmediatamente como HLS)
-    final urlLower = url.toLowerCase();
+    // o API HLS sin extensión como /api/hls?... se cargue inmediatamente como HLS
+    // incluso dentro de un canal cuyo tipo por defecto es DASH).
     final String? effectiveType =
-        (urlLower.contains('.m3u8') || _currentStream!.isHls)
+        (resolvedAsDirectHls ||
+                StreamSource.isHlsUrl(url) ||
+                _currentStream!.isHls)
             ? 'hls'
             : (_currentStream!.isDash ? 'dash' : widget.channel.type);
 

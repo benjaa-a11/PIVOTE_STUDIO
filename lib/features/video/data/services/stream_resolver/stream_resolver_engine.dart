@@ -85,8 +85,8 @@ class StreamResolverEngine {
     final lower = trimmed.toLowerCase();
     final initialSmart = StreamSource.resolveSmartHeaders(trimmed, customHeaders) ?? const {};
 
-    // 1. Fast-path: ya es un stream directo (m3u8, mpd, chunklist, etc.)
-    if (_isDirectStream(lower)) {
+    // 1. Fast-path: ya es un stream directo (m3u8, mpd, chunklist, /api/hls, etc.)
+    if (_isDirectStream(trimmed)) {
       return ResolveResult(
         url: trimmed,
         referer: initialSmart['Referer'],
@@ -137,7 +137,9 @@ class StreamResolverEngine {
       final result = await _executeResolutionPipeline(trimmed, initialSmart);
       if (result.wasResolved && result.url.isNotEmpty) {
         _cache[trimmed] = result;
-        _scheduleProactiveRenewal(trimmed, result);
+        if (result.isRefreshable) {
+          _scheduleProactiveRenewal(trimmed, result);
+        }
       }
       completer.complete(result);
       return result;
@@ -180,27 +182,38 @@ class StreamResolverEngine {
     }
 
     if (response == null || response.body.isEmpty) {
-      // Si la URL redirigió directamente a un .m3u8 en los headers Location
-      if (response != null && response.finalUri.toString().toLowerCase().contains('.m3u8')) {
+      // Si la URL redirigió directamente a un stream HLS/DASH en los headers Location
+      if (response != null) {
         final finalStreamUrl = response.finalUri.toString();
-        return _buildSuccessResult(
-          finalStreamUrl,
-          pageUrl,
-          response.finalUri,
-          'redirect-chain',
-          response.date,
-        );
+        if (StreamSource.isHlsUrl(finalStreamUrl) ||
+            finalStreamUrl.toLowerCase().contains('.mpd')) {
+          return _buildSuccessResult(
+            finalStreamUrl,
+            pageUrl,
+            response.finalUri,
+            'redirect-chain',
+            response.date,
+          );
+        }
       }
       debugPrint('❌ StreamResolverEngine: No se pudo obtener respuesta válida de $pageUrl');
       return ResolveResult(url: pageUrl, strategy: 'fallback');
     }
 
-    // Si el cuerpo devuelto YA es un manifiesto HLS directo
-    if (response.body.trimLeft().startsWith('#EXTM3U')) {
+    // Si el cuerpo devuelto YA es un manifiesto HLS directo (incluso sin extensión .m3u8)
+    final cleanBody = response.body.replaceFirst('\uFEFF', '').trimLeft();
+    final ctLower = (response.contentType ?? '').toLowerCase();
+    if (cleanBody.startsWith('#EXTM3U') ||
+        ctLower.contains('mpegurl') ||
+        ctLower.contains('x-mpegurl')) {
+      final cleanOriginReferer =
+          '${response.finalUri.scheme}://${response.finalUri.host}/';
       return ResolveResult(
         url: response.finalUri.toString(),
         strategy: 'direct-body',
-        referer: pageUrl,
+        referer: initialHeaders['Referer'] ?? cleanOriginReferer,
+        headers: initialHeaders,
+        verified: true,
       );
     }
 
@@ -364,12 +377,9 @@ class StreamResolverEngine {
 
   // ── Filtros y Auxiliares ──────────────────────────────────────────────────
 
-  static bool _isDirectStream(String uLower) {
-    return uLower.contains('.m3u8') ||
-        uLower.contains('.mpd') ||
-        uLower.contains('output=m3u8') ||
-        uLower.contains('format=m3u8') ||
-        uLower.contains('chunklist');
+  static bool _isDirectStream(String rawUrl) {
+    final uLower = rawUrl.toLowerCase();
+    return StreamSource.isHlsUrl(rawUrl) || uLower.contains('.mpd');
   }
 
   static bool _isWebViewExempt(String uLower) {

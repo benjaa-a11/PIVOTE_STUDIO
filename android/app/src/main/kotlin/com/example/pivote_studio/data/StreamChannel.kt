@@ -84,11 +84,7 @@ data class StreamChannel(
         ) {
             return StreamFormat.DASH
         }
-        if (path.endsWith(".m3u8") || path.endsWith(".m3u") || full.contains(".m3u8") ||
-            full.contains("format=m3u8") || full.contains("type=m3u8") ||
-            full.contains("chunklist") || full.contains("/hls/") ||
-            full.contains("output=m3u8") || full.contains("output=hls")
-        ) {
+        if (isHlsUrl(originalUrl)) {
             return StreamFormat.HLS
         }
         if (path.endsWith(".ism") || path.endsWith(".isml") ||
@@ -122,6 +118,53 @@ data class StreamChannel(
     }
 
     companion object {
+        private val HLS_QUERY_PARAM_REGEX = Regex(
+            "(?:^|&)(?:output|format|type|ext|protocol|stream_type)=(?:m3u8|hls)(?:&|$)",
+            RegexOption.IGNORE_CASE
+        )
+
+        /**
+         * Detecta URLs HLS directas y endpoints proxy API sin extensión
+         * (ej. `/api/hls?u=xt%3A...&s=...`, `/hls?...`, `.m3u8`, `chunklist`).
+         * Excluye manifiestos DASH (`.mpd`) y páginas web/PHP sin parámetro explícito HLS.
+         */
+        fun isHlsUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return false
+
+            val full = trimmed.lowercase()
+            if (full.contains(".mpd")) return false
+
+            val uri = runCatching { Uri.parse(trimmed) }.getOrNull()
+            val path = (uri?.path ?: trimmed.substringBefore('?').substringBefore('#')).lowercase()
+            val query = (uri?.encodedQuery ?: "").lowercase()
+
+            if (path.endsWith(".m3u8") || path.endsWith(".m3u") ||
+                full.contains(".m3u8") || full.contains(".m3u") ||
+                full.contains("chunklist") || full.contains("/hls/")
+            ) {
+                return true
+            }
+
+            val isWebPage = path.endsWith(".php") || path.endsWith(".html") || path.endsWith(".htm")
+            if (!isWebPage) {
+                if (path == "/hls" || path.endsWith("/hls") || path.endsWith("/m3u8") ||
+                    path.contains("/api/hls") || path.contains("/hls-proxy") ||
+                    path.contains("/hls_proxy") || path.contains("/hlsproxy")
+                ) {
+                    return true
+                }
+            }
+
+            if (query.isNotEmpty() && HLS_QUERY_PARAM_REGEX.containsMatchIn(query)) {
+                return true
+            }
+
+            return full.contains("format=m3u8") || full.contains("format=hls") ||
+                full.contains("type=m3u8") || full.contains("type=hls") ||
+                full.contains("output=m3u8") || full.contains("output=hls")
+        }
+
         private val PROGRESSIVE_EXTENSIONS = listOf(
             ".ts", ".mts", ".m2ts", ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv",
             ".mp3", ".aac", ".m4a", ".ogg", ".opus", ".flac", ".wav"
@@ -167,7 +210,12 @@ data class StreamChannel(
                 if (eq > 0) {
                     val rawKey = pair.substring(0, eq).trim()
                     val rawVal = pair.substring(eq + 1).trim()
-                    val decodedVal = runCatching { URLDecoder.decode(rawVal, "UTF-8") }.getOrDefault(rawVal)
+                    val decodedVal = if (rawVal.contains('%')) {
+                        runCatching { URLDecoder.decode(rawVal.replace("+", "%2B"), "UTF-8") }
+                            .getOrDefault(rawVal)
+                    } else {
+                        rawVal
+                    }
                     if (rawKey.isNotEmpty() && decodedVal.isNotEmpty()) {
                         parsed[normalizeHeaderKey(rawKey)] = decodedVal
                     }
@@ -257,6 +305,7 @@ data class StreamChannel(
             addIfAbsent("Referer", map["referer"] ?: map["referrer"])
             addIfAbsent("Origin", map["origin"])
             addIfAbsent("Cookie", map["cookie"] ?: map["cookies"])
+            addIfAbsent("Authorization", map["authorization"])
 
             val proxyUrl = (map["proxyUrl"] ?: map["proxy_url"])?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 

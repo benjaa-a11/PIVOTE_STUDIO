@@ -116,6 +116,7 @@ class NativeMediaPlayer private constructor(context: Context) {
     private var decoderRetried = false
     private var audioOnlyRecoveryStep = 0
     private var hasBeenReady = false
+    private var wasLiveInSession = false
     private var firstFrameRendered = false
     private var hasVideoTrackGroup = false
 
@@ -254,6 +255,7 @@ class NativeMediaPlayer private constructor(context: Context) {
         decoderRetried = false
         audioOnlyRecoveryStep = 0
         hasBeenReady = false
+        wasLiveInSession = false
         firstFrameRendered = false
         hasVideoTrackGroup = false
         bufferingSince = 0L
@@ -290,8 +292,10 @@ class NativeMediaPlayer private constructor(context: Context) {
                     if (sessionId != activeSession || currentChannel == null) return@post
                     formatCandidates = if (sniffed != null) {
                         buildFormatCandidates(sniffed, channel.hasDrm)
-                    } else {
+                    } else if (channel.hasDrm) {
                         StreamMediaSourceFactory.PROBE_ORDER
+                    } else {
+                        StreamMediaSourceFactory.NON_DRM_PROBE_ORDER
                     }
                     formatIndex = 0
                     NativePlayerConfig.logI(
@@ -597,7 +601,22 @@ class NativeMediaPlayer private constructor(context: Context) {
             return
         }
 
-        // 2. HLS chunkless falló en preparación → reintentar inspeccionando los segmentos TS reales.
+        // 2. HLS con bloqueo HTTP (401/403/400) o respuesta no-M3U8 por rechazo de cabeceras →
+        // probar perfiles de cabeceras HLS primero manteniendo chunkless activo para arranque rápido.
+        val isNonM3u8ManifestRejection = info.errorCode == PlayerErrorMapper.ERROR_MANIFEST &&
+            (info.technicalMessage.contains("EXTM3U", ignoreCase = true) ||
+                info.cause?.cause?.message?.contains("EXTM3U", ignoreCase = true) == true)
+
+        if (!hasBeenReady &&
+            currentFormat == StreamFormat.HLS &&
+            channel != null &&
+            (info.errorCode == PlayerErrorMapper.ERROR_HTTP || isNonM3u8ManifestRejection) &&
+            tryNextHlsHeaderPreset(channel, info)
+        ) {
+            return
+        }
+
+        // 3. HLS chunkless falló en preparación → reintentar inspeccionando los segmentos TS reales.
         if (!hasBeenReady &&
             currentFormat == StreamFormat.HLS &&
             allowChunklessHls &&
@@ -613,41 +632,31 @@ class NativeMediaPlayer private constructor(context: Context) {
             return
         }
 
-        // 3. HLS claro con bloqueo HTTP (403/401/400) o manifiesto → probar perfiles de headers HLS.
+        // 4. Resto de fallos HLS iniciales (red/manifiesto/formato) → probar presets de cabeceras HLS restantes.
         if (!hasBeenReady &&
             currentFormat == StreamFormat.HLS &&
             channel != null &&
             (info.errorCode == PlayerErrorMapper.ERROR_HTTP ||
                 info.errorCode == PlayerErrorMapper.ERROR_MANIFEST ||
                 info.errorCode == PlayerErrorMapper.ERROR_NETWORK ||
-                info.errorCode == PlayerErrorMapper.ERROR_UNSUPPORTED_FORMAT)
+                info.errorCode == PlayerErrorMapper.ERROR_UNSUPPORTED_FORMAT) &&
+            tryNextHlsHeaderPreset(channel, info)
         ) {
-            val hlsPresets = StreamHttpDataSourceFactory.buildHlsHeaderPresets(channel.originalUrl)
-            if (hlsHeaderPresetIndex + 1 < hlsPresets.size) {
-                hlsHeaderPresetIndex++
-                val preset = hlsPresets[hlsHeaderPresetIndex]
-                val updatedHeaders = LinkedHashMap(initialHeaders).apply {
-                    remove("Origin")
-                    remove("Referer")
-                    remove("User-Agent")
-                    remove("__STRIP_ORIGIN_REFERER__")
-                    remove("__STRIP_ORIGIN_ONLY__")
-                    putAll(preset)
-                }
-                currentChannel = channel.copy(headers = updatedHeaders)
-                NativePlayerConfig.logW(
-                    SUBTAG,
-                    "HLS falló (${info.errorCode} HTTP=${info.httpStatus}); probando perfil HLS #${hlsHeaderPresetIndex + 1}"
-                )
-                emit("retrying", "reason" to "hls_headers_preset", "preset" to (hlsHeaderPresetIndex + 1))
-                loadSource(useProxy = triedProxy)
-                return
-            }
+            return
         }
 
-        // 4. DASH/MPD con fallo de carga inicial → probar presets de headers MPD (Flow AR, Flow PY, PrimeVideo).
+        // 5. DASH/MPD con fallo de carga inicial → probar presets de headers MPD (Flow AR, Flow PY, PrimeVideo)
+        // únicamente cuando el canal corresponde a DASH/MPD o DRM (evita roundtrips en proxies HLS sin extensión).
+        val shouldTryMpdPresets = channel != null && (
+            channel.hasDrm ||
+                channel.originalUrl.contains(".mpd", ignoreCase = true) ||
+                channel.type.equals("dash", ignoreCase = true) ||
+                channel.type.equals("mpd", ignoreCase = true) ||
+                channel.type.equals("clearkey", ignoreCase = true)
+            )
         if (!hasBeenReady &&
             currentFormat == StreamFormat.DASH &&
+            shouldTryMpdPresets &&
             (info.errorCode == PlayerErrorMapper.ERROR_HTTP ||
                 info.errorCode == PlayerErrorMapper.ERROR_MANIFEST ||
                 info.errorCode == PlayerErrorMapper.ERROR_MPD_LOAD ||
@@ -751,6 +760,49 @@ class NativeMediaPlayer private constructor(context: Context) {
     }
 
     /**
+     * Avanza al siguiente perfil de cabeceras HLS evitando repetir una combinación
+     * idéntica de User-Agent / Referer / Origin que ya falló en el intento actual.
+     */
+    private fun tryNextHlsHeaderPreset(channel: StreamChannel, info: PlayerErrorInfo): Boolean {
+        val hlsPresets = StreamHttpDataSourceFactory.buildHlsHeaderPresets(channel.originalUrl)
+        val currentEffective = StreamHttpDataSourceFactory.resolveEffectiveHeaders(channel.headers, channel.originalUrl)
+        val currentUa = currentEffective["User-Agent"] ?: NativePlayerConfig.DEFAULT_USER_AGENT
+        val currentRef = currentEffective["Referer"]
+        val currentOrg = currentEffective["Origin"]
+
+        while (hlsHeaderPresetIndex + 1 < hlsPresets.size) {
+            hlsHeaderPresetIndex++
+            val preset = hlsPresets[hlsHeaderPresetIndex]
+            val updatedHeaders = LinkedHashMap(initialHeaders).apply {
+                remove("Origin")
+                remove("Referer")
+                remove("User-Agent")
+                remove("__STRIP_ORIGIN_REFERER__")
+                remove("__STRIP_ORIGIN_ONLY__")
+                putAll(preset)
+            }
+            val nextEffective = StreamHttpDataSourceFactory.resolveEffectiveHeaders(updatedHeaders, channel.originalUrl)
+            val nextUa = nextEffective["User-Agent"] ?: NativePlayerConfig.DEFAULT_USER_AGENT
+            val nextRef = nextEffective["Referer"]
+            val nextOrg = nextEffective["Origin"]
+
+            if (nextUa == currentUa && nextRef == currentRef && nextOrg == currentOrg) {
+                continue
+            }
+
+            currentChannel = channel.copy(headers = updatedHeaders)
+            NativePlayerConfig.logW(
+                SUBTAG,
+                "HLS falló (${info.errorCode} HTTP=${info.httpStatus}); probando perfil HLS #${hlsHeaderPresetIndex + 1}"
+            )
+            emit("retrying", "reason" to "hls_headers_preset", "preset" to (hlsHeaderPresetIndex + 1))
+            loadSource(useProxy = triedProxy)
+            return true
+        }
+        return false
+    }
+
+    /**
      * Verifica dos tipos de congelamiento en tiempo real:
      *   A) Buffering prolongado (`STATE_BUFFERING` > 9s).
      *   B) Stream congelado en `STATE_READY` (`isPlaying == true`, pero `currentPosition` no se mueve por > 6.5s).
@@ -827,6 +879,7 @@ class NativeMediaPlayer private constructor(context: Context) {
                     networkRetries = 0
                     bufferingSince = 0L
                     hasBeenReady = true
+                    if (isLive) wasLiveInSession = true
                     lastPositionAdvanceRealtime = SystemClock.elapsedRealtime()
                     val vs = player.videoSize
                     emit(
@@ -853,7 +906,7 @@ class NativeMediaPlayer private constructor(context: Context) {
                 Player.STATE_ENDED -> {
                     mainHandler.removeCallbacks(tickRunnable)
                     mainHandler.removeCallbacks(audioWithoutVideoRunnable)
-                    if (isLive && networkRetries < NativePlayerConfig.MAX_NETWORK_RETRIES) {
+                    if ((isLive || wasLiveInSession) && networkRetries < NativePlayerConfig.MAX_NETWORK_RETRIES) {
                         networkRetries++
                         recoverInPlace()
                     } else {
