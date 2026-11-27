@@ -321,18 +321,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
       if (canRefresh) {
         _tokenRefreshAt[_serverIndex] = DateTime.now();
-        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP 
-        _currentStream != null &&
-        !_isReResolvingCurrentServer &&
-        !_currentStream!.isTokenized &&
-        !_currentStream!.hasDrm &&
-        !_isTwitchChannelUrl(_currentStream!.url)) {
-      final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
-      if (cleanUrl.toLowerCase().contains('.php') ||
-          !StreamSource.isDirectMediaUrl(cleanUrl)) {
-        _isReResolvingCurrentServer = true;
-        debugPrint('🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
-        StreamUrlResolver.invalidate(cleanUrl);
+        debugPrint('🔄 Twitch: renovando manifiesto firmado tras HTTP ${_controller.httpStatus}…');
         await _playCurrentServer(forceRefresh: true);
         _isReResolvingCurrentServer = false;
         return;
