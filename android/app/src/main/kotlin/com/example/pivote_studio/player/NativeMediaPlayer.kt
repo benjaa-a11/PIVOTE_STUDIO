@@ -165,7 +165,16 @@ class NativeMediaPlayer private constructor(context: Context) {
 
     // ── Propiedades públicas ────────────────────────────────────────────────
     val isPlaying: Boolean get() = player.isPlaying
-    val isLive: Boolean get() = player.isCurrentMediaItemLive || player.isCurrentMediaItemDynamic
+    val isLive: Boolean
+        get() {
+            if (player.isCurrentMediaItemLive || player.isCurrentMediaItemDynamic) return true
+            // HTTP-FLV en vivo (y MPEG-TS progresivo continuo sin Content-Length):
+            // ProgressiveMediaSource reporta duration == TIME_UNSET e isSeekable == false.
+            return (currentFormat == StreamFormat.FLV || currentFormat == StreamFormat.PROGRESSIVE) &&
+                player.duration == C.TIME_UNSET &&
+                !player.isCurrentMediaItemSeekable &&
+                currentChannel != null
+        }
     val durationMs: Long
         get() {
             val d = player.duration
@@ -313,7 +322,8 @@ class NativeMediaPlayer private constructor(context: Context) {
         return when (primary) {
             StreamFormat.DASH -> listOf(StreamFormat.DASH, StreamFormat.HLS, StreamFormat.PROGRESSIVE)
             StreamFormat.HLS -> listOf(StreamFormat.HLS, StreamFormat.PROGRESSIVE, StreamFormat.DASH)
-            StreamFormat.PROGRESSIVE -> listOf(StreamFormat.PROGRESSIVE, StreamFormat.HLS, StreamFormat.DASH)
+            StreamFormat.FLV -> listOf(StreamFormat.FLV, StreamFormat.PROGRESSIVE, StreamFormat.HLS)
+            StreamFormat.PROGRESSIVE -> listOf(StreamFormat.PROGRESSIVE, StreamFormat.FLV, StreamFormat.HLS, StreamFormat.DASH)
             else -> StreamMediaSourceFactory.PROBE_ORDER
         }
     }
@@ -368,6 +378,12 @@ class NativeMediaPlayer private constructor(context: Context) {
                 (liveOffset != C.TIME_UNSET && liveOffset > NativePlayerConfig.LIVE_EDGE_RESYNC_THRESHOLD_MS)
             ) {
                 NativePlayerConfig.logI(SUBTAG, "Pausa larga en vivo (${pausedDuration}ms) → volviendo al live edge")
+                pausedAtRealtime = 0L
+                if (currentFormat == StreamFormat.FLV) {
+                    // HTTP-FLV en vivo usa una única conexión HTTP continua: reabrirla salta al borde real
+                    loadSource(useProxy = triedProxy)
+                    return
+                }
                 player.seekToDefaultPosition()
             }
         }
@@ -393,6 +409,10 @@ class NativeMediaPlayer private constructor(context: Context) {
     }
 
     fun seekToLiveEdge() {
+        if (currentFormat == StreamFormat.FLV && isLive && currentChannel != null) {
+            loadSource(useProxy = triedProxy)
+            return
+        }
         player.seekToDefaultPosition()
         if (player.playbackState == Player.STATE_IDLE && currentChannel != null) {
             player.prepare()
@@ -523,7 +543,12 @@ class NativeMediaPlayer private constructor(context: Context) {
 
     private fun recoverInPlace() {
         if (currentChannel == null) return
-        NativePlayerConfig.logD(SUBTAG, "Recuperando reproducción in-place (retry=$networkRetries)")
+        NativePlayerConfig.logD(SUBTAG, "Recuperando reproducción in-place (format=$currentFormat retry=$networkRetries)")
+        if (currentFormat == StreamFormat.FLV) {
+            // Para HTTP-FLV en vivo, reabrir la conexión HTTP garantiza reconexión limpia al live edge
+            loadSource(useProxy = triedProxy)
+            return
+        }
         if (isLive || !hasBeenReady) player.seekToDefaultPosition()
         player.playWhenReady = true
         player.prepare()
@@ -632,14 +657,22 @@ class NativeMediaPlayer private constructor(context: Context) {
             return
         }
 
-        // 4. Resto de fallos HLS iniciales (red/manifiesto/formato) → probar presets de cabeceras HLS restantes.
-        if (!hasBeenReady &&
-            currentFormat == StreamFormat.HLS &&
-            channel != null &&
-            (info.errorCode == PlayerErrorMapper.ERROR_HTTP ||
+        // 4. Resto de fallos iniciales en HLS / HTTP-FLV / Progresivo → rotar presets de cabeceras
+        // (ej. Referer/Origin de dominio, Chrome limpio sin Origin/Referer, o VLC/IPTV).
+        // En FLV/Progresivo, ERROR_UNSUPPORTED_FORMAT pasa directo al fallback de contenedor (paso 5).
+        val canRotateHeadersForError = when (currentFormat) {
+            StreamFormat.HLS -> info.errorCode == PlayerErrorMapper.ERROR_HTTP ||
                 info.errorCode == PlayerErrorMapper.ERROR_MANIFEST ||
                 info.errorCode == PlayerErrorMapper.ERROR_NETWORK ||
-                info.errorCode == PlayerErrorMapper.ERROR_UNSUPPORTED_FORMAT) &&
+                info.errorCode == PlayerErrorMapper.ERROR_UNSUPPORTED_FORMAT
+            StreamFormat.FLV, StreamFormat.PROGRESSIVE ->
+                info.errorCode == PlayerErrorMapper.ERROR_HTTP ||
+                    info.errorCode == PlayerErrorMapper.ERROR_NETWORK
+            else -> false
+        }
+        if (!hasBeenReady &&
+            channel != null &&
+            canRotateHeadersForError &&
             tryNextHlsHeaderPreset(channel, info)
         ) {
             return
@@ -690,9 +723,10 @@ class NativeMediaPlayer private constructor(context: Context) {
             }
         }
 
-        // 5. Formato inferido incorrecto → cascada de formatos (DASH → HLS → PROGRESSIVE/TS).
+        // 5. Formato inferido incorrecto → cascada de formatos (DASH → HLS → PROGRESSIVE/TS o FLV → PROGRESSIVE → HLS).
         if (!hasBeenReady && PlayerErrorMapper.isFormatMismatch(info) && formatIndex + 1 < formatCandidates.size) {
             formatIndex++
+            hlsHeaderPresetIndex = -1
             if (channel != null) {
                 currentChannel = channel.copy(headers = LinkedHashMap(initialHeaders))
             }
@@ -896,10 +930,12 @@ class NativeMediaPlayer private constructor(context: Context) {
                     // Si aún no se renderizó el primer frame de video, armar el watchdog de "solo audio"
                     if (!firstFrameRendered) {
                         mainHandler.removeCallbacks(audioWithoutVideoRunnable)
-                        mainHandler.postDelayed(
-                            audioWithoutVideoRunnable,
+                        val videoTimeoutMs = if (currentFormat == StreamFormat.FLV) {
+                            NativePlayerConfig.AUDIO_WITHOUT_VIDEO_FLV_TIMEOUT_MS
+                        } else {
                             NativePlayerConfig.AUDIO_WITHOUT_VIDEO_TIMEOUT_MS
-                        )
+                        }
+                        mainHandler.postDelayed(audioWithoutVideoRunnable, videoTimeoutMs)
                     }
                 }
                 Player.STATE_BUFFERING -> startTicker()

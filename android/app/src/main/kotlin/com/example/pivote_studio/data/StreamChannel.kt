@@ -17,7 +17,7 @@ enum class DrmEncryptionScheme { AUTO, CENC, CBCS }
  * Formato de contenedor/manifiesto detectado o forzado.
  * [UNKNOWN] activa la detección por contenido/MIME y cascada de prueba (DASH → HLS → PROGRESSIVE/TS).
  */
-enum class StreamFormat { DASH, HLS, SMOOTH, PROGRESSIVE, UNKNOWN }
+enum class StreamFormat { DASH, HLS, FLV, SMOOTH, PROGRESSIVE, UNKNOWN }
 
 /**
  * Configuración tipada de DRM por fuente/canal.
@@ -87,6 +87,9 @@ data class StreamChannel(
         if (isHlsUrl(originalUrl)) {
             return StreamFormat.HLS
         }
+        if (isFlvUrl(originalUrl)) {
+            return StreamFormat.FLV
+        }
         if (path.endsWith(".ism") || path.endsWith(".isml") ||
             (path.endsWith("/manifest") && full.contains(".ism"))
         ) {
@@ -109,8 +112,9 @@ data class StreamChannel(
         when (type?.trim()?.lowercase()) {
             "dash", "mpd", "clearkey" -> return StreamFormat.DASH
             "hls", "m3u8", "m3u" -> return StreamFormat.HLS
+            "flv", "http-flv", "httpflv" -> return StreamFormat.FLV
             "ss", "smooth", "ism", "mss" -> return StreamFormat.SMOOTH
-            "progressive", "mp4", "ts", "mpegts", "mkv", "mp3", "aac", "webm", "flv" ->
+            "progressive", "mp4", "ts", "mpegts", "mkv", "mp3", "aac", "webm" ->
                 return StreamFormat.PROGRESSIVE
         }
 
@@ -165,8 +169,40 @@ data class StreamChannel(
                 full.contains("output=m3u8") || full.contains("output=hls")
         }
 
+        private val FLV_QUERY_PARAM_REGEX = Regex(
+            "(?:^|&)(?:output|format|type|ext|protocol|stream_type)=flv(?:&|$)",
+            RegexOption.IGNORE_CASE
+        )
+
+        /**
+         * Detecta streams HTTP-FLV directos en vivo o VOD
+         * (ej. `https://stream-cdn-iad3.vaughnsoft.net/play/live_simpson_media.flv`,
+         * `?format=flv`, `?output=flv`, `?type=flv`).
+         */
+        fun isFlvUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return false
+
+            val full = trimmed.lowercase()
+            if (full.contains(".mpd") || full.contains(".m3u8")) return false
+
+            val uri = runCatching { Uri.parse(trimmed) }.getOrNull()
+            val path = (uri?.path ?: trimmed.substringBefore('?').substringBefore('#')).lowercase()
+            val query = (uri?.encodedQuery ?: "").lowercase()
+
+            if (path.endsWith(".flv") || full.contains(".flv?") || full.contains(".flv&")) {
+                return true
+            }
+
+            if (query.isNotEmpty() && FLV_QUERY_PARAM_REGEX.containsMatchIn(query)) {
+                return true
+            }
+
+            return full.contains("output=flv") || full.contains("format=flv") || full.contains("type=flv")
+        }
+
         private val PROGRESSIVE_EXTENSIONS = listOf(
-            ".ts", ".mts", ".m2ts", ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv",
+            ".ts", ".mts", ".m2ts", ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi",
             ".mp3", ".aac", ".m4a", ".ogg", ".opus", ".flac", ".wav"
         )
 

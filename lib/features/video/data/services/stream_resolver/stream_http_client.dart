@@ -116,10 +116,9 @@ class StreamHttpClient {
           final nextUri = currentUri.resolve(location);
           redirects.add(nextUri.toString());
 
-          // Si en la redirección ya saltó directamente a un stream HLS/MPD, terminar aquí
+          // Si en la redirección ya saltó directamente a un stream HLS/MPD/FLV, terminar aquí
           final nextStr = nextUri.toString();
-          final locLower = nextStr.toLowerCase();
-          if (StreamSource.isHlsUrl(nextStr) || locLower.contains('.mpd')) {
+          if (StreamSource.isDirectMediaUrl(nextStr)) {
             return HttpResponseInfo(
               statusCode: statusCode,
               body: '',
@@ -194,20 +193,36 @@ class StreamHttpClient {
       final ct = res.headers.contentType?.mimeType.toLowerCase() ?? '';
       final isStreamMime = ct.contains('mpegurl') ||
           ct.contains('dash+xml') ||
+          ct.contains('flv') ||
+          ct.contains('mp2t') ||
           ct.contains('octet-stream');
 
       if (res.statusCode == 200) {
-        // Leer primeros 2 KB para comprobar cabecera #EXTM3U o <MPD
-        final chunk = await res.take(2048).fold<List<int>>(
-              [],
-              (prev, el) => prev..addAll(el),
-            );
+        // Leer como máximo 2 KB reales (sin consumir streams live infinitos como FLV/TS)
+        final chunk = <int>[];
+        await for (final part in res) {
+          final remaining = 2048 - chunk.length;
+          if (remaining <= 0) break;
+          if (part.length <= remaining) {
+            chunk.addAll(part);
+          } else {
+            chunk.addAll(part.sublist(0, remaining));
+            break;
+          }
+        }
+        final isFlvHeader = chunk.length >= 3 &&
+            chunk[0] == 0x46 &&
+            chunk[1] == 0x4C &&
+            chunk[2] == 0x56;
+        final isTsHeader = chunk.isNotEmpty && chunk[0] == 0x47;
         final snippet = utf8
             .decode(chunk, allowMalformed: true)
             .replaceFirst('\uFEFF', '')
             .trimLeft();
 
-        final isValidManifest = snippet.startsWith('#EXTM3U') ||
+        final isValidManifest = isFlvHeader ||
+            isTsHeader ||
+            snippet.startsWith('#EXTM3U') ||
             snippet.contains('<MPD') ||
             snippet.contains('#EXT-X-') ||
             isStreamMime;
@@ -242,17 +257,25 @@ class StreamHttpClient {
       final ct = res.headers.contentType?.mimeType.toLowerCase() ?? '';
       if (ct.startsWith('video/') ||
           ct.startsWith('audio/') ||
+          ct.contains('flv') ||
           ct == 'application/octet-stream') {
-        // Evitar leer streams binarios/MPEG-TS continuos indefinidamente en memoria
+        // Evitar leer streams binarios continuos (FLV/MPEG-TS) indefinidamente en memoria
         await res.listen((_) {}).cancel();
         return '';
       }
 
       final bytes = <int>[];
       await for (final chunk in res) {
-        if (bytes.isEmpty && chunk.isNotEmpty && chunk[0] == 0x47) {
-          // Sync byte MPEG-TS directo: no consumir stream binario como HTML
-          return '';
+        if (bytes.isEmpty && chunk.isNotEmpty) {
+          final isTs = chunk[0] == 0x47;
+          final isFlv = chunk.length >= 3 &&
+              chunk[0] == 0x46 &&
+              chunk[1] == 0x4C &&
+              chunk[2] == 0x56;
+          if (isTs || isFlv) {
+            // Stream binario directo (MPEG-TS o FLV): no consumir como HTML
+            return '';
+          }
         }
         final remaining = _maxTextBodyBytes - bytes.length;
         if (remaining <= 0) break;

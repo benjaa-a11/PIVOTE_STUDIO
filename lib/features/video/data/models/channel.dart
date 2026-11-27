@@ -278,6 +278,9 @@ class Channel {
         return StreamType.dash;
       }
       if (t == 'hls') return StreamType.m3u8;
+      if (t == 'flv' || t == 'http-flv' || t == 'httpflv') {
+        return StreamType.flv;
+      }
     }
 
     // Priority 2: Check if the current stream has DRM keys or is tokenized (always DASH/MPD)
@@ -292,11 +295,13 @@ class Channel {
       return StreamType.dash;
     }
 
-    // Priority 3: Detect from URL extension / HLS proxy patterns
+    // Priority 3: Detect from URL extension / HLS proxy / FLV patterns
     if (url.contains('.mpd')) {
       return StreamType.dash;
     } else if (StreamSource.isHlsUrl(url)) {
       return StreamType.m3u8;
+    } else if (StreamSource.isFlvUrl(url)) {
+      return StreamType.flv;
     } else if (url.contains('.mp4') || url.contains('.mkv')) {
       return StreamType.mp4;
     } else if (url.contains('iframe') ||
@@ -781,6 +786,17 @@ class StreamSource {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36',
       );
     }
+    // 5. Vaughn Live / VaughnSoft HTTP-FLV
+    // Ej: https://stream-cdn-iad3.vaughnsoft.net/play/live_simpson_media.flv
+    else if (lower.contains('vaughnsoft.net') ||
+        lower.contains('vaughn.live')) {
+      putIfAbsent('Referer', 'https://vaughn.live/');
+      putIfAbsent('Origin', 'https://vaughn.live');
+      putIfAbsent(
+        'User-Agent',
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      );
+    }
 
     return merged.isEmpty ? null : merged;
   }
@@ -984,16 +1000,98 @@ class StreamSource {
         lower.contains('format=hls');
   }
 
+  static final RegExp _flvQueryParamPattern = RegExp(
+    r'(?:^|&)(?:output|format|type|ext|protocol|stream_type)=flv(?:&|$)',
+    caseSensitive: false,
+  );
+
+  static const List<String> _directProgressiveExtensions = [
+    '.flv',
+    '.ts',
+    '.mts',
+    '.m2ts',
+    '.mp4',
+    '.m4v',
+    '.mkv',
+    '.webm',
+    '.mov',
+    '.aac',
+    '.mp3',
+  ];
+
+  /// Devuelve `true` si [rawUrl] corresponde a un stream HTTP-FLV directo
+  /// (ej. `https://stream-cdn-iad3.vaughnsoft.net/play/live_simpson_media.flv`
+  /// o endpoints con `format=flv` / `output=flv` / `type=flv`).
+  static bool isFlvUrl(String rawUrl) {
+    final (cleanUrl, _) = splitPipeHeaders(rawUrl);
+    final trimmed = cleanUrl.trim();
+    if (trimmed.isEmpty) return false;
+
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('.mpd') || lower.contains('.m3u8')) return false;
+
+    final uri = Uri.tryParse(trimmed);
+    final path =
+        (uri?.path ?? trimmed.split(RegExp(r'[?#]')).first).toLowerCase();
+    final query = (uri?.query ?? '').toLowerCase();
+
+    if (path.endsWith('.flv') ||
+        lower.contains('.flv?') ||
+        lower.contains('.flv&')) {
+      return true;
+    }
+
+    if (query.isNotEmpty && _flvQueryParamPattern.hasMatch(query)) {
+      return true;
+    }
+
+    return lower.contains('output=flv') ||
+        lower.contains('format=flv') ||
+        lower.contains('type=flv');
+  }
+
+  /// Devuelve `true` si [rawUrl] es una URL multimedia directa (DASH, HLS,
+  /// FLV o contenedor progresivo directo) que debe enviarse sin scraping HTML
+  /// directamente al motor nativo ExoPlayer.
+  static bool isDirectMediaUrl(String rawUrl) {
+    final (cleanUrl, _) = splitPipeHeaders(rawUrl);
+    final trimmed = cleanUrl.trim();
+    if (trimmed.isEmpty) return false;
+
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('.mpd') || isHlsUrl(trimmed) || isFlvUrl(trimmed)) {
+      return true;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    final path =
+        (uri?.path ?? trimmed.split(RegExp(r'[?#]')).first).toLowerCase();
+    if (_directProgressiveExtensions.any(path.endsWith)) {
+      return true;
+    }
+
+    return lower.contains('output=ts') ||
+        lower.contains('output=mpegts') ||
+        lower.contains('type=ts');
+  }
+
   /// Returns true if this is an HLS stream (including extensionless HLS proxy APIs)
   bool get isHls {
     if (isTokenized) return false;
     return isHlsUrl(url);
+  }
+
+  /// Returns true if this is a live/VOD HTTP-FLV stream
+  bool get isFlv {
+    if (isTokenized || hasDrm) return false;
+    return isFlvUrl(url);
   }
 }
 
 enum StreamType {
   m3u8, // HLS
   mp4, // MP4 video
+  flv, // HTTP-FLV live/VOD
   dash, // DASH (MPD)
   iframe, // Embed/iframe
 }

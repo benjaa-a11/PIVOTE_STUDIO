@@ -210,8 +210,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         !_currentStream!.hasDrm) {
       final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
       if (cleanUrl.toLowerCase().contains('.php') ||
-          (!StreamSource.isHlsUrl(cleanUrl) &&
-              !cleanUrl.toLowerCase().contains('.mpd'))) {
+          !StreamSource.isDirectMediaUrl(cleanUrl)) {
         _isReResolvingCurrentServer = true;
         debugPrint('🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
         StreamUrlResolver.invalidate(cleanUrl);
@@ -322,7 +321,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       }
     } else if (!_currentStream!.hasDrm &&
         !url.toLowerCase().contains('.mpd') &&
-        !_currentStream!.isHls) {
+        !_currentStream!.isHls &&
+        !_currentStream!.isFlv &&
+        !StreamSource.isDirectMediaUrl(url)) {
       // Si es una página PHP / Web sin extensión directa ni DRM, resolver a M3U8 primero
       _isResolvingSource = true;
       if (mounted) setState(() {});
@@ -397,15 +398,17 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             ? 'CLEARKEY'
             : null);
 
-    // Determinar el tipo específico de este servidor (para que un servidor .m3u8
-    // o API HLS sin extensión como /api/hls?... se cargue inmediatamente como HLS
-    // incluso dentro de un canal cuyo tipo por defecto es DASH).
+    // Determinar el tipo específico de este servidor (para que un servidor .m3u8,
+    // API HLS sin extensión (/api/hls?...) o .flv se cargue con su motor nativo
+    // óptimo incluso dentro de un canal con otro tipo por defecto).
     final String? effectiveType =
         (resolvedAsDirectHls ||
                 StreamSource.isHlsUrl(url) ||
                 _currentStream!.isHls)
             ? 'hls'
-            : (_currentStream!.isDash ? 'dash' : widget.channel.type);
+            : ((StreamSource.isFlvUrl(url) || _currentStream!.isFlv)
+                ? 'flv'
+                : (_currentStream!.isDash ? 'dash' : widget.channel.type));
 
     debugPrint(
         '▶️ Preparando servidor ${_serverIndex + 1}/${widget.channel.streamUrl.length} (type: $effectiveType, DRM: $drmType): $url');
@@ -435,7 +438,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       final label = rawLabel.isNotEmpty ? rawLabel : 'Opción ${i + 1}';
       final ServerType type = s.isDash
           ? ServerType.dash
-          : (s.isHls ? ServerType.hls : ServerType.unknown);
+          : (s.isHls
+              ? ServerType.hls
+              : (s.isFlv ? ServerType.flv : ServerType.unknown));
       list.add(ServerInfo(index: i, label: label, type: type));
     }
     return list;

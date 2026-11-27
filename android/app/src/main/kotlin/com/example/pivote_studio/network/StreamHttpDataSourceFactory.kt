@@ -129,6 +129,9 @@ object StreamHttpDataSourceFactory {
                     lowerUrl.contains("cablevisionflow") ||
                     lowerUrl.contains("telecom.com.ar") ->
                     injectPresetIfAbsent(NativePlayerConfig.FLOW_AR_HEADERS)
+
+                lowerUrl.contains("vaughnsoft.net") || lowerUrl.contains("vaughn.live") ->
+                    injectPresetIfAbsent(NativePlayerConfig.VAUGHN_HEADERS)
             }
         }
 
@@ -202,6 +205,7 @@ object StreamHttpDataSourceFactory {
                     val redirectedLower = currentUrl.lowercase()
                     if (redirectedLower.contains(".mpd")) return StreamFormat.DASH
                     if (StreamChannel.isHlsUrl(currentUrl)) return StreamFormat.HLS
+                    if (StreamChannel.isFlvUrl(currentUrl)) return StreamFormat.FLV
                     redirects++
                     continue
                 }
@@ -219,6 +223,9 @@ object StreamHttpDataSourceFactory {
                 contentType.contains("mpegurl") || contentType.contains("x-mpegurl") ||
                     contentType.contains("vnd.apple.mpegurl") || contentType.contains("hls+xml") ->
                     return StreamFormat.HLS
+                contentType.contains("x-flv") || contentType.contains("video/flv") ||
+                    contentType.contains("flv-application") ->
+                    return StreamFormat.FLV
                 contentType.contains("mp2t") || contentType.contains("video/mp4") ||
                     contentType.contains("video/x-matroska") ->
                     return StreamFormat.PROGRESSIVE
@@ -241,6 +248,16 @@ object StreamHttpDataSourceFactory {
             if (buffer[0] == 0x47.toByte() && (totalRead < 189 || buffer[188] == 0x47.toByte())) {
                 NativePlayerConfig.logD(SUBTAG, "Sniff detectó MPEG-TS directo (0x47 sync byte)")
                 return StreamFormat.PROGRESSIVE
+            }
+
+            // 2. Verificar HTTP-FLV directo: firma de cabecera "FLV" (0x46 0x4C 0x56)
+            if (totalRead >= 3 &&
+                buffer[0] == 0x46.toByte() &&
+                buffer[1] == 0x4C.toByte() &&
+                buffer[2] == 0x56.toByte()
+            ) {
+                NativePlayerConfig.logD(SUBTAG, "Sniff detectó HTTP-FLV directo (magic bytes FLV)")
+                return StreamFormat.FLV
             }
 
             val headText = String(buffer, 0, totalRead, Charsets.UTF_8)

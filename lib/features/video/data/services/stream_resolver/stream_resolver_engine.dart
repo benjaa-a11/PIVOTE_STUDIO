@@ -174,8 +174,7 @@ class StreamResolverEngine {
     // Si falló con móvil o 403, intentar con desktop Chrome (omitir si ya redirigió a un stream directo)
     final redirectedDirectlyToStream = response != null &&
         response.redirectChain.isNotEmpty &&
-        (StreamSource.isHlsUrl(response.finalUri.toString()) ||
-            response.finalUri.toString().toLowerCase().contains('.mpd'));
+        StreamSource.isDirectMediaUrl(response.finalUri.toString());
     if (!redirectedDirectlyToStream &&
         (response == null || response.statusCode == 403 || response.body.isEmpty)) {
       debugPrint('⚠️ StreamResolverEngine: Reintentando con User-Agent Desktop...');
@@ -187,11 +186,10 @@ class StreamResolverEngine {
     }
 
     if (response == null || response.body.isEmpty) {
-      // Si la URL redirigió directamente a un stream HLS/DASH en los headers Location
+      // Si la URL redirigió directamente a un stream HLS/DASH/FLV en los headers Location
       if (response != null) {
         final finalStreamUrl = response.finalUri.toString();
-        if (StreamSource.isHlsUrl(finalStreamUrl) ||
-            finalStreamUrl.toLowerCase().contains('.mpd')) {
+        if (StreamSource.isDirectMediaUrl(finalStreamUrl)) {
           return _buildSuccessResult(
             finalStreamUrl,
             pageUrl,
@@ -382,8 +380,7 @@ class StreamResolverEngine {
   // ── Filtros y Auxiliares ──────────────────────────────────────────────────
 
   static bool _isDirectStream(String rawUrl) {
-    final uLower = rawUrl.toLowerCase();
-    return StreamSource.isHlsUrl(rawUrl) || uLower.contains('.mpd');
+    return StreamSource.isDirectMediaUrl(rawUrl);
   }
 
   static bool _isWebViewExempt(String uLower) {

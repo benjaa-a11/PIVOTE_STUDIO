@@ -50,7 +50,7 @@ class StreamCandidateExtractor {
     r'''["']?([A-Za-z_$][\w$]*)["']?\s*[:=]\s*["']((?:https?:)?//[^"'\s<>\\]+|/[^"'\s<>\\]+)["']''',
   );
   static final _reGenericAbs = RegExp(
-    r'''(?:https?:)?//[^\s"'<>\\()\[\]{}]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\()\[\]{}]*)?''',
+    r'''(?:https?:)?//[^\s"'<>\\()\[\]{}]+?\.(?:m3u8|mpd|flv)(?:\?[^\s"'<>\\()\[\]{}]*)?''',
     caseSensitive: false,
   );
   static final _reHlsApiAbs = RegExp(
@@ -58,7 +58,7 @@ class StreamCandidateExtractor {
     caseSensitive: false,
   );
   static final _reQuotedRelative = RegExp(
-    r'''["']([^"'\s<>]+?(?:\.(?:m3u8|mpd)|/(?:api/)?hls)(?:\?[^"'\s<>]*)?)["']''',
+    r'''["']([^"'\s<>]+?(?:\.(?:m3u8|mpd|flv)|/(?:api/)?hls)(?:\?[^"'\s<>]*)?)["']''',
     caseSensitive: false,
   );
   static final _reHtmlMediaTag = RegExp(
@@ -161,9 +161,11 @@ class StreamCandidateExtractor {
       score += 50;
     } else if (path.endsWith('.mpd')) {
       score += 45;
+    } else if (StreamSource.isFlvUrl(url)) {
+      score += 45;
     } else if (lower.contains('chunklist') || lower.contains('/hls/') || lower.contains('playlist.m3u')) {
       score += 35;
-    } else if (path.endsWith('.ts') || path.endsWith('.mp4') || path.endsWith('.flv')) {
+    } else if (path.endsWith('.ts') || path.endsWith('.mp4')) {
       score += 15;
     } else if (path.endsWith('.php')) {
       score += 5;
@@ -194,6 +196,7 @@ class StreamCandidateExtractor {
       final url = m.group(2)!;
       final lower = url.toLowerCase();
       final streamy = StreamSource.isHlsUrl(url) ||
+          StreamSource.isFlvUrl(url) ||
           lower.contains('.mpd') ||
           lower.contains('chunklist') ||
           lower.contains('/hls/');

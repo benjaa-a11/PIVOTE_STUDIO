@@ -82,6 +82,8 @@ object NativePlayerConfig {
     const val PROBE_SNIFF_TIMEOUT_MS = 5_000
     const val LOAD_ERROR_MIN_RETRIES = 2
     const val HLS_LOAD_ERROR_MIN_RETRIES = 4
+    const val FLV_LOAD_ERROR_MIN_RETRIES = 4
+    const val FLV_CONTINUE_LOADING_CHECK_INTERVAL_BYTES = 64 * 1024
 
     /** Máximo de reintentos de red con backoff exponencial en la misma fuente. */
     const val MAX_NETWORK_RETRIES = 3
@@ -98,6 +100,9 @@ object NativePlayerConfig {
      * el primer frame (diagnóstico y corrección de "solo audio sin video").
      */
     const val AUDIO_WITHOUT_VIDEO_TIMEOUT_MS = 4_200L
+
+    /** Ventana de gracia ampliada para HTTP-FLV en vivo (intervalos de keyframe GOP de 4-5s). */
+    const val AUDIO_WITHOUT_VIDEO_FLV_TIMEOUT_MS = 6_500L
 
     /** Tiempo máximo en STATE_BUFFERING continuo antes de forzar reconexión. */
     const val STALL_BUFFERING_TIMEOUT_MS = 9_000L
@@ -140,6 +145,12 @@ object NativePlayerConfig {
     val PRIME_VIDEO_HEADERS = mapOf(
         "Referer" to "https://www.primevideo.com/",
         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AivAndroidPlayer/1.0 (AndroidDevice) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
+    )
+
+    val VAUGHN_HEADERS = mapOf(
+        "User-Agent" to DESKTOP_CHROME_USER_AGENT,
+        "Referer" to "https://vaughn.live/",
+        "Origin" to "https://vaughn.live"
     )
 
     val MPD_HEADER_PRESETS: List<Map<String, String>> = listOf(

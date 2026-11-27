@@ -20,6 +20,9 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.flv.FlvExtractor
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
 import com.example.pivote_studio.data.StreamChannel
@@ -49,16 +52,24 @@ object StreamMediaSourceFactory {
     val NON_DRM_PROBE_ORDER = listOf(StreamFormat.HLS, StreamFormat.PROGRESSIVE, StreamFormat.DASH)
 
     /**
-     * Política inteligente de reintentos para Live TV y proxies HLS/Xtream:
+     * Política inteligente de reintentos para Live TV, proxies HLS/Xtream y HTTP-FLV en vivo:
      *   • 401/403/410/451 y errores de parseo fallan rápido para que NativeMediaPlayer rote
      *     cabeceras o renueve el token sin perder segundos reintentando el mismo rechazo.
      *   • 404 en segmentos HLS en vivo (rotación de segmento en origen Xtream) y errores
-     *     transitorios 502/503/504/429/408/timeout reintentan con backoff corto sin cortar video.
+     *     transitorios 502/503/504/429/408/timeout/socket en HLS o FLV reintentan con backoff corto.
      */
     private class LiveStreamLoadErrorHandlingPolicy(
         private val isHls: Boolean,
+        private val isFlv: Boolean,
         private val minRetries: Int
     ) : DefaultLoadErrorHandlingPolicy(minRetries) {
+
+        private val liveRetries: Int
+            get() = when {
+                isHls -> NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES
+                isFlv -> NativePlayerConfig.FLV_LOAD_ERROR_MIN_RETRIES
+                else -> minRetries
+            }
 
         override fun getRetryDelayMsFor(
             loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
@@ -83,8 +94,7 @@ object StreamMediaSourceFactory {
                         if (loadErrorInfo.errorCount <= 3) 400L * loadErrorInfo.errorCount else C.TIME_UNSET
 
                     status == 408 || status == 429 || status in 500..599 -> {
-                        val maxAttempts = if (isHls) NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES else minRetries
-                        if (loadErrorInfo.errorCount <= maxAttempts) {
+                        if (loadErrorInfo.errorCount <= liveRetries) {
                             (450L shl (loadErrorInfo.errorCount - 1).coerceAtMost(3)).coerceAtMost(3_000L)
                         } else {
                             C.TIME_UNSET
@@ -95,7 +105,7 @@ object StreamMediaSourceFactory {
                 }
             }
 
-            if (isHls && loadErrorInfo.errorCount <= NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES) {
+            if ((isHls || isFlv) && loadErrorInfo.errorCount <= liveRetries) {
                 return (450L shl (loadErrorInfo.errorCount - 1).coerceAtMost(3)).coerceAtMost(3_000L)
             }
 
@@ -103,8 +113,8 @@ object StreamMediaSourceFactory {
         }
 
         override fun getMinimumLoadableRetryCount(dataType: Int): Int {
-            return if (isHls && dataType == C.DATA_TYPE_MEDIA) {
-                NativePlayerConfig.HLS_LOAD_ERROR_MIN_RETRIES
+            return if ((isHls || isFlv) && dataType == C.DATA_TYPE_MEDIA) {
+                liveRetries
             } else {
                 minRetries
             }
@@ -147,6 +157,7 @@ object StreamMediaSourceFactory {
 
         val errorPolicy = LiveStreamLoadErrorHandlingPolicy(
             isHls = (format == StreamFormat.HLS),
+            isFlv = (format == StreamFormat.FLV),
             minRetries = NativePlayerConfig.LOAD_ERROR_MIN_RETRIES
         )
 
@@ -180,6 +191,7 @@ object StreamMediaSourceFactory {
                 when (format) {
                     StreamFormat.DASH -> setMimeType(MimeTypes.APPLICATION_MPD)
                     StreamFormat.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                    StreamFormat.FLV -> setMimeType(MimeTypes.VIDEO_FLV)
                     else -> Unit
                 }
             }
@@ -217,6 +229,22 @@ object StreamMediaSourceFactory {
                 .setLoadErrorHandlingPolicy(errorPolicy)
                 .apply { drmProvider?.let { setDrmSessionManagerProvider(it) } }
                 .createMediaSource(mediaItem)
+
+            StreamFormat.FLV -> {
+                // Extractor FLV dedicado: arranca directo en los primeros 9 bytes ("FLV\x01")
+                // sin sondear extractores ajenos. Si el servidor entrega TS/MP4/HLS bajo .flv,
+                // NativeMediaPlayer hace fallback automático a PROGRESSIVE → HLS.
+                val flvExtractors = object : ExtractorsFactory {
+                    override fun createExtractors(): Array<Extractor> = arrayOf(FlvExtractor())
+                }
+                ProgressiveMediaSource.Factory(dataSourceFactory, flvExtractors)
+                    .setLoadErrorHandlingPolicy(errorPolicy)
+                    .setContinueLoadingCheckIntervalBytes(
+                        NativePlayerConfig.FLV_CONTINUE_LOADING_CHECK_INTERVAL_BYTES
+                    )
+                    .apply { drmProvider?.let { setDrmSessionManagerProvider(it) } }
+                    .createMediaSource(mediaItem)
+            }
 
             StreamFormat.PROGRESSIVE, StreamFormat.SMOOTH, StreamFormat.UNKNOWN -> {
                 val extractors = DefaultExtractorsFactory()
