@@ -152,27 +152,37 @@ class YouTubeCleanPlatformView(
             ): WebResourceResponse? {
                 val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
                 if (uri.scheme.equals("https", ignoreCase = true) &&
-                    uri.host.equals(appHost, ignoreCase = true) &&
-                    uri.path == playerPagePath
+                    uri.host.equals(appHost, ignoreCase = true)
                 ) {
-                    val vid = uri.getQueryParameter("v")
-                        ?.replace(Regex("[^A-Za-z0-9_-]"), "")
-                        ?: currentVideoId
-                        ?: ""
-                    val muted = uri.getQueryParameter("m") == "1"
-                    val html = buildCleanPlayerHtml(vid, muted)
-                    val responseHeaders = mapOf(
-                        "Referrer-Policy" to "strict-origin-when-cross-origin",
-                        "Cache-Control" to "no-store, no-cache, must-revalidate",
-                        "Access-Control-Allow-Origin" to "*"
-                    )
+                    if (uri.path == playerPagePath) {
+                        val vid = uri.getQueryParameter("v")
+                            ?.replace(Regex("[^A-Za-z0-9_-]"), "")
+                            ?: currentVideoId
+                            ?: ""
+                        val muted = uri.getQueryParameter("m") == "1"
+                        val html = buildCleanPlayerHtml(vid, muted)
+                        val responseHeaders = mapOf(
+                            "Referrer-Policy" to "strict-origin-when-cross-origin",
+                            "Cache-Control" to "no-store, no-cache, must-revalidate",
+                            "Access-Control-Allow-Origin" to "*"
+                        )
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            responseHeaders,
+                            ByteArrayInputStream(html.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    // Evitar lookups DNS innecesarios (ej. /favicon.ico) en el host local de la app
                     return WebResourceResponse(
-                        "text/html",
+                        "text/plain",
                         "UTF-8",
-                        200,
-                        "OK",
-                        responseHeaders,
-                        ByteArrayInputStream(html.toByteArray(Charsets.UTF_8))
+                        204,
+                        "No Content",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
                     )
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -445,11 +455,20 @@ class YouTubeCleanPlatformView(
                           event.target.playVideo();
                         } catch (e) {}
                         notify('ready', { muted: startMuted });
+                        try {
+                          if (event.target.getPlayerState && event.target.getPlayerState() === 1) {
+                            hasStarted = true;
+                            notify('playing', { muted: !!event.target.isMuted() });
+                          }
+                        } catch (e) {}
                         setTimeout(function() {
                           try {
                             if (player && !hasStarted) {
                               var st = player.getPlayerState();
-                              if (st !== 1 && st !== 3) {
+                              if (st === 1) {
+                                hasStarted = true;
+                                notify('playing', { muted: !!player.isMuted() });
+                              } else if (st !== 3) {
                                 unmuteRetryDone = true;
                                 player.mute();
                                 player.playVideo();
