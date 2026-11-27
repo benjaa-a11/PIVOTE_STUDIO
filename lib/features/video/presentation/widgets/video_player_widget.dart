@@ -626,8 +626,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             icono: widget.channel.logoUrl.isNotEmpty
                 ? widget.channel.logoUrl.first
                 : null,
-            headers: const {
-              'User-Agent': YouTubeLiveResolver.iosYouTubeUa,
+            headers: {
+              'User-Agent':
+                  result.hlsUserAgent ?? YouTubeLiveResolver.androidVrUa,
               'Origin': 'https://www.youtube.com',
               'Referer': 'https://www.youtube.com/',
             },

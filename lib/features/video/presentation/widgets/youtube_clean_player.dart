@@ -469,7 +469,9 @@ class _YouTubeCleanOverlayControlsState
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final showInitialLoader = !c.isVideoRevealed && !c.hasError;
+    // Mantener el velo oscuro hasta que el video empiece realmente (incluso ante error)
+    // para que jamás se vea ninguna pantalla interna de YouTube.
+    final showInitialLoader = !c.isVideoRevealed;
     final showRebuffering = c.isVideoRevealed && c.isBuffering && !c.hasError;
     final showPauseVeil = c.isVideoRevealed && !c.isPlaying && !c.isBuffering;
 
@@ -479,13 +481,15 @@ class _YouTubeCleanOverlayControlsState
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Velo oscuro inicial: oculta cualquier spinner o título inicial de YouTube
+          // 1. Velo oscuro inicial: oculta cualquier spinner, título o error interno de YouTube
           if (showInitialLoader)
             Container(
               color: Colors.black,
-              child: const Center(
-                child: PivoteLoader(size: 44, strokeWidth: 4),
-              ),
+              child: c.hasError
+                  ? const SizedBox.shrink()
+                  : const Center(
+                      child: PivoteLoader(size: 44, strokeWidth: 4),
+                    ),
             ),
 
           // 2. Velo limpio en pausa: oculta el panel de "Más videos" de YouTube

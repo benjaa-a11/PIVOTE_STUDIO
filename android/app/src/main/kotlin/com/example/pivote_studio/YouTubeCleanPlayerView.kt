@@ -8,9 +8,11 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,18 +24,24 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import java.io.ByteArrayInputStream
+import java.net.URLEncoder
 
 // ════════════════════════════════════════════════════════════════════════════
 // YouTubeCleanPlayerView — Reproductor nativo WebView sin controles de YouTube
 //
-// Características:
-//   • Usa YouTube IFrame Player API oficial alojada en origen https://www.youtube.com
-//     (evita bloqueos Error 150 / 153 y respeta reproducción fluida 60fps).
-//   • `controls=0`, `fs=0`, `disablekb=1`, `modestbranding=1`, `rel=0`, `iv_load_policy=3`.
-//   • Bloqueo total de toques en el WebView (`pointer-events: none` + touch absorber)
-//     para que jamás aparezcan los controles ni overlays nativos de YouTube.
-//   • Puente bidireccional JS ⇄ Kotlin ⇄ Flutter para controles propios de Pivote
-//     (play, pause, mute, volumen, salto al borde en vivo, cambio de video).
+// Solución definitiva a Error 153 ("Error de configuración del reproductor"):
+//   • En Chromium WebView moderno, `loadDataWithBaseURL` usa internamente un
+//     documento `data:` que suele omitir el header HTTP `Referer` en iframes.
+//   • Aquí el documento contenedor se sirve desde un origen HTTPS real de la app
+//     (`https://<package-rfc3986>.app/pivote_yt_player.html`) interceptado con
+//     `shouldInterceptRequest` + header `Referrer-Policy: strict-origin-when-cross-origin`
+//     + `<iframe referrerpolicy="strict-origin-when-cross-origin">` + cookies de
+//     terceros habilitadas + User-Agent genuino del WebView del sistema (mantiene
+//     intacta la Android WebView Media Integrity API).
+//   • Si el entorno de red igualmente devolviera Error 153, conmuta automáticamente
+//     a `loadUrl(embedUrl, mapOf("Referer" to "$appOrigin/"))` con inyección CSS/JS
+//     para mantener 0 controles de YouTube visibles.
 // ════════════════════════════════════════════════════════════════════════════
 
 class YouTubeCleanViewFactory(
@@ -56,14 +64,33 @@ class YouTubeCleanPlatformView(
     private val methodChannel = MethodChannel(messenger, "pivote/yt_methods_$viewId")
     private val eventChannel = EventChannel(messenger, "pivote/yt_events_$viewId")
 
+    // Origen HTTPS válido según RFC 3986 (sin guiones bajos) derivado del applicationId
+    private val appHost: String =
+        context.packageName.lowercase().replace('_', '-') + ".app"
+    private val appOrigin: String = "https://$appHost"
+    private val playerPagePath: String = "/pivote_yt_player.html"
+    private val playerPageUrl: String = "$appOrigin$playerPagePath"
+
     private var eventSink: EventChannel.EventSink? = null
     private val pendingEvents = mutableListOf<Map<String, Any?>>()
 
     private var isDisposed = false
     private var currentSessionId = 0
     private var currentVideoId: String? = null
+    private var currentMuted = false
     private var playerReady = false
-    private var pendingLoadScript: String? = null
+    private var directEmbedFallbackActive = false
+    private var triedDirectEmbedFallback = false
+    private var pendingScript: String? = null
+
+    private val handshakeTimeoutRunnable = Runnable {
+        if (!isDisposed && !playerReady && !triedDirectEmbedFallback) {
+            val vid = currentVideoId
+            if (!vid.isNullOrEmpty()) {
+                triggerDirectEmbedFallback(vid, currentMuted)
+            }
+        }
+    }
 
     private val container = FrameLayout(context).apply {
         setBackgroundColor(Color.BLACK)
@@ -83,6 +110,13 @@ class YouTubeCleanPlatformView(
             FrameLayout.LayoutParams.MATCH_PARENT
         )
 
+        // Cookies de sesión y de terceros requeridas por el reproductor embebido de YouTube
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(this, true)
+        }
+
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -94,10 +128,8 @@ class YouTubeCleanPlatformView(
             setSupportZoom(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
-            // User-Agent Chrome estándar sin token "; wv" para máxima compatibilidad con YouTube IFrame API
-            userAgentString =
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            // Conservamos el User-Agent nativo del System WebView para no romper
+            // la verificación Android WebView Media Integrity de YouTube.
         }
 
         // Impedir cualquier interacción directa sobre el iframe de YouTube
@@ -114,13 +146,55 @@ class YouTubeCleanPlatformView(
         }
 
         webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
+                if (uri.scheme.equals("https", ignoreCase = true) &&
+                    uri.host.equals(appHost, ignoreCase = true) &&
+                    uri.path == playerPagePath
+                ) {
+                    val vid = uri.getQueryParameter("v")
+                        ?.replace(Regex("[^A-Za-z0-9_-]"), "")
+                        ?: currentVideoId
+                        ?: ""
+                    val muted = uri.getQueryParameter("m") == "1"
+                    val html = buildCleanPlayerHtml(vid, muted)
+                    val responseHeaders = mapOf(
+                        "Referrer-Policy" to "strict-origin-when-cross-origin",
+                        "Cache-Control" to "no-store, no-cache, must-revalidate",
+                        "Access-Control-Allow-Origin" to "*"
+                    )
+                    return WebResourceResponse(
+                        "text/html",
+                        "UTF-8",
+                        200,
+                        "OK",
+                        responseHeaders,
+                        ByteArrayInputStream(html.toByteArray(Charsets.UTF_8))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                // Bloquear navegación externa (tocar logo o enlace nunca saca al usuario de Pivote)
+                // Bloquear navegación externa (jamás sacar al usuario de Pivote hacia la app de YouTube)
                 val host = request?.url?.host?.lowercase() ?: return true
-                return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com"))
+                return !(host == appHost ||
+                    host.endsWith("youtube.com") ||
+                    host.endsWith("youtube-nocookie.com"))
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (isDisposed || !directEmbedFallbackActive) return
+                // En modo fallback directo (/embed/... con header Referer explícito),
+                // ocultamos cualquier chrome residual de YouTube y conectamos los controles de Pivote.
+                view?.evaluateJavascript(buildDirectEmbedBridgeJs(currentMuted), null)
             }
         }
 
@@ -188,6 +262,7 @@ class YouTubeCleanPlatformView(
 
             "setMuted" -> {
                 val muted = call.argument<Boolean>("muted") ?: false
+                currentMuted = muted
                 evalJs("window.__pivoteSetMuted && window.__pivoteSetMuted(${if (muted) "true" else "false"});")
                 result.success(null)
             }
@@ -223,7 +298,10 @@ class YouTubeCleanPlatformView(
         val safeId = videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
         if (safeId.isEmpty()) return
 
-        if (playerReady && currentVideoId != null) {
+        mainHandler.removeCallbacks(handshakeTimeoutRunnable)
+        currentMuted = muted
+
+        if (playerReady && !directEmbedFallbackActive && currentVideoId != null) {
             currentVideoId = safeId
             evalJs(
                 "window.__pivoteLoadVideo && window.__pivoteLoadVideo('$safeId', ${if (muted) "true" else "false"});"
@@ -233,22 +311,47 @@ class YouTubeCleanPlatformView(
 
         currentVideoId = safeId
         playerReady = false
-        pendingLoadScript = null
+        directEmbedFallbackActive = false
+        triedDirectEmbedFallback = false
+        pendingScript = null
+
         webView.onResume()
-        webView.loadDataWithBaseURL(
-            "https://www.youtube.com",
-            buildCleanPlayerHtml(safeId, muted),
-            "text/html",
-            "UTF-8",
-            null
+        // Navegación HTTPS real (interceptada en memoria con shouldInterceptRequest)
+        // para que Chromium envíe siempre Referer: https://com.example.pivote-studio.app/
+        val targetUrl = "$playerPageUrl?v=$safeId&m=${if (muted) 1 else 0}&s=$currentSessionId"
+        webView.loadUrl(targetUrl)
+
+        // Si en 6.5 s no completó handshake IFrame API, pasar automáticamente a modo directo con Referer
+        mainHandler.postDelayed(handshakeTimeoutRunnable, 6_500L)
+    }
+
+    private fun triggerDirectEmbedFallback(videoId: String, muted: Boolean) {
+        if (isDisposed || triedDirectEmbedFallback) return
+        triedDirectEmbedFallback = true
+        directEmbedFallbackActive = true
+        playerReady = false
+        mainHandler.removeCallbacks(handshakeTimeoutRunnable)
+
+        val encodedOrigin = runCatching { URLEncoder.encode(appOrigin, "UTF-8") }.getOrDefault(appOrigin)
+        val muteVal = if (muted) 1 else 0
+        val embedUrl =
+            "https://www.youtube.com/embed/$videoId" +
+                "?autoplay=1&mute=$muteVal&controls=0&disablekb=1&fs=0" +
+                "&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0" +
+                "&cc_load_policy=0&enablejsapi=1&origin=$encodedOrigin&widget_referrer=$encodedOrigin"
+
+        val headers = mapOf(
+            "Referer" to "$appOrigin/",
+            "Origin" to appOrigin
         )
+        webView.loadUrl(embedUrl, headers)
     }
 
     private fun evalJs(script: String) {
         mainHandler.post {
             if (isDisposed) return@post
             if (!playerReady) {
-                pendingLoadScript = script
+                pendingScript = script
                 return@post
             }
             webView.evaluateJavascript(script, null)
@@ -257,11 +360,20 @@ class YouTubeCleanPlatformView(
 
     private fun buildCleanPlayerHtml(videoId: String, startMuted: Boolean): String {
         val mutedFlag = if (startMuted) "true" else "false"
+        val muteParam = if (startMuted) "1" else "0"
+        val encodedOrigin = runCatching { URLEncoder.encode(appOrigin, "UTF-8") }.getOrDefault(appOrigin)
+        val iframeSrc =
+            "https://www.youtube.com/embed/$videoId" +
+                "?autoplay=1&mute=$muteParam&controls=0&disablekb=1&fs=0" +
+                "&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0" +
+                "&cc_load_policy=0&enablejsapi=1&origin=$encodedOrigin&widget_referrer=$encodedOrigin"
+
         return """
             <!DOCTYPE html>
             <html>
             <head>
               <meta charset="utf-8" />
+              <meta name="referrer" content="strict-origin-when-cross-origin" />
               <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
               <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -294,11 +406,19 @@ class YouTubeCleanPlatformView(
               </style>
             </head>
             <body>
-              <div id="wrap"><div id="player"></div></div>
+              <div id="wrap">
+                <iframe
+                  id="player"
+                  src="$iframeSrc"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  frameborder="0"
+                  allowfullscreen>
+                </iframe>
+              </div>
               <script src="https://www.youtube.com/iframe_api"></script>
               <script>
                 var player = null;
-                var initialVideoId = '$videoId';
                 var startMuted = $mutedFlag;
                 var hasStarted = false;
                 var unmuteRetryDone = false;
@@ -313,23 +433,6 @@ class YouTubeCleanPlatformView(
 
                 function onYouTubeIframeAPIReady() {
                   player = new YT.Player('player', {
-                    width: '100%',
-                    height: '100%',
-                    videoId: initialVideoId,
-                    host: 'https://www.youtube.com',
-                    playerVars: {
-                      autoplay: 1,
-                      controls: 0,
-                      disablekb: 1,
-                      fs: 0,
-                      iv_load_policy: 3,
-                      modestbranding: 1,
-                      playsinline: 1,
-                      rel: 0,
-                      cc_load_policy: 0,
-                      enablejsapi: 1,
-                      origin: 'https://www.youtube.com'
-                    },
                     events: {
                       onReady: function(event) {
                         try {
@@ -347,14 +450,13 @@ class YouTubeCleanPlatformView(
                             if (player && !hasStarted) {
                               var st = player.getPlayerState();
                               if (st !== 1 && st !== 3) {
-                                // Si el navegador bloqueó autoplay con sonido, reintentar muteado brevemente
                                 unmuteRetryDone = true;
                                 player.mute();
                                 player.playVideo();
                               }
                             }
                           } catch (e) {}
-                        }, 1800);
+                        }, 1600);
                       },
                       onStateChange: function(event) {
                         var st = event.data;
@@ -438,18 +540,122 @@ class YouTubeCleanPlatformView(
         """.trimIndent()
     }
 
+    private fun buildDirectEmbedBridgeJs(startMuted: Boolean): String {
+        val mutedFlag = if (startMuted) "true" else "false"
+        return """
+            (function() {
+              try {
+                var style = document.createElement('style');
+                style.textContent =
+                  '.ytp-chrome-top,.ytp-chrome-bottom,.ytp-watermark,.ytp-pause-overlay,' +
+                  '.ytp-gradient-top,.ytp-gradient-bottom,.ytp-show-cards-title,' +
+                  '.ytp-ce-element,.ytp-endscreen-content,.ytp-title,' +
+                  '.ytp-large-play-button,.ytp-cued-thumbnail-overlay{display:none!important;opacity:0!important;pointer-events:none!important;}' +
+                  'html,body,.html5-video-player{background:#000!important;overflow:hidden!important;}';
+                (document.head || document.documentElement).appendChild(style);
+
+                function notify(ev, payload) {
+                  try {
+                    if (window.PivoteYT && window.PivoteYT.postEvent) {
+                      window.PivoteYT.postEvent(ev, JSON.stringify(payload || {}));
+                    }
+                  } catch (e) {}
+                }
+
+                var hooked = false;
+                var startMuted = $mutedFlag;
+
+                function getVideo() { return document.querySelector('video'); }
+
+                window.__pivotePlay = function() { var v = getVideo(); if (v) v.play().catch(function(){}); };
+                window.__pivotePause = function() { var v = getVideo(); if (v) v.pause(); };
+                window.__pivoteStop = function() { var v = getVideo(); if (v) v.pause(); };
+                window.__pivoteSetMuted = function(m) {
+                  startMuted = !!m;
+                  var v = getVideo();
+                  if (v) { v.muted = startMuted; if (!startMuted) v.volume = 1; }
+                };
+                window.__pivoteSetVolume = function(pct) {
+                  var v = getVideo();
+                  if (v) { v.muted = pct <= 0; v.volume = Math.max(0, Math.min(1, pct / 100)); }
+                };
+                window.__pivoteSeekLive = function() {
+                  var v = getVideo();
+                  if (v && v.seekable && v.seekable.length > 0) {
+                    v.currentTime = v.seekable.end(v.seekable.length - 1);
+                    v.play().catch(function(){});
+                  }
+                };
+
+                function attachVideo() {
+                  var errEl = document.querySelector('.ytp-error-content-wrap-reason');
+                  if (errEl && errEl.textContent && errEl.textContent.trim().length > 0) {
+                    var txt = errEl.textContent;
+                    var code = txt.indexOf('153') >= 0 ? 153 : (txt.indexOf('150') >= 0 ? 150 : 100);
+                    notify('error', { code: code });
+                    return true;
+                  }
+                  var v = getVideo();
+                  if (!v || hooked) return hooked;
+                  hooked = true;
+                  v.muted = startMuted;
+                  if (!startMuted) v.volume = 1;
+                  v.addEventListener('playing', function() { notify('playing', { muted: !!v.muted }); });
+                  v.addEventListener('waiting', function() { notify('buffering', {}); });
+                  v.addEventListener('pause', function() { notify('paused', {}); });
+                  v.addEventListener('ended', function() { notify('ended', {}); });
+                  notify('ready', { muted: !!v.muted });
+                  v.play().catch(function() {
+                    v.muted = true;
+                    v.play().then(function() {
+                      if (!startMuted) { v.muted = false; v.volume = 1; }
+                    }).catch(function(){});
+                  });
+                  if (!v.paused && v.readyState >= 2) {
+                    notify('playing', { muted: !!v.muted });
+                  }
+                  return true;
+                }
+
+                if (!attachVideo()) {
+                  var tries = 0;
+                  var iv = setInterval(function() {
+                    tries++;
+                    if (attachVideo() || tries > 40) clearInterval(iv);
+                  }, 250);
+                }
+              } catch (e) {}
+            })();
+        """.trimIndent()
+    }
+
     private inner class JsBridge {
         @JavascriptInterface
         fun postEvent(eventName: String, jsonPayload: String) {
             mainHandler.post {
                 if (isDisposed) return@post
-                if (eventName == "ready") {
+
+                // Si llega Error 153 en modo iframe wrapper, conmutar automáticamente al modo directo con header Referer
+                if (eventName == "error" &&
+                    !triedDirectEmbedFallback &&
+                    jsonPayload.contains("153")
+                ) {
+                    val vid = currentVideoId
+                    if (!vid.isNullOrEmpty()) {
+                        triggerDirectEmbedFallback(vid, currentMuted)
+                        return@post
+                    }
+                }
+
+                if (eventName == "ready" || eventName == "playing") {
+                    mainHandler.removeCallbacks(handshakeTimeoutRunnable)
                     playerReady = true
-                    pendingLoadScript?.let { script ->
-                        pendingLoadScript = null
+                    pendingScript?.let { script ->
+                        pendingScript = null
                         webView.evaluateJavascript(script, null)
                     }
                 }
+
                 val map = HashMap<String, Any?>()
                 map["event"] = eventName
                 map["sessionId"] = currentSessionId
@@ -473,8 +679,11 @@ class YouTubeCleanPlatformView(
 
     private fun cleanupWebView() {
         mainHandler.post {
+            mainHandler.removeCallbacks(handshakeTimeoutRunnable)
             runCatching {
                 playerReady = false
+                directEmbedFallbackActive = false
+                triedDirectEmbedFallback = false
                 webView.evaluateJavascript("window.__pivoteStop && window.__pivoteStop();", null)
                 webView.onPause()
                 webView.loadUrl("about:blank")
@@ -485,6 +694,7 @@ class YouTubeCleanPlatformView(
     override fun dispose() {
         if (isDisposed) return
         isDisposed = true
+        mainHandler.removeCallbacks(handshakeTimeoutRunnable)
         pendingEvents.clear()
         methodChannel.setMethodCallHandler(null)
         eventSink = null

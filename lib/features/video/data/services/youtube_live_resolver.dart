@@ -324,6 +324,7 @@ class YouTubeLiveResult {
   final YouTubeTarget target;
   final String? videoId;
   final String? hlsManifestUrl;
+  final String? hlsUserAgent;
   final DateTime? hlsExpiresAt;
   final String? title;
   final String? channelName;
@@ -340,6 +341,7 @@ class YouTubeLiveResult {
     required this.target,
     this.videoId,
     this.hlsManifestUrl,
+    this.hlsUserAgent,
     this.hlsExpiresAt,
     this.title,
     this.channelName,
@@ -374,6 +376,7 @@ class YouTubeLiveResult {
     YouTubeLiveStatus? status,
     String? videoId,
     String? hlsManifestUrl,
+    String? hlsUserAgent,
     DateTime? hlsExpiresAt,
     String? title,
     String? channelName,
@@ -389,6 +392,7 @@ class YouTubeLiveResult {
       target: target,
       videoId: videoId ?? this.videoId,
       hlsManifestUrl: hlsManifestUrl ?? this.hlsManifestUrl,
+      hlsUserAgent: hlsUserAgent ?? this.hlsUserAgent,
       hlsExpiresAt: hlsExpiresAt ?? this.hlsExpiresAt,
       title: title ?? this.title,
       channelName: channelName ?? this.channelName,
@@ -440,7 +444,10 @@ class YouTubeLiveResolver {
       'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X)';
 
   static const String androidVrUa =
-      'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+      'com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+
+  static const String tvHtml5Ua =
+      'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version';
 
   static final Map<String, YouTubeLiveResult> _cache = {};
   static final Map<String, Future<YouTubeLiveResult>> _inFlight = {};
@@ -601,7 +608,7 @@ class YouTubeLiveResolver {
         // Si está EN VIVO: intentar obtener hlsManifestUrl directo (para ExoPlayer nativo)
         if (parsed.status == YouTubeLiveStatus.live) {
           if (parsed.hasDirectHls) {
-            return parsed;
+            return parsed.copyWith(hlsUserAgent: desktopUa);
           }
           if (parsed.videoId != null && parsed.videoId!.isNotEmpty) {
             final hlsInfo = await _fetchInnerTubeHls(
@@ -611,6 +618,7 @@ class YouTubeLiveResolver {
             if (hlsInfo != null) {
               return parsed.copyWith(
                 hlsManifestUrl: hlsInfo.hlsUrl,
+                hlsUserAgent: hlsInfo.userAgent,
                 hlsExpiresAt: hlsInfo.expiresAt,
               );
             }
@@ -668,6 +676,7 @@ class YouTubeLiveResolver {
             target: target,
             videoId: liveId,
             hlsManifestUrl: hlsInfo?.hlsUrl,
+            hlsUserAgent: hlsInfo?.userAgent,
             hlsExpiresAt: hlsInfo?.expiresAt,
             title: bestScan.liveTitle ?? channelMeta.name ?? watchTarget.displayLabel,
             channelName: channelMeta.name ?? target.displayLabel,
@@ -724,6 +733,7 @@ class YouTubeLiveResolver {
           target: target,
           videoId: target.videoId,
           hlsManifestUrl: hlsInfo?.hlsUrl,
+          hlsUserAgent: hlsInfo?.userAgent,
           hlsExpiresAt: hlsInfo?.expiresAt,
           title: _extractMetaContent(html, 'og:title'),
           channelName: channelMeta.name,
@@ -1005,7 +1015,56 @@ class YouTubeLiveResolver {
       'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
     );
 
-    // 1. Cliente iOS: entrega `streamingData.hlsManifestUrl` limpio sin cipher para directos
+    // 1. Cliente ANDROID_VR: menor restricción PO-token y entrega hlsManifestUrl directo
+    final vrPayload = jsonEncode({
+      'videoId': videoId,
+      'contentCheckOk': true,
+      'racyCheckOk': true,
+      'context': {
+        'client': {
+          'clientName': 'ANDROID_VR',
+          'clientVersion': '1.61.48',
+          'androidSdkVersion': 32,
+          'hl': 'es',
+          'gl': 'AR',
+        },
+      },
+    });
+    final vrResp = await _tryInnerTubeRequest(
+      uri: uri,
+      userAgent: androidVrUa,
+      clientNameHeader: '28',
+      clientVersionHeader: '1.61.48',
+      body: vrPayload,
+      httpPost: httpPost,
+    );
+    if (vrResp != null) return vrResp;
+
+    // 2. Cliente TVHTML5 (Smart TV): alta compatibilidad en directos sin SABR/PO-token
+    final tvPayload = jsonEncode({
+      'videoId': videoId,
+      'contentCheckOk': true,
+      'racyCheckOk': true,
+      'context': {
+        'client': {
+          'clientName': 'TVHTML5',
+          'clientVersion': '7.20250319.10.00',
+          'hl': 'es',
+          'gl': 'AR',
+        },
+      },
+    });
+    final tvResp = await _tryInnerTubeRequest(
+      uri: uri,
+      userAgent: tvHtml5Ua,
+      clientNameHeader: '7',
+      clientVersionHeader: '7.20250319.10.00',
+      body: tvPayload,
+      httpPost: httpPost,
+    );
+    if (tvResp != null) return tvResp;
+
+    // 3. Cliente iOS: entrega `streamingData.hlsManifestUrl` nativo para AVPlayer/ExoPlayer
     final iosPayload = jsonEncode({
       'videoId': videoId,
       'contentCheckOk': true,
@@ -1024,38 +1083,12 @@ class YouTubeLiveResolver {
       },
     });
 
-    final iosResp = await _tryInnerTubeRequest(
+    return _tryInnerTubeRequest(
       uri: uri,
       userAgent: iosYouTubeUa,
       clientNameHeader: '5',
       clientVersionHeader: '20.10.4',
       body: iosPayload,
-      httpPost: httpPost,
-    );
-    if (iosResp != null) return iosResp;
-
-    // 2. Respaldo cliente Android VR (alta disponibilidad para manifiestos HLS live)
-    final vrPayload = jsonEncode({
-      'videoId': videoId,
-      'contentCheckOk': true,
-      'racyCheckOk': true,
-      'context': {
-        'client': {
-          'clientName': 'ANDROID_VR',
-          'clientVersion': '1.60.19',
-          'androidSdkVersion': 32,
-          'hl': 'es',
-          'gl': 'AR',
-        },
-      },
-    });
-
-    return _tryInnerTubeRequest(
-      uri: uri,
-      userAgent: androidVrUa,
-      clientNameHeader: '28',
-      clientVersionHeader: '1.60.19',
-      body: vrPayload,
       httpPost: httpPost,
     );
   }
@@ -1097,6 +1130,7 @@ class YouTubeLiveResolver {
 
       return _InnerTubeHls(
         hlsUrl: hlsUrl,
+        userAgent: userAgent,
         expiresAt: extractGooglevideoExpiry(hlsUrl),
       );
     } catch (e) {
@@ -1490,7 +1524,12 @@ class _ChannelStreamsScan {
 
 class _InnerTubeHls {
   final String hlsUrl;
+  final String userAgent;
   final DateTime? expiresAt;
 
-  const _InnerTubeHls({required this.hlsUrl, this.expiresAt});
+  const _InnerTubeHls({
+    required this.hlsUrl,
+    required this.userAgent,
+    this.expiresAt,
+  });
 }
