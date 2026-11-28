@@ -3,19 +3,19 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Identidad tipográfica ÚNICA de Pivote.
+/// Identidad tipográfica ÚNICA de **Pivote v5.0**.
 ///
-/// Familia principal: **Space Grotesk** — la tipografía geométrica que define
-/// la identidad visual de las referencias principales (Matches Hero y
-/// Tarjetas de Canales), ahora unificada en todas las pantallas, textos,
-/// etiquetas, botones y formularios de la aplicación.
+/// Familia principal: **Inter** — tipografía moderna de interfaz con máxima
+/// legibilidad, pesos precisos y tracking refinado en todas las pantallas.
 ///
-/// Única excepción justificada: [AppFont.score] (**Big Shoulders Display**)
-/// reservada exclusivamente para los dígitos del marcador deportivo.
+/// Excepciones especializadas:
+/// - [AppFont.score] (**Big Shoulders Display**) reservada exclusivamente para
+///   los dígitos del marcador deportivo en `MatchesHero`.
+/// - [AppFont.mono] (**JetBrains Mono**) para códigos, horarios, badges y métricas.
 class AppFont {
   AppFont._();
 
-  /// Estilo tipográfico principal unificado para toda la aplicación.
+  /// Estilo tipográfico principal unificado (`Inter`) para toda la aplicación.
   static TextStyle primary({
     TextStyle? textStyle,
     Color? color,
@@ -37,7 +37,7 @@ class AppFont {
     TextDecorationStyle? decorationStyle,
     double? decorationThickness,
   }) {
-    return GoogleFonts.spaceGrotesk(
+    return GoogleFonts.inter(
       textStyle: textStyle,
       color: color,
       backgroundColor: backgroundColor,

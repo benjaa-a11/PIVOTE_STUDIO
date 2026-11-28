@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
@@ -43,23 +46,23 @@ class ServerInfo {
   Color typeColor(BuildContext context) {
     switch (type) {
       case ServerType.hls:
-        return AppColors.positive;
+        return V5Colors.emerald400;
       case ServerType.dash:
-        return AppColors.accent;
+        return V5Colors.violet400;
       case ServerType.flv:
-        return AppColors.accentTint;
+        return V5Colors.violet300;
       case ServerType.youtube:
         return AppColors.live;
       case ServerType.web:
-        return AppColors.warning;
+        return V5Colors.amber400;
       case ServerType.unknown:
-        return AppColors.accentTint;
+        return V5Colors.violet300;
     }
   }
 }
 
 // ════════════════════════════════════════
-// CUSTOM VIDEO CONTROLS (Pro Edition)
+// CUSTOM VIDEO CONTROLS — Pivote v5.0 Pro Edition
 // ════════════════════════════════════════
 
 class CustomVideoControls extends StatefulWidget {
@@ -119,7 +122,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
-      curve: Curves.easeOutCubic,
+      curve: V5Motion.springOut,
     );
 
     widget.controller.addListener(_videoListener);
@@ -131,7 +134,6 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.channelName != widget.channelName ||
         oldWidget.currentServer != widget.currentServer) {
-      // Al cambiar de canal o servidor, mostrar controles brevemente y programar auto-hide
       _revealControlsAndScheduleHide();
     }
   }
@@ -143,7 +145,6 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
         widget.controller.firstFrameRendered ||
         widget.controller.isReady;
 
-    // Apenas el video comienza a reproducirse por primera vez, iniciar cuenta regresiva de ocultamiento
     if (isVideoActive && !_wasVideoActive) {
       _wasVideoActive = true;
       _scheduleAutoHide();
@@ -161,10 +162,6 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     widget.controller.removeListener(_videoListener);
     super.dispose();
   }
-
-  // ═══════════════════════════════════════
-  // Visibility & Inactivity Timer
-  // ═══════════════════════════════════════
 
   void _toggleControls() {
     HapticFeedback.selectionClick();
@@ -217,10 +214,6 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     _revealControlsAndScheduleHide();
   }
 
-  // ═══════════════════════════════════════
-  // Build
-  // ═══════════════════════════════════════
-
   @override
   Widget build(BuildContext context) {
     final bool showRebuffering = widget.controller.isBuffering &&
@@ -229,23 +222,21 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
-      child: Container(
+      child: ColoredBox(
         color: Colors.transparent,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Indicador liviano de rebuffering (sin oscurecer el video)
             if (showRebuffering)
               const Center(
                 child: IgnorePointer(
                   child: PivoteLoader(
                     size: 38,
                     strokeWidth: 3.5,
+                    color: V5Colors.violet400,
                   ),
                 ),
               ),
-
-            // Controles con animación suave y bloqueo de toques cuando están ocultos
             FadeTransition(
               opacity: _fadeAnimation,
               child: IgnorePointer(
@@ -260,7 +251,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   }
 
   Widget _buildControls() {
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -271,7 +262,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
             Colors.transparent,
             Colors.black.withValues(alpha: 0.84),
           ],
-          stops: const [0.0, 0.25, 0.72, 1.0],
+          stops: const [0.0, 0.28, 0.70, 1.0],
         ),
       ),
       child: Column(
@@ -293,72 +284,88 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
       bottom: false,
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: widget.isFullScreen ? 10 : 12,
+          horizontal: 14,
+          vertical: widget.isFullScreen ? 10 : 10,
         ),
         child: Row(
           children: [
             if (widget.isFullScreen && widget.onFullScreenToggle != null) ...[
-              _buildControlButton(
-                icon: Icons.arrow_back_ios_new_rounded,
-                onPressed: () {
+              _buildGlassButton(
+                onTap: () {
                   _onControlInteraction();
                   widget.onFullScreenToggle!();
                 },
-                size: 16,
-                padding: const EdgeInsets.all(10),
+                child: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white,
+                  size: 16,
+                ),
               ),
               const SizedBox(width: 12),
             ],
-
-            // Channel name + live indicator
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     widget.channelName,
-                    style: AppFont.primary(
-                      fontSize: widget.isFullScreen ? 17 : 15.5,
-                      fontWeight: FontWeight.w800,
+                    style: V5Typography.sans(
+                      fontSize: widget.isFullScreen ? 16.5 : 14.5,
+                      fontWeight: FontWeight.w600,
                       color: Colors.white,
-                      letterSpacing: -0.4,
+                      letterSpacing: -0.3,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Row(
                     children: [
-                      // Live indicator dot
                       Container(
-                        width: 7,
-                        height: 7,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7.5,
+                          vertical: 2.5,
+                        ),
                         decoration: BoxDecoration(
-                          color: isPlaying
-                              ? AppColors.darkAccent
-                              : AppColors.live,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: (isPlaying
-                                      ? AppColors.darkAccent
-                                      : AppColors.live)
-                                  .withValues(alpha: 0.6),
-                              blurRadius: 6,
-                              spreadRadius: 1,
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6.5,
+                              height: 6.5,
+                              decoration: BoxDecoration(
+                                color: isPlaying
+                                    ? V5Colors.emerald400
+                                    : AppColors.live,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (isPlaying
+                                            ? V5Colors.emerald400
+                                            : AppColors.live)
+                                        .withValues(alpha: 0.65),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 5.5),
+                            Text(
+                              'EN VIVO',
+                              style: V5Typography.mono(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 9.5,
+                                color: Colors.white,
+                                letterSpacing: 0.7,
+                              ),
                             ),
                           ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'EN VIVO',
-                        style: AppFont.primary(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 10.5,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
                         ),
                       ),
                     ],
@@ -366,6 +373,36 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
                 ],
               ),
             ),
+            if (widget.totalServers > 1 && widget.onServerSelect != null)
+              _buildGlassButton(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                onTap: () {
+                  _onControlInteraction();
+                  HapticFeedback.selectionClick();
+                  final nextIdx = widget.currentServer % widget.totalServers;
+                  widget.onServerSelect!(nextIdx);
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.dns_outlined,
+                      size: 13.5,
+                      color: V5Colors.violet300,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Opción ${widget.currentServer}/${widget.totalServers}',
+                      style: V5Typography.mono(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -376,77 +413,65 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: Row(
           children: [
-            // Mute / Volume Button (SVG)
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
+            _buildGlassButton(
+              onTap: () {
+                _onControlInteraction();
+                HapticFeedback.mediumImpact();
+                widget.onMuteToggle?.call();
+              },
+              child: SvgPicture.asset(
+                widget.isMuted
+                    ? 'assets/icons/volume_off_16.svg'
+                    : 'assets/icons/volume_16.svg',
+                colorFilter: const ColorFilter.mode(
+                  Colors.white,
+                  BlendMode.srcIn,
+                ),
+                width: 17.5,
+                height: 17.5,
+              ),
+            ),
+            const Spacer(),
+            if (widget.isFullScreen && widget.onAspectRatioChange != null) ...[
+              _buildGlassButton(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 onTap: () {
                   _onControlInteraction();
-                  HapticFeedback.mediumImpact();
-                  widget.onMuteToggle?.call();
+                  HapticFeedback.selectionClick();
+                  widget.onAspectRatioChange!();
                 },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  child: SvgPicture.asset(
-                    widget.isMuted
-                        ? 'assets/icons/volume_off_16.svg'
-                        : 'assets/icons/volume_16.svg',
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
-                    ),
-                    width: 18,
-                    height: 18,
+                child: Text(
+                  widget.aspectRatioLabel,
+                  style: V5Typography.mono(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
                   ),
                 ),
               ),
-            ),
-
-            const Spacer(),
-
-            // Fullscreen Toggle (SVG)
+              const SizedBox(width: 8),
+            ],
             if (widget.onFullScreenToggle != null)
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    _onControlInteraction();
-                    HapticFeedback.mediumImpact();
-                    widget.onFullScreenToggle!();
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: SvgPicture.asset(
-                      widget.isFullScreen
-                          ? 'assets/icons/player/salir-pantalla-completa.svg'
-                          : 'assets/icons/player/pantalla-completa.svg',
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
-                        BlendMode.srcIn,
-                      ),
-                      width: 18,
-                      height: 18,
-                    ),
+              _buildGlassButton(
+                onTap: () {
+                  _onControlInteraction();
+                  HapticFeedback.mediumImpact();
+                  widget.onFullScreenToggle!();
+                },
+                child: SvgPicture.asset(
+                  widget.isFullScreen
+                      ? 'assets/icons/player/salir-pantalla-completa.svg'
+                      : 'assets/icons/player/pantalla-completa.svg',
+                  colorFilter: const ColorFilter.mode(
+                    Colors.white,
+                    BlendMode.srcIn,
                   ),
+                  width: 17.5,
+                  height: 17.5,
                 ),
               ),
           ],
@@ -455,43 +480,30 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     );
   }
 
-  Widget _buildControlButton({
-    required IconData icon,
-    required VoidCallback onPressed,
-    double size = 20,
-    String? label,
-    EdgeInsets? padding,
+  Widget _buildGlassButton({
+    required VoidCallback onTap,
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(9.5),
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: padding ??
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: Colors.white, size: size),
-                if (label != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: AppFont.primary(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11.5,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Material(
+          color: const Color(0xA80B0B10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: Colors.white.withValues(alpha: 0.18),
+              width: 1,
+            ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: padding,
+              child: child,
             ),
           ),
         ),

@@ -23,20 +23,20 @@ class AppTheme {
   static const Color darkBorder = AppColors.darkBorder; // Borde discreto (#262C36)
   static const Color darkBorder2 = AppColors.darkBorder2; // Borde enfatizado (#333A45)
 
-  // Acento principal modo oscuro (CSS: --lime: #C8FF47)
+  // Acento principal modo oscuro v5.0 (Violeta Eléctrico #A855F7)
   static const Color darkAccent = AppColors.darkAccent;
-  static const Color darkAccentDim = Color(0x1FC8FF47);
-  static const Color darkAccentGlow = Color(0x40C8FF47);
+  static const Color darkAccentDim = Color(0x24A855F7);
+  static const Color darkAccentGlow = Color(0x4DA855F7);
 
-  // Estados semánticos modo oscuro (CSS: --red, --amber, --win)
+  // Estados semánticos modo oscuro
   static const Color darkDanger = AppColors.darkDanger;
   static const Color darkDangerDim = Color(0x26FF4D5E);
   static const Color darkWarning = AppColors.darkWarning;
-  static const Color darkWarningDim = Color(0x26FFC247);
+  static const Color darkWarningDim = Color(0x26FBBF24);
   static const Color darkSuccess = AppColors.darkSuccess;
-  static const Color darkSuccessDim = Color(0x2635D07F);
+  static const Color darkSuccessDim = Color(0x2634D399);
   static const Color darkInfo = AppColors.darkInfo;
-  static const Color darkInfoDim = Color(0x26D9FF7A);
+  static const Color darkInfoDim = Color(0x26C084FC);
 
   // Textos modo oscuro
   static const Color darkText = AppColors.darkText;
@@ -56,10 +56,10 @@ class AppTheme {
   static const Color lightBorder = AppColors.lightBorder; // Borde discreto (#DCE2E8)
   static const Color lightBorder2 = AppColors.lightBorder2; // Borde enfatizado (#C4CDD5)
 
-  // Acento modo claro (equilibrado y con contraste óptimo sobre fondos claros)
+  // Acento modo claro v5.0 (Violeta Profundo #7E22CE)
   static const Color lightAccent = AppColors.lightAccent;
-  static const Color lightAccentDim = Color(0x1F4D7C0F);
-  static const Color lightAccentGlow = Color(0x334D7C0F);
+  static const Color lightAccentDim = Color(0x1A7E22CE);
+  static const Color lightAccentGlow = Color(0x337E22CE);
 
   // Estados semánticos modo claro
   static const Color lightDanger = AppColors.lightDanger;
@@ -497,7 +497,7 @@ class AppTheme {
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: darkAccent,
-      selectionColor: Color(0x3DC8FF47),
+      selectionColor: Color(0x47A855F7),
       selectionHandleColor: darkAccent,
     ),
     pageTransitionsTheme: _pageTransitionsTheme,

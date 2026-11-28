@@ -183,7 +183,7 @@ class AppShadows {
 class AppGradients {
   AppGradients._();
 
-  /// Fondo ambiental radial / mesh cinematográfico (CSS: #app).
+  /// Fondo ambiental radial / mesh cinematográfico v5.0.
   static BoxDecoration ambientAppBackground(bool isDark) {
     if (!isDark) {
       return const BoxDecoration(color: AppColors.lightBg);
@@ -191,14 +191,14 @@ class AppGradients {
     return const BoxDecoration(
       color: AppColors.darkBg,
       gradient: RadialGradient(
-        center: Alignment(0.7, -1.1),
-        radius: 1.1,
+        center: Alignment(0.0, -1.08),
+        radius: 1.25,
         colors: [
-          Color(0x17C8FF47),
-          Color(0x00C8FF47),
+          Color(0x52A855F7),
+          Color(0x1F7E22CE),
           AppColors.darkBg,
         ],
-        stops: [0.0, 0.6, 1.0],
+        stops: [0.0, 0.55, 1.0],
       ),
     );
   }

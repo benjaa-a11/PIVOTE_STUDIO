@@ -336,10 +336,12 @@ void main() {
       expect(find.text('Requisito de 8 caracteres cumplido.'), findsOneWidget);
 
       // Abrir Bottom Sheet de Términos y Privacidad desde la pantalla directa
-      V5LegalModal.show(
-        context: tester.element(find.byType(SignUpScreen)),
-        initialTab: V5LegalTab.terms,
-        onAccepted: () {},
+      unawaited(
+        V5LegalModal.show(
+          context: tester.element(find.byType(SignUpScreen)),
+          initialTab: V5LegalTab.terms,
+          onAccepted: () {},
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Acceso privado por código'), findsOneWidget);

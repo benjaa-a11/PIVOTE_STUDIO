@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/home/presentation/widgets/unified_home_header.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
@@ -30,19 +30,19 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     _entranceController = AnimationController(
       vsync: this,
-      duration: AppAnimations.slow,
+      duration: const Duration(milliseconds: 440),
     );
     _fade = CurvedAnimation(
       parent: _entranceController,
       curve: Curves.easeOut,
     );
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.025),
+      begin: const Offset(0, 0.02),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
         parent: _entranceController,
-        curve: Curves.easeOutCubic,
+        curve: V5Motion.springOut,
       ),
     );
     _entranceController.forward();
@@ -85,20 +85,25 @@ class _HomeScreenState extends State<HomeScreen>
                         final busy = channelProvider.isLoading ||
                             !channelProvider.isInitialized;
                         return Padding(
-                          padding: const EdgeInsets.only(top: 10, bottom: 4),
-                          child: PivoteSectionHeader(
-                            title: category == 'Todos'
-                                ? 'Canales en vivo'
-                                : category,
-                            badgeText: busy ? null : '$count',
-                            padding: hPad,
+                          padding: const EdgeInsets.only(top: 12, bottom: 6),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: V5Motion.springOut,
+                            child: PivoteSectionHeader(
+                              key: ValueKey<String>('sec_$category'),
+                              title: category == 'Todos'
+                                  ? 'Canales en vivo'
+                                  : category,
+                              badgeText: busy ? null : '$count',
+                              padding: hPad,
+                            ),
                           ),
                         );
                       },
                     ),
                   ),
 
-                  // Grilla adaptativa de canales con Skeleton + Shimmer real
+                  // Grilla adaptativa de canales con Skeleton sincronizado (sin tocar ChannelCard)
                   SliverPadding(
                     padding: hPad.add(
                       const EdgeInsets.only(
@@ -121,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen>
                               icon: Icons.tv_off_rounded,
                               title: 'No se encontraron canales',
                               subtitle:
-                                  'Ajustá los filtros de categoría o realizá una nueva búsqueda.',
+                                  'Ajusta los filtros de categoría o realiza una nueva búsqueda.',
                               actionLabel: 'Mostrar todos',
                               actionIcon: Icons.refresh_rounded,
                               onAction: channelProvider.clearFilters,
@@ -136,8 +141,10 @@ class _HomeScreenState extends State<HomeScreen>
                             spacing: 12,
                           ),
                           delegate: SliverChildBuilderDelegate(
-                            (context, index) =>
-                                ChannelCard(channel: channels[index]),
+                            (context, index) => KeyedSubtree(
+                              key: ValueKey<String>(channels[index].id),
+                              child: ChannelCard(channel: channels[index]),
+                            ),
                             childCount: channels.length,
                           ),
                         );
@@ -145,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
 
-                  const SliverToBoxAdapter(child: SizedBox(height: 110)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 112)),
                 ],
               ),
             ),

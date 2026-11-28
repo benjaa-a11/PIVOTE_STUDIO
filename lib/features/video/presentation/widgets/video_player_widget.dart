@@ -901,8 +901,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         }
       },
       child: ClipRRect(
-        borderRadius:
-            _isFullScreen ? BorderRadius.zero : BorderRadius.circular(16),
+        borderRadius: BorderRadius.zero,
         child: Container(
           color: Colors.black,
           width: double.infinity,
@@ -1050,7 +1049,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   Widget _buildErrorOverlay() {
     return Container(
-      color: AppColors.ink0.withValues(alpha: 0.94),
+      color: const Color(0xF5050508),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1058,30 +1057,30 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: 50,
+                height: 50,
                 decoration: BoxDecoration(
                   color: AppColors.error.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: AppColors.error.withValues(alpha: 0.32),
+                    color: AppColors.error.withValues(alpha: 0.30),
                     width: 1,
                   ),
                 ),
                 child: const Icon(
                   Icons.wifi_tethering_error_rounded,
                   color: AppColors.error,
-                  size: 26,
+                  size: 24,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 'Señal temporalmente no disponible',
                 style: AppFont.primary(
-                  color: AppColors.darkText,
+                  color: Colors.white,
                   fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.25,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -1092,16 +1091,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                     _controller.userMessage ??
                     'No se pudo conectar con los servidores de este canal.',
                 style: AppFont.primary(
-                  color: AppColors.slate,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  color: AppColors.slate400,
+                  fontSize: 12.8,
+                  fontWeight: FontWeight.w400,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 2,
               ),
               const SizedBox(height: 16),
               Material(
-                color: AppColors.accent,
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: InkWell(
                   onTap: () {
@@ -1124,16 +1123,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                       children: [
                         const Icon(
                           Icons.refresh_rounded,
-                          size: 17,
-                          color: AppColors.ink0,
+                          size: 16,
+                          color: Color(0xFF050507),
                         ),
                         const SizedBox(width: 7),
                         Text(
                           'Reintentar conexión',
                           style: AppFont.primary(
-                            color: AppColors.ink0,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF050507),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],

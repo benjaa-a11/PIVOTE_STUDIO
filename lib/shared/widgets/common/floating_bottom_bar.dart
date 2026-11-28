@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 
+/// Barra inferior flotante **Pivote v5.0** con cristal obsidiana esmerilado y
+/// cápsula activa deslizante con física de resorte (`Cubic(0.16, 1, 0.3, 1)`).
 class FloatingBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -28,69 +31,136 @@ class FloatingBottomBar extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final count = items.isEmpty ? 1 : items.length;
+    final safeIndex = currentIndex.clamp(0, count - 1);
 
-    return Container(
-      margin: EdgeInsets.fromLTRB(
-        18,
-        0,
-        18,
-        bottomInset > 0 ? bottomInset + 8 : 16,
-      ),
-      height: 68,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.56 : 0.12),
-            blurRadius: 30,
-            spreadRadius: -4,
-            offset: const Offset(0, 14),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      heightFactor: 1.0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          margin: EdgeInsets.fromLTRB(
+            18,
+            0,
+            18,
+            bottomInset > 0 ? bottomInset + 8 : 16,
           ),
-          BoxShadow(
-            color: accent.withValues(alpha: isDark ? 0.08 : 0.04),
-            blurRadius: 20,
-            spreadRadius: -4,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: AppMaterials.blurRegular,
-            sigmaY: AppMaterials.blurRegular,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.darkBg1.withValues(alpha: 0.86)
-                  : AppColors.lightBg1.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-              border: Border.all(
-                color: isDark
-                    ? AppColors.darkBorder2
-                    : AppColors.lightBorder,
-                width: 1.0,
+          height: 66,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.72 : 0.14),
+                blurRadius: 34,
+                spreadRadius: -4,
+                offset: const Offset(0, 16),
               ),
-            ),
-            child: Row(
-              children: List.generate(items.length, (index) {
-                final item = items[index];
-                final isSelected = index == currentIndex;
-
-                return Expanded(
-                  child: _BarTab(
-                    item: item,
-                    isSelected: isSelected,
-                    onTap: () {
-                      if (!isSelected) HapticFeedback.selectionClick();
-                      onTap(index);
-                    },
+              BoxShadow(
+                color: accent.withValues(alpha: isDark ? 0.14 : 0.05),
+                blurRadius: 24,
+                spreadRadius: -6,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+              child: Container(
+                padding: const EdgeInsets.all(5.5),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xE00A0A0F)
+                      : AppColors.lightBg1.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(
+                    color: isDark
+                        ? V5Colors.white.withValues(alpha: 0.13)
+                        : AppColors.lightBorder,
+                    width: 1.0,
                   ),
-                );
-              }),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final tabWidth = constraints.maxWidth / count;
+
+                    return Stack(
+                      children: [
+                        // Cápsula luminosa deslizante detrás del tab activo
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 300),
+                          curve: V5Motion.springOut,
+                          left: safeIndex * tabWidth,
+                          top: 0,
+                          bottom: 0,
+                          width: tabWidth,
+                          child: IgnorePointer(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20.5),
+                                color: isDark
+                                    ? V5Colors.violet500.withValues(alpha: 0.16)
+                                    : accent.withValues(alpha: 0.10),
+                                border: Border.all(
+                                  color: isDark
+                                      ? V5Colors.violet400
+                                          .withValues(alpha: 0.28)
+                                      : accent.withValues(alpha: 0.20),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: Container(
+                                  width: 20,
+                                  height: 2.5,
+                                  decoration: BoxDecoration(
+                                    color: isDark ? V5Colors.violet300 : accent,
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                    boxShadow: isDark
+                                        ? [
+                                            BoxShadow(
+                                              color: V5Colors.violet400
+                                                  .withValues(alpha: 0.70),
+                                              blurRadius: 8,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Pestañas interactivas
+                        Row(
+                          children: List.generate(items.length, (index) {
+                            final item = items[index];
+                            final isSelected = index == safeIndex;
+
+                            return Expanded(
+                              child: _BarTab(
+                                item: item,
+                                isSelected: isSelected,
+                                onTap: () {
+                                  if (!isSelected) {
+                                    HapticFeedback.selectionClick();
+                                  }
+                                  onTap(index);
+                                },
+                              ),
+                            );
+                          }),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -130,88 +200,54 @@ class _BarTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final accentColor = AppTheme.accent(context);
-    final inactiveColor = AppTheme.textTertiary(context);
+    final activeTextCol = isDark ? V5Colors.white : AppTheme.accent(context);
+    final inactiveColor =
+        isDark ? const Color(0xFF8A8A9A) : AppTheme.textTertiary(context);
 
     return Semantics(
       button: true,
       selected: isSelected,
       label: item.label,
       child: ApplePressable(
-        scaleDownFactor: 0.94,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        scaleDownFactor: 0.93,
+        borderRadius: BorderRadius.circular(20),
         enableHaptics: false,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: AppMotion.fast,
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            gradient: isSelected
-                ? RadialGradient(
-                    center: const Alignment(0.0, -0.45),
-                    radius: 1.1,
-                    colors: [
-                      accentColor.withValues(alpha: isDark ? 0.16 : 0.11),
-                      accentColor.withValues(alpha: 0.0),
-                    ],
-                  )
-                : null,
-          ),
-          child: Stack(
-            alignment: Alignment.center,
+        child: SizedBox.expand(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Positioned(
-                top: 1,
-                child: AnimatedContainer(
-                  duration: AppMotion.normal,
-                  curve: Curves.easeOutCubic,
-                  width: isSelected ? 22 : 0,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: accentColor,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    boxShadow: isSelected && isDark
-                        ? [
-                            BoxShadow(
-                              color: accentColor.withValues(alpha: 0.55),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : null,
-                  ),
-                ),
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 3),
-                  AnimatedScale(
-                    scale: isSelected ? 1.07 : 1.0,
-                    duration: AppMotion.fast,
-                    curve: Curves.easeOutCubic,
+              const SizedBox(height: 2),
+              AnimatedScale(
+                scale: isSelected ? 1.06 : 1.0,
+                duration: const Duration(milliseconds: 200),
+                curve: V5Motion.springOut,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: KeyedSubtree(
+                    key: ValueKey<bool>(isSelected),
                     child: isSelected && item.activeIcon != null
                         ? item.activeIcon!
                         : item.icon,
                   ),
-                  const SizedBox(height: 4),
-                  AnimatedDefaultTextStyle(
-                    duration: AppMotion.fast,
-                    curve: Curves.easeOutCubic,
-                    style: AppFont.primary(
-                      fontSize: 10.5,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
-                      color: isSelected ? accentColor : inactiveColor,
-                      height: 1.1,
-                    ),
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+                ),
+              ),
+              const SizedBox(height: 3.5),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                style: AppFont.primary(
+                  fontSize: 10.8,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  letterSpacing: -0.1,
+                  color: isSelected ? activeTextCol : inactiveColor,
+                  height: 1.1,
+                ),
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

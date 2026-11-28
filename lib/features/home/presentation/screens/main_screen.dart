@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -8,7 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
 import 'package:pivote/features/home/presentation/screens/home_screen.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/profile_screen.dart';
@@ -19,7 +21,6 @@ import 'package:pivote/features/soccer/presentation/providers/soccer_provider.da
 import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
 import 'package:pivote/features/soccer/presentation/screens/match_detail_screen.dart';
 import 'package:pivote/shared/widgets/common/animated_indexed_stack.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/floating_bottom_bar.dart';
 import 'package:pivote/shared/widgets/common/user_avatar.dart';
 
@@ -128,7 +129,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         c.animateTo(
           0,
           duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
+          curve: V5Motion.springOut,
         );
       }
       return;
@@ -162,64 +163,78 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   void _showNotificationPrompt(SharedPreferences prefs) {
-    final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
-
-    AppDialogs.showModal<void>(
+    showV5BottomSheet<void>(
       context: context,
-      child: Builder(
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentDim(ctx),
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.32),
+      builder: (ctx) {
+        final bottomSafe = MediaQuery.paddingOf(ctx).bottom;
+        return Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              decoration: BoxDecoration(
+                color: V5Colors.modalBg,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(26)),
+                border: Border.all(color: V5Colors.modalBorder),
+              ),
+              padding: EdgeInsets.fromLTRB(22, 12, 22, 24 + bottomSafe),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: V5Colors.white.withValues(alpha: 0.20),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.notifications_active_rounded,
-                    size: 30,
-                    color: accent,
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: V5Colors.violet500.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: V5Colors.violet400.withValues(alpha: 0.30),
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.notifications_active_rounded,
+                      size: 28,
+                      color: V5Colors.violet300,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  '¡Mantente al día!',
-                  textAlign: TextAlign.center,
-                  style: AppFont.primary(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                    color: AppTheme.textPrimary(ctx),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Mantente al día en vivo',
+                    textAlign: TextAlign.center,
+                    style: V5Typography.sans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.4,
+                      color: V5Colors.white,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Activá las notificaciones para recibir alertas de partidos en vivo, goles y nuevos canales.',
-                  textAlign: TextAlign.center,
-                  style: AppFont.primary(
-                    fontSize: 13.5,
-                    height: 1.48,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textSecondary(ctx),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Activa las notificaciones para recibir alertas de inicio de partidos seguidos, eventos especiales y avisos de tu cuenta.',
+                    textAlign: TextAlign.center,
+                    style: V5Typography.sans(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: V5Colors.textModalBody,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () async {
+                  const SizedBox(height: 22),
+                  V5PrimaryButton(
+                    label: 'Activar notificaciones',
+                    height: 49,
+                    onTap: () async {
                       Navigator.pop(ctx);
                       await NotificationService.requestPermission();
                       await prefs.setBool('notification_prompt_shown', true);
@@ -231,51 +246,38 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         );
                       }
                     },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: onAccent,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await prefs.setBool('notification_prompt_shown', true);
+                    },
                     child: Text(
-                      'Activar notificaciones',
-                      style: AppFont.primary(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                        color: onAccent,
+                      'Ahora no',
+                      style: V5Typography.sans(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13.5,
+                        color: V5Colors.textMuted,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    await prefs.setBool('notification_prompt_shown', true);
-                  },
-                  child: Text(
-                    'Ahora no',
-                    style: AppFont.primary(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
-                      color: AppTheme.textTertiary(ctx),
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectedColor = AppTheme.accent(context);
-    final inactiveColor = AppTheme.textTertiary(context);
+    final isDark = AppTheme.isDark(context);
+    final selectedIconColor =
+        isDark ? V5Colors.violet200 : AppTheme.accent(context);
+    final inactiveColor =
+        isDark ? const Color(0xFF8A8A9A) : AppTheme.textTertiary(context);
 
     return Scaffold(
       extendBody: true,
@@ -297,8 +299,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 FloatingBottomBarItem(
                   icon: SvgPicture.asset(
                     'assets/icons/home_16.svg',
-                    width: 22,
-                    height: 22,
+                    width: 20,
+                    height: 20,
                     colorFilter: ColorFilter.mode(
                       inactiveColor,
                       BlendMode.srcIn,
@@ -306,10 +308,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   ),
                   activeIcon: SvgPicture.asset(
                     'assets/icons/home_active_16.svg',
-                    width: 22,
-                    height: 22,
+                    width: 20,
+                    height: 20,
                     colorFilter: ColorFilter.mode(
-                      selectedColor,
+                      selectedIconColor,
                       BlendMode.srcIn,
                     ),
                   ),
@@ -318,38 +320,39 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 FloatingBottomBarItem(
                   icon: Icon(
                     Icons.sports_soccer_outlined,
-                    size: 22,
+                    size: 21,
                     color: inactiveColor,
                   ),
                   activeIcon: Icon(
                     Icons.sports_soccer_rounded,
-                    size: 22,
-                    color: selectedColor,
+                    size: 21,
+                    color: selectedIconColor,
                   ),
                   label: 'Fútbol',
                 ),
                 FloatingBottomBarItem(
                   icon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 20,
+                    size: 18.5,
                     color: inactiveColor,
                   ),
                   activeIcon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 20,
-                    color: selectedColor,
+                    size: 18.5,
+                    color: selectedIconColor,
                   ),
                   label: 'Radio',
                 ),
                 FloatingBottomBarItem(
                   icon: const UserAvatar(
-                    size: 24,
+                    size: 23,
                     showBorder: false,
                   ),
                   activeIcon: UserAvatar(
-                    size: 24,
+                    size: 23,
                     showBorder: true,
-                    borderColor: selectedColor,
+                    borderColor:
+                        isDark ? V5Colors.violet400 : AppTheme.accent(context),
                   ),
                   label: 'Perfil',
                 ),

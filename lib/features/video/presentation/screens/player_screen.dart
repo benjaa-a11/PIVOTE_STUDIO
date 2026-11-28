@@ -1,27 +1,34 @@
 import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:pivote/features/video/data/models/channel.dart';
-import 'package:pivote/features/video/data/services/epg_service.dart';
-import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
-import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
-import 'package:pivote/features/video/presentation/widgets/video_player_widget.dart';
-import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
-import 'package:pivote/shared/widgets/app_notifications.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/apple_pressable.dart';
-import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
-import 'package:pivote/shared/widgets/common/pivote_loader.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
-import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
+import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
+import 'package:pivote/features/video/data/models/channel.dart';
+import 'package:pivote/features/video/data/services/epg_service.dart';
+import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
+import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
+import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
+import 'package:pivote/features/video/presentation/widgets/video_player_widget.dart';
+import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
+import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
+/// Pantalla de Reproducción en Vivo — **Pivote v5.0**.
+///
+/// Renueva colores, tipografía `Inter` + `JetBrains Mono`, atmósfera violeta
+/// superior, tarjetas obsidiana-cristal y hoja de reporte moderna, preservando
+/// intacta la posición fija del `VideoPlayerWidget` (`_videoPlayerKey`) para
+/// rotaciones instantáneas sin desmontar la superficie nativa de ExoPlayer.
 class PlayerScreen extends StatefulWidget {
   final Channel channel;
 
@@ -36,6 +43,8 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   final GlobalKey _videoPlayerKey = GlobalKey();
+  final ScrollController _detailsScrollController = ScrollController();
+
   late Channel _currentChannel;
   int _selectedCameraId = -1;
 
@@ -76,6 +85,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    _detailsScrollController.dispose();
+
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
@@ -99,6 +110,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _guideSlots = const [];
       _guideError = null;
     });
+    if (_detailsScrollController.hasClients) {
+      unawaited(
+        _detailsScrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: V5Motion.springOut,
+        ),
+      );
+    }
     if ((_currentChannel.guid ?? '').trim().isNotEmpty) {
       _loadGuide();
     }
@@ -124,95 +144,180 @@ class _PlayerScreenState extends State<PlayerScreen> {
           );
         }
       },
-      child: Scaffold(
-        backgroundColor:
-            isLandscape ? Colors.black : theme.scaffoldBackgroundColor,
-        body: Column(
-          children: [
-            // Top Bar (solo en vertical)
-            if (!isLandscape)
-              SafeArea(
-                bottom: false,
-                child: _buildHeader(context, theme, isDark),
-              ),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness:
+              isDark || isLandscape ? Brightness.light : Brightness.dark,
+          statusBarBrightness:
+              isDark || isLandscape ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor:
+              isLandscape ? Colors.black : AppTheme.bg(context),
+          systemNavigationBarIconBrightness:
+              isDark || isLandscape ? Brightness.light : Brightness.dark,
+        ),
+        child: Scaffold(
+          backgroundColor: isLandscape ? Colors.black : AppTheme.bg(context),
+          // Estructura constante del árbol para que _videoPlayerKey jamás se reparente al rotar
+          body: PivoteAmbientBackdrop(
+            child: Column(
+              children: [
+                // Barra superior (solo en vertical)
+                if (!isLandscape)
+                  SafeArea(
+                    bottom: false,
+                    child: _buildHeader(context, isDark),
+                  ),
 
-            // Video Player Viewport — posición FIJA en el árbol para que NUNCA se desmonte al rotar
-            if (isLandscape)
-              Expanded(
-                child: Container(
-                  color: Colors.black,
-                  child: VideoPlayerWidget(
-                    key: _videoPlayerKey,
-                    channel: _currentChannel,
+                // Video Player Viewport — posición FIJA en el árbol para que NUNCA se desmonte al rotar
+                if (isLandscape)
+                  Expanded(
+                    child: Container(
+                      color: Colors.black,
+                      child: VideoPlayerWidget(
+                        key: _videoPlayerKey,
+                        channel: _currentChannel,
+                      ),
+                    ),
+                  )
+                else
+                  AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        border: Border(
+                          top: BorderSide(
+                            color: isDark
+                                ? V5Colors.white.withValues(alpha: 0.08)
+                                : AppTheme.border(context),
+                          ),
+                          bottom: BorderSide(
+                            color: isDark
+                                ? V5Colors.violet400.withValues(alpha: 0.22)
+                                : AppTheme.border(context),
+                          ),
+                        ),
+                      ),
+                      child: VideoPlayerWidget(
+                        key: _videoPlayerKey,
+                        channel: _currentChannel,
+                      ),
+                    ),
                   ),
-                ),
-              )
-            else
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Container(
-                  color: Colors.black,
-                  child: VideoPlayerWidget(
-                    key: _videoPlayerKey,
-                    channel: _currentChannel,
-                  ),
-                ),
-              ),
 
-            // Scrollable Content (solo en vertical)
-            if (!isLandscape)
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildChannelHeader(context, theme, isDark),
-                      Divider(
-                        height: 1,
-                        color: AppTheme.border(context),
+                // Contenido desplazable inferior (solo en vertical)
+                if (!isLandscape)
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _detailsScrollController,
+                      physics: const ClampingScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 36),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildChannelIdentityCard(context, isDark),
+                          _buildChannelActions(context, isDark),
+                          _buildChannelInfo(context, isDark),
+                          _buildRelatedChannelsGrid(context, isDark),
+                        ],
                       ),
-                      _buildChannelActions(context, theme, isDark),
-                      Divider(
-                        height: 1,
-                        color: AppTheme.border(context),
-                      ),
-                      _buildChannelInfo(context, theme, isDark),
-                      _buildRelatedChannelsGrid(context, theme, isDark),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildHeader(BuildContext context, bool isDark) {
     final horizontalPad = AppResponsive.horizontalPadding(context);
 
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        border: Border(
-          bottom: BorderSide(
-            color: AppTheme.border(context),
-            width: 1,
-          ),
-        ),
-      ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 10),
       child: Row(
         children: [
           PivoteIconButton(
             icon: Icons.arrow_back_ios_new_rounded,
             size: 40,
             iconSize: 17,
+            tooltip: 'Volver',
             onTap: () => Navigator.pop(context),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Center(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xCC121219)
+                      : AppTheme.surface1(context),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                    color: isDark
+                        ? V5Colors.white.withValues(alpha: 0.10)
+                        : AppTheme.border(context),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6.5,
+                      height: 6.5,
+                      decoration: const BoxDecoration(
+                        color: AppColors.live,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0x99FF4D5E),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6.5),
+                    Flexible(
+                      child: Text(
+                        'TRANSMISIÓN EN VIVO',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFont.mono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.7,
+                          color: isDark
+                              ? V5Colors.textLabel
+                              : AppTheme.textPrimary(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          PivoteIconButton(
+            icon: Icons.ios_share_rounded,
+            size: 40,
+            iconSize: 18,
+            tooltip: 'Compartir canal',
+            onTap: () {
+              final nowProgram =
+                  _guideSlots.isNotEmpty ? _guideSlots.first.title : null;
+              PivoteShareChannel.showShareModal(
+                context: context,
+                channel: _currentChannel,
+                currentProgram: nowProgram,
+              );
+            },
+          ),
+          const SizedBox(width: 8),
           Consumer<FavoritesProvider>(
             builder: (context, favoritesProvider, child) {
               final isFavorite =
@@ -230,11 +335,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 onTap: () {
                   unawaited(HapticFeedback.lightImpact());
                   unawaited(favoritesProvider.toggleFavorite(_currentChannel));
-                  AppNotifications.showInfo(
+                  V5Toast.show(
                     context,
                     isFavorite
-                        ? 'Quitado de tus favoritos'
-                        : 'Guardado en tus favoritos',
+                        ? 'Quitado de tus canales favoritos.'
+                        : 'Guardado en tus canales favoritos.',
+                    type: isFavorite ? V5ToastType.info : V5ToastType.success,
                   );
                 },
               );
@@ -245,155 +351,178 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildChannelHeader(
-      BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildChannelIdentityCard(BuildContext context, bool isDark) {
     final primaryColor = AppTheme.accent(context);
     final logoUrl = _currentChannel.getLogoUrl(isDark);
     final horizontalPad = AppResponsive.horizontalPadding(context);
+    final isEvent =
+        _currentChannel.type == 'evento' || _currentChannel.evento != null;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalPad, 20, horizontalPad, 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Channel Logo with elevation/shadow
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.ink2 : Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(
-                color: AppTheme.border(context),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+      padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 12),
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0E0E14) : AppTheme.surface1(context),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDark
+                ? V5Colors.white.withValues(alpha: 0.10)
+                : AppTheme.border(context),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.40 : 0.05),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Hero(
-                  tag: 'channel_logo_${_currentChannel.id}',
-                  child: logoUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          key: ValueKey<String>(logoUrl),
-                          cacheManager: ImageCacheHelper.logoCacheManager,
-                          imageUrl: logoUrl,
-                          fit: BoxFit.contain,
-                          memCacheWidth: 150,
-                          errorWidget: (context, error, stackTrace) => Icon(
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF15151E) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark
+                      ? V5Colors.white.withValues(alpha: 0.11)
+                      : AppTheme.border(context),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Hero(
+                    tag: 'channel_logo_${_currentChannel.id}',
+                    child: logoUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            key: ValueKey<String>(logoUrl),
+                            cacheManager: ImageCacheHelper.logoCacheManager,
+                            imageUrl: logoUrl,
+                            fit: BoxFit.contain,
+                            memCacheWidth: 160,
+                            errorWidget: (context, error, stackTrace) => Icon(
+                              Icons.tv_rounded,
+                              size: 28,
+                              color: primaryColor,
+                            ),
+                          )
+                        : Icon(
                             Icons.tv_rounded,
-                            size: 32,
+                            size: 28,
                             color: primaryColor,
                           ),
-                        )
-                      : Icon(
-                          Icons.tv_rounded,
-                          size: 32,
-                          color: primaryColor,
-                        ),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _currentChannel.name,
-                  style: AppFont.primary(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.6,
-                    height: 1.2,
-                    color: (_currentChannel.type == 'evento' ||
-                            _currentChannel.evento != null)
-                        ? AppColors.warning
-                        : theme.colorScheme.onSurface,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _currentChannel.category.toUpperCase(),
-                        style: AppFont.primary(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: primaryColor,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _currentChannel.name,
+                    style: AppFont.primary(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.45,
+                      height: 1.2,
+                      color: isEvent
+                          ? (isDark ? V5Colors.violet300 : primaryColor)
+                          : AppTheme.textPrimary(context),
                     ),
-                    if (_currentChannel.quality != null &&
-                        _currentChannel.quality!.isNotEmpty)
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 6,
+                    children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
+                          horizontal: 9,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.surface1(context),
+                          color: isDark
+                              ? V5Colors.violet500.withValues(alpha: 0.16)
+                              : primaryColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppTheme.border(context),
+                            color: isDark
+                                ? V5Colors.violet400.withValues(alpha: 0.28)
+                                : primaryColor.withValues(alpha: 0.22),
                           ),
                         ),
                         child: Text(
-                          _currentChannel.quality!,
-                          style: AppFont.primary(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textSecondary(context),
+                          _currentChannel.category.toUpperCase(),
+                          style: AppFont.mono(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? V5Colors.violet200 : primaryColor,
+                            letterSpacing: 0.5,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ],
+                      if (_currentChannel.quality != null &&
+                          _currentChannel.quality!.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.5,
+                            vertical: 3.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF171721)
+                                : AppTheme.surface2(context),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isDark
+                                  ? V5Colors.white.withValues(alpha: 0.10)
+                                  : AppTheme.border(context),
+                            ),
+                          ),
+                          child: Text(
+                            _currentChannel.quality!,
+                            style: AppFont.mono(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textSecondary(context),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // Barra de acciones rápidas del reproductor (Diagnóstico · Reportar)
-  Widget _buildChannelActions(
-      BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildChannelActions(BuildContext context, bool isDark) {
     final horizontalPad = AppResponsive.horizontalPadding(context);
-    final accent = AppTheme.accent(context);
+    final accent = isDark ? V5Colors.violet300 : AppTheme.accent(context);
     final danger = AppTheme.danger(context);
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: 12),
+      padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 8),
       child: Row(
         children: [
           Expanded(
             child: _actionButton(
+              context: context,
+              isDark: isDark,
               icon: Icons.speed_rounded,
               label: 'Diagnóstico',
               accent: accent,
@@ -410,6 +539,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: _actionButton(
+              context: context,
+              isDark: isDark,
               icon: Icons.flag_outlined,
               label: 'Reportar señal',
               accent: danger,
@@ -425,6 +556,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _actionButton({
+    required BuildContext context,
+    required bool isDark,
     required IconData icon,
     required String label,
     required Color accent,
@@ -432,37 +565,46 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required VoidCallback onTap,
   }) {
     return ApplePressable(
-      scaleDownFactor: 0.95,
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      scaleDownFactor: 0.96,
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: highlighted
-              ? AppTheme.accentDim(context)
-              : AppTheme.surface1(context),
-          borderRadius: BorderRadius.circular(AppRadius.md),
+              ? (isDark
+                  ? V5Colors.violet500.withValues(alpha: 0.13)
+                  : AppTheme.accentDim(context))
+              : (isDark
+                  ? const Color(0xFF101017)
+                  : AppTheme.surface1(context)),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: highlighted
-                ? accent.withValues(alpha: 0.36)
-                : AppTheme.border(context),
+                ? accent.withValues(alpha: 0.30)
+                : (isDark
+                    ? V5Colors.white.withValues(alpha: 0.09)
+                    : AppTheme.border(context)),
           ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: accent, size: 17),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppFont.primary(
-                  fontSize: 12.2,
-                  fontWeight: highlighted ? FontWeight.w800 : FontWeight.w700,
+                  fontSize: 12.8,
+                  fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
                   letterSpacing: -0.1,
-                  color: highlighted ? accent : AppTheme.textPrimary(context),
+                  color: highlighted
+                      ? (isDark ? V5Colors.white : accent)
+                      : AppTheme.textPrimary(context),
                 ),
               ),
             ),
@@ -472,57 +614,57 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════════════════════════════════
-  // ADVANCED & ANIMATED REPORT MODAL
-  // ══════════════════════════════════════════════════════════════════════════
   void _showReportModal(BuildContext context) {
-    AppDialogs.showModal<void>(
+    showV5BottomSheet<void>(
       context: context,
-      glowColor: AppTheme.danger(context),
-      child: _ReportModalSheet(
+      builder: (_) => _ReportModalSheet(
         channelName: _currentChannel.name,
         onSubmit: (reason) {
-          AppNotifications.showSuccess(
+          if (!mounted) return;
+          V5Toast.show(
             context,
-            'Reporte de señal enviado. ¡Gracias por avisarnos!',
+            'Reporte enviado ($reason). Revisaremos la señal de inmediato.',
+            type: V5ToastType.success,
           );
         },
       ),
     );
   }
 
-  Widget _buildChannelInfo(BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildChannelInfo(BuildContext context, bool isDark) {
     if (_currentChannel.type == 'evento' || _currentChannel.evento != null) {
-      return _buildEventCameras(context);
+      return _buildEventCameras(context, isDark);
     }
 
     final horizontalPad = AppResponsive.horizontalPadding(context);
+    final hasDesc = _currentChannel.description.trim().isNotEmpty;
+    final hasGuid = (_currentChannel.guid ?? '').trim().isNotEmpty;
+
+    if (!hasDesc && !hasGuid) return const SizedBox.shrink();
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: 16),
+      padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_currentChannel.description.isNotEmpty) ...[
+          if (hasDesc) ...[
             Text(
               _currentChannel.description,
               style: AppFont.primary(
-                height: 1.5,
+                height: 1.52,
                 fontSize: 13.5,
                 color: AppTheme.textSecondary(context),
               ),
             ),
-            const SizedBox(height: 20),
+            if (hasGuid) const SizedBox(height: 14),
           ],
-          if ((_currentChannel.guid ?? '').trim().isNotEmpty)
-            _buildProgramGuideSection(context),
+          if (hasGuid) _buildProgramGuideSection(context, isDark),
         ],
       ),
     );
   }
 
-  Widget _buildProgramGuideSection(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _buildProgramGuideSection(BuildContext context, bool isDark) {
     final primaryColor = AppTheme.accent(context);
 
     if (_isLoadingGuide) {
@@ -531,37 +673,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     if (_guideError != null) {
       return Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          color: AppColors.error.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: AppColors.error.withValues(alpha: 0.3),
+            color: AppColors.error.withValues(alpha: 0.28),
           ),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.error_outline_rounded,
-              size: 20,
+              size: 19,
               color: AppColors.error,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'No se pudo obtener la programación.',
+                'No se pudo actualizar la guía de programación.',
                 style: AppFont.primary(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurface,
+                  fontSize: 12.8,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textPrimary(context),
                 ),
               ),
             ),
             IconButton(
               onPressed: _loadGuide,
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              color: primaryColor,
+              color: isDark ? V5Colors.violet300 : primaryColor,
             ),
           ],
         ),
@@ -573,74 +715,98 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     return Container(
-      margin: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppTheme.cardSurface(context),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        color: isDark ? const Color(0xFF0E0E14) : AppTheme.cardSurface(context),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppTheme.border(context),
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.09)
+              : AppTheme.border(context),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 18,
-                    color: primaryColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Programación del Canal',
-                    style: AppFont.primary(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ],
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? V5Colors.violet500.withValues(alpha: 0.16)
+                      : primaryColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: isDark ? V5Colors.violet300 : primaryColor,
+                ),
               ),
-              IconButton(
-                onPressed: _loadGuide,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                color: AppTheme.textSecondary(context),
-                tooltip: 'Actualizar',
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Programación en vivo',
+                  style: AppFont.primary(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: AppTheme.textPrimary(context),
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _loadGuide,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.refresh_rounded,
+                    size: 18,
+                    color: AppTheme.textTertiary(context),
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           ...List.generate(_guideSlots.take(5).length, (index) {
             final slot = _guideSlots[index];
             final isNow = index == 0;
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: EdgeInsets.only(bottom: index < 4 ? 10 : 0),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3.5,
+                      horizontal: 8.5,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: isNow
-                          ? primaryColor
-                          : primaryColor.withValues(alpha: 0.12),
+                          ? V5Colors.violet600
+                          : (isDark
+                              ? const Color(0xFF161621)
+                              : primaryColor.withValues(alpha: 0.10)),
                       borderRadius: BorderRadius.circular(7),
+                      border: isNow
+                          ? Border.all(
+                              color: V5Colors.violet400.withValues(alpha: 0.5),
+                            )
+                          : null,
                     ),
                     child: Text(
                       isNow ? 'AHORA · ${slot.time}' : slot.time,
                       style: AppFont.mono(
                         fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: isNow
-                            ? AppTheme.onAccent(context)
-                            : primaryColor,
+                            ? V5Colors.white
+                            : (isDark ? V5Colors.violet200 : primaryColor),
                       ),
                     ),
                   ),
@@ -650,7 +816,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       slot.title,
                       style: AppFont.primary(
                         fontSize: 13.2,
-                        fontWeight: isNow ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: isNow ? FontWeight.w600 : FontWeight.w400,
                         color: isNow
                             ? AppTheme.textPrimary(context)
                             : AppTheme.textSecondary(context),
@@ -697,8 +863,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  Widget _buildEventCameras(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildEventCameras(BuildContext context, bool isDark) {
     final camaras = widget.channel.camaras ?? [];
     final horizontalPad = AppResponsive.horizontalPadding(context);
 
@@ -710,11 +875,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: AppColors.warning.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
+              color: V5Colors.violet500.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: AppColors.warning.withValues(alpha: 0.5),
-                width: 1,
+                color: V5Colors.violet400.withValues(alpha: 0.35),
               ),
             ),
             child: Row(
@@ -722,40 +886,40 @@ class _PlayerScreenState extends State<PlayerScreen> {
               children: [
                 const Icon(
                   Icons.videocam_rounded,
-                  color: AppColors.warning,
+                  color: V5Colors.violet300,
                   size: 16,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Text(
                   'TRANSMISIÓN MULTICÁMARA',
-                  style: AppFont.primary(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.warning,
-                    letterSpacing: 1.0,
+                  style: AppFont.mono(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: V5Colors.violet200,
+                    letterSpacing: 0.7,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 240,
               childAspectRatio: 2.5,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
             ),
             itemCount: camaras.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
                 return _buildCameraSelector(
                   id: -1,
-                  nombre: "Transmisión Principal",
+                  nombre: 'Transmisión Principal',
                   url: widget.channel.streamUrl.first.url,
-                  tipo: "principal",
+                  tipo: 'principal',
                   isDark: isDark,
                 );
               }
@@ -769,8 +933,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               );
             },
           ),
-          const SizedBox(height: 20),
-          if (_currentChannel.description.isNotEmpty)
+          if (_currentChannel.description.isNotEmpty) ...[
+            const SizedBox(height: 18),
             Text(
               _currentChannel.description,
               style: AppFont.primary(
@@ -779,6 +943,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 color: AppTheme.textSecondary(context),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -791,8 +956,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required String tipo,
     required bool isDark,
   }) {
-    bool isSelected = _selectedCameraId == id;
-    Color dominantColor = _getAmbientColor(tipo);
+    final isSelected = _selectedCameraId == id;
+    final dominantColor = tipo.toLowerCase().contains('confesionario')
+        ? AppColors.live
+        : V5Colors.violet400;
 
     return GestureDetector(
       onTap: () {
@@ -802,7 +969,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() {
           _selectedCameraId = id;
           _currentChannel = widget.channel.copyWith(
-            name: "${widget.channel.name} - $nombre",
+            name: '${widget.channel.name} - $nombre',
             streamUrl: id == -1
                 ? widget.channel.streamUrl
                 : [StreamSource(url: url)],
@@ -814,24 +981,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
-              ? dominantColor.withValues(alpha: 0.16)
-              : AppTheme.cardSurface(context),
-          borderRadius: BorderRadius.circular(AppRadius.md),
+              ? dominantColor.withValues(alpha: 0.15)
+              : (isDark
+                  ? const Color(0xFF0E0E14)
+                  : AppTheme.cardSurface(context)),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelected
                 ? dominantColor
-                : AppTheme.border(context),
-            width: isSelected ? 1.6 : 1,
+                : (isDark
+                    ? V5Colors.white.withValues(alpha: 0.09)
+                    : AppTheme.border(context)),
+            width: isSelected ? 1.4 : 1,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: dominantColor.withValues(alpha: 0.28),
-                    blurRadius: 10,
-                    offset: const Offset(0, 0),
-                  )
-                ]
-              : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -840,23 +1002,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Row(
               children: [
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 7,
+                  height: 7,
                   decoration: BoxDecoration(
                     color: isSelected
                         ? AppColors.live
-                        : AppTheme.textSecondary(context),
+                        : AppTheme.textTertiary(context),
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     nombre,
                     style: AppFont.primary(
                       fontSize: 12.5,
                       fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: AppTheme.textPrimary(context),
                     ),
                     maxLines: 1,
@@ -871,36 +1033,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 padding: const EdgeInsets.only(left: 14),
                 child: Text(
                   tipo.toUpperCase(),
-                  style: AppFont.primary(
-                    fontSize: 8.5,
+                  style: AppFont.mono(
+                    fontSize: 9,
                     color: dominantColor,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-            ]
+            ],
           ],
         ),
       ),
     );
   }
 
-  Color _getAmbientColor(String tipo) {
-    if (tipo.toLowerCase().contains("confesionario")) {
-      return AppColors.live;
-    }
-    return AppColors.accent;
-  }
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // RELATED CHANNELS (Adaptive Grid with Home Screen ChannelCard design)
-  // ══════════════════════════════════════════════════════════════════════════
-  Widget _buildRelatedChannelsGrid(
-      BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildRelatedChannelsGrid(BuildContext context, bool isDark) {
     final channelProvider = context.watch<ChannelProvider>();
     final allChannels = channelProvider.channels;
 
-    // 1. Get up to 4 channels in the same category
     final related = allChannels
         .where((c) =>
             c.id != _currentChannel.id &&
@@ -911,7 +1061,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final List<Channel> fourChannels = [];
     fourChannels.addAll(related.take(4));
 
-    // 2. If fewer than 4, backfill with other available channels
     if (fourChannels.length < 4) {
       for (final ch in allChannels) {
         if (ch.id != _currentChannel.id &&
@@ -927,7 +1076,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final horizontalPad = AppResponsive.horizontalPadding(context);
 
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 20),
+      padding: const EdgeInsets.only(top: 16, bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -941,7 +1090,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-            gridDelegate: AppResponsive.channelGridDelegate(context),
+            gridDelegate: AppResponsive.channelGridDelegate(
+              context,
+              aspectRatio: 1.12,
+              spacing: 12,
+            ),
             itemCount: fourChannels.length,
             itemBuilder: (context, index) {
               final ch = fourChannels[index];
@@ -957,9 +1110,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// MODERN REPORT MODAL SHEET
-// ════════════════════════════════════════════════════════════════════════════
+// ─── Bottom Sheet Moderno de Reporte de Señal (Pivote v5.0) ───────────────────
+
 class _ReportModalSheet extends StatefulWidget {
   final String channelName;
   final ValueChanged<String> onSubmit;
@@ -977,35 +1129,35 @@ class _ReportModalSheetState extends State<_ReportModalSheet> {
   int _selectedReasonIndex = 0;
   bool _isSubmitting = false;
 
-  final List<({String title, String desc, IconData icon, bool isCritical})>
-      _reasons = const [
+  static const List<({String title, String desc, IconData icon, bool isCritical})>
+      _reasons = [
     (
       title: 'Canal caído / Sin señal',
-      desc: 'Pantalla negra o error de reproducción continuo',
+      desc: 'Pantalla negra o error de conexión continuo',
       icon: Icons.signal_cellular_connected_no_internet_0_bar_rounded,
       isCritical: true,
     ),
     (
-      title: 'Audio desfasado o mudo',
-      desc: 'Sin sonido o el audio no coincide con el video',
+      title: 'Audio desfasado o sin sonido',
+      desc: 'El canal no emite sonido o no coincide con la imagen',
       icon: Icons.volume_off_rounded,
       isCritical: true,
     ),
     (
-      title: 'Cortes constantes / Buffering',
-      desc: 'La transmisión se congela o carga muy lento',
+      title: 'Cortes frecuentes / Buffering',
+      desc: 'La transmisión se detiene o demora en cargar',
       icon: Icons.motion_photos_paused_rounded,
       isCritical: false,
     ),
     (
-      title: 'Baja calidad / Imagen defectuosa',
-      desc: 'Pixelado excesivo o resolución incorrecta',
+      title: 'Baja definición / Imagen pixelada',
+      desc: 'Resolución inferior a la habitual o artefactos visuales',
       icon: Icons.hd_rounded,
       isCritical: false,
     ),
     (
-      title: 'Canal equivocado',
-      desc: 'El contenido no coincide con el canal',
+      title: 'Señal equivocada',
+      desc: 'El contenido emitido no corresponde a este canal',
       icon: Icons.alt_route_rounded,
       isCritical: false,
     ),
@@ -1013,149 +1165,143 @@ class _ReportModalSheetState extends State<_ReportModalSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PivoteSheetHeader(
-              title: 'Reportar señal',
-              subtitle: widget.channelName,
-              icon: Icons.report_problem_outlined,
-              isDanger: true,
-            ),
-            const SizedBox(height: 16),
-
-            ...List.generate(_reasons.length, (index) {
-              final reason = _reasons[index];
-              final isSelected = _selectedReasonIndex == index;
-              final itemAccent = reason.isCritical ? danger : accent;
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: isSelected
-                      ? itemAccent.withValues(alpha: 0.12)
-                      : AppTheme.surface2(context),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _selectedReasonIndex = index);
-                    },
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: isSelected
-                              ? itemAccent.withValues(alpha: 0.55)
-                              : AppTheme.border(context),
-                          width: isSelected ? 1.3 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            reason.icon,
-                            color: isSelected
-                                ? itemAccent
-                                : AppTheme.textTertiary(context),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  reason.title,
-                                  style: AppFont.primary(
-                                    fontSize: 13.5,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: AppTheme.textPrimary(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 1.5),
-                                Text(
-                                  reason.desc,
-                                  style: AppFont.primary(
-                                    fontSize: 11.2,
-                                    color: AppTheme.textTertiary(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (isSelected)
-                            Icon(
-                              Icons.check_circle_rounded,
-                              color: itemAccent,
-                              size: 19,
-                            ),
-                        ],
-                      ),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      heightFactor: 1.0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: Container(
+          decoration: BoxDecoration(
+            color: V5Colors.modalBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+            border: Border.all(color: V5Colors.modalBorder),
+          ),
+          padding: EdgeInsets.fromLTRB(20, 10, 20, 22 + bottomSafe),
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: V5Colors.white.withValues(alpha: 0.20),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
-              );
-            }),
-
-            const SizedBox(height: 10),
-
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _isSubmitting
-                    ? null
-                    : () async {
-                        unawaited(HapticFeedback.mediumImpact());
-                        setState(() => _isSubmitting = true);
-                        final nav = Navigator.of(context);
-                        await Future.delayed(const Duration(milliseconds: 350));
-                        if (mounted) {
-                          nav.pop();
-                          widget.onSubmit(_reasons[_selectedReasonIndex].title);
-                        }
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: AppTheme.onAccent(context),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  elevation: 0,
+                PivoteSheetHeader(
+                  title: 'Reportar señal',
+                  subtitle: widget.channelName,
+                  icon: Icons.report_problem_outlined,
+                  isDanger: true,
                 ),
-                child: _isSubmitting
-                    ? PivoteLoader(
-                        size: 20,
-                        strokeWidth: 2.3,
-                        color: AppTheme.onAccent(context),
-                      )
-                    : Text(
-                        'Enviar reporte',
-                        style: AppFont.primary(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.onAccent(context),
+                const SizedBox(height: 16),
+                ...List.generate(_reasons.length, (index) {
+                  final reason = _reasons[index];
+                  final isSelected = _selectedReasonIndex == index;
+                  final itemAccent = reason.isCritical
+                      ? AppColors.live
+                      : V5Colors.violet400;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedReasonIndex = index);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 170),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? itemAccent.withValues(alpha: 0.13)
+                              : V5Colors.sheetSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? itemAccent.withValues(alpha: 0.55)
+                                : V5Colors.white.withValues(alpha: 0.08),
+                            width: isSelected ? 1.2 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              reason.icon,
+                              color: isSelected
+                                  ? itemAccent
+                                  : V5Colors.textMuted,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    reason.title,
+                                    style: V5Typography.sans(
+                                      fontSize: 13.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: V5Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    reason.desc,
+                                    style: V5Typography.sans(
+                                      fontSize: 11.5,
+                                      color: V5Colors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isSelected)
+                              Icon(
+                                Icons.check_circle_rounded,
+                                color: itemAccent,
+                                size: 19,
+                              ),
+                          ],
                         ),
                       ),
-              ),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+                V5PrimaryButton(
+                  label: 'Enviar reporte',
+                  loadingLabel: 'Enviando...',
+                  isLoading: _isSubmitting,
+                  height: 49,
+                  onTap: () async {
+                    setState(() => _isSubmitting = true);
+                    final nav = Navigator.of(context);
+                    await Future.delayed(const Duration(milliseconds: 320));
+                    if (mounted) {
+                      nav.pop();
+                      widget.onSubmit(_reasons[_selectedReasonIndex].title);
+                    }
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

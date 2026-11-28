@@ -1785,9 +1785,9 @@ Future<T?> showV5BottomSheet<T>({
     isDismissible: true,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0xC2000000),
-    sheetAnimationStyle: AnimationStyle(
+    sheetAnimationStyle: const AnimationStyle(
       duration: V5Motion.modalIn,
-      reverseDuration: const Duration(milliseconds: 240),
+      reverseDuration: Duration(milliseconds: 240),
       curve: V5Motion.sheetSpring,
       reverseCurve: Curves.easeInCubic,
     ),
@@ -2706,12 +2706,12 @@ class _V5ForgotPasswordModalState extends State<V5ForgotPasswordModal> {
             border: Border.all(color: V5Colors.validBadgeBorder),
           ),
           alignment: Alignment.center,
-          child: const V5VectorIcon(
-            kind: V5IconKind.mailCheck,
-            size: 26,
-            strokeWidth: 1.9,
-            color: V5Colors.emerald400,
-          ),
+        child: const V5VectorIcon(
+          kind: V5IconKind.mailCheck,
+          size: 26,
+          strokeWidth: 1.9,
+          color: V5Colors.emerald400,
+        ),
         ),
         const SizedBox(height: 16),
         Text(

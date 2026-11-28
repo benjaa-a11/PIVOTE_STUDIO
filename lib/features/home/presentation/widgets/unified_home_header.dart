@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/home/presentation/providers/notifications_provider.dart';
 import 'package:pivote/features/home/presentation/screens/notifications_screen.dart';
 import 'package:pivote/features/home/presentation/screens/search_screen.dart';
@@ -27,7 +28,7 @@ class UnifiedHomeHeader extends StatelessWidget {
       children: [
         _buildTopBar(context),
         const Padding(
-          padding: EdgeInsets.only(top: 4, bottom: 4),
+          padding: EdgeInsets.only(top: 6, bottom: 6),
           child: CategoryChipsRow(),
         ),
         _buildMatchesSection(),
@@ -36,15 +37,18 @@ class UnifiedHomeHeader extends StatelessWidget {
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final hPad = AppResponsive.screenHorizontalPadding(context);
 
     return Padding(
-      padding: hPad.add(const EdgeInsets.symmetric(vertical: 10)),
+      padding: hPad.add(const EdgeInsets.only(top: 10, bottom: 10)),
       child: Row(
         children: [
           UserAvatar(
             size: 40,
             showBorder: true,
+            borderColor:
+                isDark ? V5Colors.violet400 : AppTheme.accent(context),
             onTap: () => onNavigateToTab?.call(3),
           ),
           const SizedBox(width: 12),
@@ -53,22 +57,56 @@ class UnifiedHomeHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'Pivote',
-                  style: AppFont.primary(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.55,
-                    height: 1.08,
-                    color: AppTheme.textPrimary(context),
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 15,
+                      height: 15,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppTheme.textPrimary(context),
+                          width: 3.0,
+                        ),
+                        boxShadow: isDark
+                            ? const [
+                                BoxShadow(
+                                  color: Color(0x80A855F7),
+                                  blurRadius: 10,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        'Pivote',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFont.primary(
+                          fontSize: 20.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.55,
+                          height: 1.08,
+                          color: AppTheme.textPrimary(context),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 2.5),
                 Text(
-                  'TV & Deportes en vivo',
+                  'TV, Radio y Deportes en vivo',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFont.primary(
                     fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textTertiary(context),
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? V5Colors.textSubtitle
+                        : AppTheme.textTertiary(context),
                   ),
                 ),
               ],
@@ -80,6 +118,7 @@ class UnifiedHomeHeader extends StatelessWidget {
               PivoteIconButton(
                 icon: Icons.search_rounded,
                 heroTag: 'search_icon',
+                tooltip: 'Buscar canales, partidos o radios',
                 onTap: () {
                   Navigator.push(
                     context,
@@ -99,6 +138,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                             ? Icons.notifications_active_rounded
                             : Icons.notifications_none_rounded,
                         heroTag: 'notification_icon',
+                        tooltip: 'Notificaciones',
                         onTap: () {
                           Navigator.push(
                             context,
@@ -132,7 +172,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                               unread > 99 ? '99+' : '$unread',
                               style: AppFont.mono(
                                 fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
                             ),
@@ -157,35 +197,53 @@ class UnifiedHomeHeader extends StatelessWidget {
             (soccerProvider.isLoading || soccerProvider.lastFetchedAt == null);
         final soccerData = soccerProvider.soccerData;
 
+        Widget content;
         if (isInitialPending) {
-          return const Padding(
+          content = const Padding(
+            key: ValueKey<String>('matches_hero_skeleton'),
             padding: EdgeInsets.only(top: 2),
             child: PivoteMatchesHeroSkeleton(),
           );
+        } else {
+          List<SoccerMatch> featuredMatches = [];
+          if (soccerData != null) {
+            featuredMatches = soccerData.matches.where((match) {
+              if (match.shouldRemoveFromHero || match.isAutoFinished) {
+                return false;
+              }
+              final isFeatured = match.isLive ||
+                  match.isScheduled ||
+                  (match.isFinished && !match.shouldRemoveFromHero);
+              if (!isFeatured) return false;
+              return match.tvChannels.any((c) => c.id != null);
+            }).toList();
+          }
+
+          if (featuredMatches.isEmpty) {
+            content = const SizedBox.shrink(
+              key: ValueKey<String>('matches_hero_empty'),
+            );
+          } else {
+            content = Padding(
+              key: const ValueKey<String>('matches_hero_live'),
+              padding: const EdgeInsets.only(top: 2),
+              child: MatchesHero(
+                onSeeAll: onNavigateToTab != null
+                    ? () => onNavigateToTab!(1)
+                    : null,
+              ),
+            );
+          }
         }
 
-        List<SoccerMatch> featuredMatches = [];
-        if (soccerData != null) {
-          featuredMatches = soccerData.matches.where((match) {
-            if (match.shouldRemoveFromHero || match.isAutoFinished) {
-              return false;
-            }
-            final isFeatured = match.isLive ||
-                match.isScheduled ||
-                (match.isFinished && !match.shouldRemoveFromHero);
-            if (!isFeatured) return false;
-            return match.tvChannels.any((c) => c.id != null);
-          }).toList();
-        }
-
-        if (featuredMatches.isEmpty) return const SizedBox.shrink();
-
-        return Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: MatchesHero(
-            onSeeAll: onNavigateToTab != null
-                ? () => onNavigateToTab!(1)
-                : null,
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 280),
+          curve: V5Motion.springOut,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: V5Motion.springOut,
+            child: content,
           ),
         );
       },

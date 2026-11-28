@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 
-/// Envoltorio Shimmer unificado del Design System de Pivote.
+/// Envoltorio Shimmer **Pivote v5.0** optimizado a 120 fps.
 ///
-/// Usa exclusivamente los tokens neutros del tema activo (Obsidiana en Oscuro /
-/// Porcelana en Claro) para un efecto de brillo profesional y sutil.
+/// En modo oscuro emplea un barrido especular obsidiana-amatista (`#14141D` →
+/// `#251F33`) que armoniza con el resplandor violeta superior sin saturar, y
+/// respeta automáticamente `MediaQuery.disableAnimations` para accesibilidad y tests.
 class PivoteShimmer extends StatelessWidget {
   final Widget child;
   final Duration period;
@@ -14,22 +16,30 @@ class PivoteShimmer extends StatelessWidget {
   const PivoteShimmer({
     super.key,
     required this.child,
-    this.period = const Duration(milliseconds: 1350),
+    this.period = const Duration(milliseconds: 1280),
   });
 
   @override
   Widget build(BuildContext context) {
+    final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final isDark = AppTheme.isDark(context);
-    return Shimmer.fromColors(
-      baseColor: isDark ? AppColors.darkBg2 : AppColors.lightBg2,
-      highlightColor: isDark ? AppColors.darkBg3 : AppColors.lightBg1,
-      period: period,
-      child: child,
+
+    if (disable) {
+      return Opacity(opacity: 0.85, child: child);
+    }
+
+    return RepaintBoundary(
+      child: Shimmer.fromColors(
+        baseColor: isDark ? const Color(0xFF14141D) : AppColors.lightBg2,
+        highlightColor: isDark ? const Color(0xFF262034) : AppColors.lightBg1,
+        period: period,
+        child: child,
+      ),
     );
   }
 }
 
-/// Bloque óseo individual para armar esqueletos modernos con shimmer.
+/// Bloque óseo individual de alta precisión para esqueletos de Pivote v5.0.
 class PivoteShimmerBone extends StatelessWidget {
   final double? width;
   final double height;
@@ -51,7 +61,7 @@ class PivoteShimmerBone extends StatelessWidget {
       width: isCircle ? height : width,
       height: height,
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkBg2 : AppColors.lightBg2,
+        color: isDark ? const Color(0xFF181822) : AppColors.lightBg2,
         shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: isCircle ? null : BorderRadius.circular(borderRadius),
       ),
@@ -84,6 +94,47 @@ class LoadingShimmer extends StatelessWidget {
   }
 }
 
+/// Skeleton sincronizado para la fila horizontal de `CategoryChipsRow` en Home.
+/// Mantiene la altura exacta de 38px para evitar saltos de layout al hidratar canales.
+class PivoteCategoryChipsSkeleton extends StatelessWidget {
+  const PivoteCategoryChipsSkeleton({super.key});
+
+  static const List<double> _widths = [72, 92, 82, 68, 86];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
+    return SizedBox(
+      height: 38,
+      child: Padding(
+        padding: AppResponsive.screenHorizontalPadding(context),
+        child: PivoteShimmer(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Row(
+              children: List.generate(_widths.length, (i) {
+                return Container(
+                  width: _widths[i],
+                  height: 36,
+                  margin: EdgeInsets.only(
+                    right: i < _widths.length - 1 ? AppSpacing.sm : 0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF16161F) : AppColors.lightBg2,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Grilla shimmer compatible con llamadas existentes.
 class LoadingShimmerList extends StatelessWidget {
   final int itemCount;
@@ -97,58 +148,123 @@ class LoadingShimmerList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      padding: AppResponsive.screenHorizontalPadding(context)
-          .add(const EdgeInsets.symmetric(vertical: 16)),
-      physics: const ClampingScrollPhysics(),
-      gridDelegate: AppResponsive.channelGridDelegate(context),
-      itemCount: itemCount,
-      itemBuilder: (context, index) => const _ChannelCardSkeleton(),
+    return PivoteShimmer(
+      child: GridView.builder(
+        padding: AppResponsive.screenHorizontalPadding(context)
+            .add(const EdgeInsets.symmetric(vertical: 16)),
+        physics: const ClampingScrollPhysics(),
+        gridDelegate: AppResponsive.channelGridDelegate(context),
+        itemCount: itemCount,
+        itemBuilder: (context, index) => _ChannelCardSkeleton(index: index),
+      ),
     );
   }
 }
 
-/// Esqueleto fiel de `ChannelCard` (escenario del logo + divisor + título/categoría).
+/// Esqueleto anatómico fiel de `ChannelCard` (escenario del logo + hairline + pie).
 class _ChannelCardSkeleton extends StatelessWidget {
-  const _ChannelCardSkeleton();
+  final int index;
+
+  const _ChannelCardSkeleton({this.index = 0});
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final titleWidth = switch (index % 3) {
+      0 => 104.0,
+      1 => 84.0,
+      _ => 94.0,
+    };
+    final subtitleWidth = index.isEven ? 58.0 : 48.0;
+
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
+        color: isDark ? const Color(0xFF0D0D13) : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppTheme.border(context)),
+        border: Border.all(
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.08)
+              : AppTheme.border(context),
+        ),
       ),
-      child: PivoteShimmer(
-        child: Column(
-          children: [
-            const Expanded(
-              child: Padding(
-                padding: EdgeInsets.all(18),
-                child: Center(
-                  child: PivoteShimmerBone(
-                    width: 68,
-                    height: 36,
-                    borderRadius: AppRadius.sm,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          if (isDark)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0.0, -0.78),
+                    radius: 1.0,
+                    colors: [
+                      V5Colors.violet500.withValues(alpha: 0.07),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
               ),
             ),
-            Divider(height: 1, thickness: 1, color: AppTheme.border(context)),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(12, 10, 12, 11),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PivoteShimmerBone(width: 96, height: 13, borderRadius: 6),
-                  SizedBox(height: 6),
-                  PivoteShimmerBone(width: 58, height: 10, borderRadius: 5),
-                ],
-              ),
+          PivoteShimmer(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: Container(
+                      width: 66,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF191924)
+                            : AppColors.lightBg2,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: isDark
+                      ? V5Colors.white.withValues(alpha: 0.08)
+                      : AppTheme.border(context),
+                ),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+                  color: isDark
+                      ? const Color(0x8809090D)
+                      : AppColors.lightBg1.withValues(alpha: 0.85),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PivoteShimmerBone(
+                        width: titleWidth,
+                        height: 12.5,
+                        borderRadius: 5,
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          PivoteShimmerBone(
+                            width: subtitleWidth,
+                            height: 9.5,
+                            borderRadius: 4,
+                          ),
+                          const Spacer(),
+                          const PivoteShimmerBone(
+                            height: 10,
+                            isCircle: true,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -169,19 +285,20 @@ class PivoteChannelGridSkeleton extends StatelessWidget {
         spacing: 12,
       ),
       delegate: SliverChildBuilderDelegate(
-        (context, index) => const _ChannelCardSkeleton(),
+        (context, index) => _ChannelCardSkeleton(index: index),
         childCount: itemCount,
       ),
     );
   }
 }
 
-/// Skeleton horizontal fiel al `MatchesHero` mientras cargan los partidos.
+/// Skeleton horizontal sincronizado fiel al `MatchesHero` mientras cargan los partidos.
 class PivoteMatchesHeroSkeleton extends StatelessWidget {
   const PivoteMatchesHeroSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final cardWidth = AppResponsive.heroCardWidth(context);
     final hPad = AppResponsive.screenHorizontalPadding(context);
 
@@ -194,9 +311,15 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
           child: const PivoteShimmer(
             child: Row(
               children: [
-                PivoteShimmerBone(width: 4, height: 18, borderRadius: 4),
+                PivoteShimmerBone(width: 3.5, height: 17, borderRadius: 4),
                 SizedBox(width: 10),
-                PivoteShimmerBone(width: 148, height: 18, borderRadius: 6),
+                PivoteShimmerBone(width: 144, height: 17, borderRadius: 6),
+                SizedBox(width: 8),
+                PivoteShimmerBone(
+                  width: 26,
+                  height: 18,
+                  borderRadius: AppRadius.pill,
+                ),
                 Spacer(),
                 PivoteShimmerBone(
                   width: 72,
@@ -212,7 +335,7 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
           height: 232,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
+            physics: const NeverScrollableScrollPhysics(),
             padding: hPad,
             itemCount: 2,
             separatorBuilder: (_, __) => const SizedBox(width: 14),
@@ -220,9 +343,15 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
               width: cardWidth,
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               decoration: BoxDecoration(
-                color: AppTheme.surface1(context),
+                color: isDark
+                    ? const Color(0xFF0D0D13)
+                    : AppTheme.surface1(context),
                 borderRadius: BorderRadius.circular(AppRadius.hero),
-                border: Border.all(color: AppTheme.border(context)),
+                border: Border.all(
+                  color: isDark
+                      ? V5Colors.white.withValues(alpha: 0.09)
+                      : AppTheme.border(context),
+                ),
               ),
               child: const PivoteShimmer(
                 child: Column(
@@ -236,9 +365,9 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
                         ),
                         SizedBox(width: 8),
                         PivoteShimmerBone(
-                          width: 132,
+                          width: 128,
                           height: 12,
-                          borderRadius: 6,
+                          borderRadius: 5,
                         ),
                         Spacer(),
                         PivoteShimmerBone(
@@ -254,28 +383,38 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
                       children: [
                         Column(
                           children: [
-                            PivoteShimmerBone(height: 50, isCircle: true),
-                            SizedBox(height: 8),
+                            PivoteShimmerBone(height: 52, isCircle: true),
+                            SizedBox(height: 9),
                             PivoteShimmerBone(
-                              width: 64,
-                              height: 12,
-                              borderRadius: 6,
+                              width: 66,
+                              height: 11.5,
+                              borderRadius: 5,
                             ),
                           ],
                         ),
-                        PivoteShimmerBone(
-                          width: 68,
-                          height: 36,
-                          borderRadius: 10,
+                        Column(
+                          children: [
+                            PivoteShimmerBone(
+                              width: 68,
+                              height: 36,
+                              borderRadius: 10,
+                            ),
+                            SizedBox(height: 6),
+                            PivoteShimmerBone(
+                              width: 42,
+                              height: 10,
+                              borderRadius: 4,
+                            ),
+                          ],
                         ),
                         Column(
                           children: [
-                            PivoteShimmerBone(height: 50, isCircle: true),
-                            SizedBox(height: 8),
+                            PivoteShimmerBone(height: 52, isCircle: true),
+                            SizedBox(height: 9),
                             PivoteShimmerBone(
-                              width: 64,
-                              height: 12,
-                              borderRadius: 6,
+                              width: 66,
+                              height: 11.5,
+                              borderRadius: 5,
                             ),
                           ],
                         ),
@@ -285,7 +424,7 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
                     PivoteShimmerBone(
                       width: double.infinity,
                       height: 38,
-                      borderRadius: AppRadius.sm,
+                      borderRadius: 12,
                     ),
                   ],
                 ),
@@ -615,19 +754,25 @@ class PivoteHistorySkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton para la guía EPG en `PlayerScreen`.
+/// Skeleton anatómico para la guía EPG en `PlayerScreen` (Pivote v5.0).
 class PivoteProgramGuideSkeleton extends StatelessWidget {
   const PivoteProgramGuideSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppTheme.border(context)),
+        color: isDark ? const Color(0xFF0E0E14) : AppTheme.surface1(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.09)
+              : AppTheme.border(context),
+        ),
       ),
       child: const PivoteShimmer(
         child: Column(
@@ -635,22 +780,40 @@ class PivoteProgramGuideSkeleton extends StatelessWidget {
           children: [
             Row(
               children: [
-                PivoteShimmerBone(
-                  width: 64,
-                  height: 20,
-                  borderRadius: AppRadius.pill,
-                ),
+                PivoteShimmerBone(width: 28, height: 28, borderRadius: 8),
                 SizedBox(width: 10),
-                PivoteShimmerBone(width: 112, height: 13, borderRadius: 6),
+                PivoteShimmerBone(width: 148, height: 14, borderRadius: 5),
+                Spacer(),
+                PivoteShimmerBone(height: 24, isCircle: true),
+              ],
+            ),
+            SizedBox(height: 16),
+            Row(
+              children: [
+                PivoteShimmerBone(width: 92, height: 22, borderRadius: 7),
+                SizedBox(width: 10),
+                Expanded(
+                  child: PivoteShimmerBone(height: 13.5, borderRadius: 5),
+                ),
               ],
             ),
             SizedBox(height: 12),
-            PivoteShimmerBone(width: 210, height: 15, borderRadius: 6),
-            SizedBox(height: 8),
-            PivoteShimmerBone(
-              width: double.infinity,
-              height: 6,
-              borderRadius: AppRadius.pill,
+            Row(
+              children: [
+                PivoteShimmerBone(width: 56, height: 22, borderRadius: 7),
+                SizedBox(width: 10),
+                Expanded(
+                  child: PivoteShimmerBone(height: 12.5, borderRadius: 5),
+                ),
+              ],
+            ),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                PivoteShimmerBone(width: 56, height: 22, borderRadius: 7),
+                SizedBox(width: 10),
+                PivoteShimmerBone(width: 164, height: 12.5, borderRadius: 5),
+              ],
             ),
           ],
         ),
