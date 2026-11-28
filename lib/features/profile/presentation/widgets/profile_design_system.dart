@@ -9,30 +9,40 @@ import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
-/// Adaptador delgado conectado directamente a `AppTheme` (paleta estricta de 3 colores).
+/// Paleta adaptativa de la sección Perfil conectada a Pivote v5.0
+/// (Obsidiana pura + acento violeta en oscuro; limpio y nítido en claro).
 class ProfilePalette {
   final bool isDark;
   final Color bg;
   final Color card;
+  final Color cardElevated;
   final Color cardPressed;
   final Color border;
+  final Color borderStrong;
+  final Color divider;
   final Color iconBox;
   final Color text;
+  final Color textSecondary;
   final Color muted;
   final Color chevron;
   final Color switchOff;
   final Color switchOn;
   final Color switchThumbOn;
   final Color accent;
+  final Color accentSoft;
   final Color primaryBtnBg;
   final Color primaryBtnText;
   final Color danger;
   final Color dangerBg;
   final Color dangerBorder;
+  final Color emerald;
+  final Color emeraldBg;
   final Color avatarPlaceholderBg;
   final List<BoxShadow> cardShadow;
 
@@ -40,50 +50,94 @@ class ProfilePalette {
     required this.isDark,
     required this.bg,
     required this.card,
+    required this.cardElevated,
     required this.cardPressed,
     required this.border,
+    required this.borderStrong,
+    required this.divider,
     required this.iconBox,
     required this.text,
+    required this.textSecondary,
     required this.muted,
     required this.chevron,
     required this.switchOff,
     required this.switchOn,
     required this.switchThumbOn,
     required this.accent,
+    required this.accentSoft,
     required this.primaryBtnBg,
     required this.primaryBtnText,
     required this.danger,
     required this.dangerBg,
     required this.dangerBorder,
+    required this.emerald,
+    required this.emeraldBg,
     required this.avatarPlaceholderBg,
     required this.cardShadow,
   });
 
   factory ProfilePalette.of(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
-    final danger = AppTheme.danger(context);
+    if (isDark) {
+      return ProfilePalette(
+        isDark: true,
+        bg: V5Colors.canvas,
+        card: const Color(0xFF0B0B11),
+        cardElevated: const Color(0xFF12121A),
+        cardPressed: const Color(0xFF171722),
+        border: const Color(0x16FFFFFF),
+        borderStrong: const Color(0x26FFFFFF),
+        divider: const Color(0x10FFFFFF),
+        iconBox: const Color(0xFF14141D),
+        text: V5Colors.white,
+        textSecondary: V5Colors.textModalBody,
+        muted: V5Colors.textMuted,
+        chevron: const Color(0xFF6B6B78),
+        switchOff: const Color(0xFF1E1E28),
+        switchOn: V5Colors.violet600,
+        switchThumbOn: V5Colors.white,
+        accent: V5Colors.violet400,
+        accentSoft: V5Colors.violet500.withValues(alpha: 0.14),
+        primaryBtnBg: V5Colors.ctaBg,
+        primaryBtnText: V5Colors.ctaText,
+        danger: V5Colors.error400,
+        dangerBg: V5Colors.error500.withValues(alpha: 0.12),
+        dangerBorder: V5Colors.error400.withValues(alpha: 0.30),
+        emerald: V5Colors.emerald400,
+        emeraldBg: V5Colors.emerald500.withValues(alpha: 0.14),
+        avatarPlaceholderBg: const Color(0xFF151520),
+        cardShadow: const [],
+      );
+    }
 
+    final accent = AppTheme.accent(context);
+    final danger = AppTheme.danger(context);
     return ProfilePalette(
-      isDark: isDark,
+      isDark: false,
       bg: AppTheme.bg(context),
       card: AppTheme.surface1(context),
+      cardElevated: AppTheme.surface2(context),
       cardPressed: AppTheme.surface2(context),
       border: AppTheme.border(context),
+      borderStrong: AppTheme.borderStrong(context),
+      divider: AppTheme.border(context),
       iconBox: AppTheme.surface2(context),
       text: AppTheme.textPrimary(context),
-      muted: AppTheme.textSecondary(context),
+      textSecondary: AppTheme.textSecondary(context),
+      muted: AppTheme.textTertiary(context),
       chevron: AppTheme.textTertiary(context),
       switchOff: AppTheme.surface4(context),
       switchOn: accent,
-      switchThumbOn: onAccent,
+      switchThumbOn: Colors.white,
       accent: accent,
+      accentSoft: AppTheme.accentDim(context),
       primaryBtnBg: accent,
-      primaryBtnText: onAccent,
+      primaryBtnText: Colors.white,
       danger: danger,
       dangerBg: AppTheme.dangerDim(context),
-      dangerBorder: danger.withValues(alpha: isDark ? 0.35 : 0.28),
+      dangerBorder: danger.withValues(alpha: 0.28),
+      emerald: const Color(0xFF059669),
+      emeraldBg: const Color(0x1A059669),
       avatarPlaceholderBg: AppTheme.surface3(context),
       cardShadow: AppShadows.card(context),
     );
@@ -116,12 +170,6 @@ class ProfileSvgIcons {
   static const String about =
       '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 11v5M12 8v.01" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  static const String chevronRight =
-      '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-  static const String chevronLeft =
-      '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="#000" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
   static const String logout =
       '<svg viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 8l4 4-4 4M20 12H9" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -135,7 +183,8 @@ class ProfileSvgIcons {
   }
 }
 
-/// Contenedor estándar de subsecciones con atmósfera difuminada y sin rebote.
+/// Contenedor estándar de subsecciones de Perfil v5.0 con atmósfera violeta
+/// en modo oscuro y fondo nítido en modo claro, sin pull-to-refresh.
 class ProfileSubsectionScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -154,49 +203,53 @@ class ProfileSubsectionScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ProfilePalette.of(context);
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final hPad = AppResponsive.horizontalPadding(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      body: PivoteAmbientBackdrop(
-        child: GestureDetector(
-          onTap: () => FocusScope.of(context).unfocus(),
-          behavior: HitTestBehavior.translucent,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                physics: const ClampingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  hPad,
-                  topPad + 6,
-                  hPad,
-                  math.max(28, bottomPad + 24),
-                ),
-                children: [
-                  PivoteSubHeader(
-                    title: title,
-                    subtitle: subtitle,
-                    onBack: onBack,
-                    trailing: trailing,
-                  ),
-                  ...children,
-                ],
-              ),
+    final bodyContent = GestureDetector(
+      onTap: () => FocusScope.of(context).unfocus(),
+      behavior: HitTestBehavior.translucent,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              topPad + 10,
+              hPad,
+              math.max(32, bottomPad + 28),
             ),
+            children: [
+              ProfileSubHeader(
+                title: title,
+                subtitle: subtitle,
+                onBack: onBack,
+                trailing: trailing,
+              ),
+              ...children,
+            ],
           ),
         ),
       ),
     );
+
+    return Scaffold(
+      backgroundColor: pal.bg,
+      body: pal.isDark
+          ? V5AtmosphereBackdrop(child: bodyContent)
+          : PivoteAmbientBackdrop(child: bodyContent),
+    );
   }
 }
 
-/// Alias retrocompatible hacia `PivoteSubHeader`.
+/// Encabezado refinado v5.0 para todas las subsecciones de Perfil.
 class ProfileSubHeader extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final VoidCallback? onBack;
   final Widget? trailing;
   final bool showBackButton;
@@ -204,6 +257,7 @@ class ProfileSubHeader extends StatelessWidget {
   const ProfileSubHeader({
     super.key,
     required this.title,
+    this.subtitle,
     this.onBack,
     this.trailing,
     this.showBackButton = true,
@@ -211,16 +265,83 @@ class ProfileSubHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PivoteSubHeader(
-      title: title,
-      onBack: onBack,
-      trailing: trailing,
-      showBackButton: showBackButton,
+    final pal = ProfilePalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (showBackButton) ...[
+            ApplePressable(
+              scaleDownFactor: 0.92,
+              borderRadius: BorderRadius.circular(13),
+              onTap: onBack ?? () => Navigator.of(context).maybePop(),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: pal.isDark
+                      ? const Color(0xFF111118)
+                      : pal.card,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: pal.border),
+                  boxShadow: pal.cardShadow,
+                ),
+                alignment: Alignment.center,
+                child: V5VectorIcon(
+                  kind: V5IconKind.chevronLeft,
+                  size: 19,
+                  strokeWidth: 2.0,
+                  color: pal.text,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V5Typography.sans(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    height: 1.12,
+                    color: pal.text,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: V5Typography.sans(
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w400,
+                      color: pal.muted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 10),
+            trailing!,
+          ],
+        ],
+      ),
     );
   }
 }
 
-/// Título de sección unificado (delega a `PivoteSectionHeader` estilo MatchesHero).
+/// Título de sección minimalista Pivote v5.0.
 class ProfileSectionTitle extends StatelessWidget {
   final String text;
   final bool first;
@@ -233,14 +354,24 @@ class ProfileSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ProfilePalette.of(context);
     return Padding(
-      padding: EdgeInsets.only(top: first ? 4 : 22, bottom: 10),
-      child: PivoteSectionHeader(title: text),
+      padding: EdgeInsets.only(top: first ? 2 : 24, bottom: 10, left: 2),
+      child: Text(
+        text.toUpperCase(),
+        style: V5Typography.mono(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.9,
+          color: pal.muted,
+        ),
+      ),
     );
   }
 }
 
-/// Tarjeta de grupo difuminada estilo MatchesHero con divisores 1px.
+/// Tarjeta de grupo Pivote v5.0 en obsidiana con borde translúcido de precisión
+/// y divisores sutiles.
 class ProfileGroupCard extends StatelessWidget {
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
@@ -257,38 +388,75 @@ class ProfileGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.lg,
-      glowColor: glowColor,
-      glowAlignment: const Alignment(-0.85, -0.8),
-      glowOpacity: highlighted ? 1.15 : 0.58,
-      highlighted: highlighted,
-      padding: padding ?? EdgeInsets.zero,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final pal = ProfilePalette.of(context);
+    final effectiveGlow = glowColor ?? pal.accent;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: pal.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: highlighted
+              ? effectiveGlow.withValues(alpha: pal.isDark ? 0.30 : 0.26)
+              : pal.border,
+          width: 1,
+        ),
+        boxShadow: pal.cardShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          for (int i = 0; i < children.length; i++) ...[
-            children[i],
-            if (i < children.length - 1 && padding == null)
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: AppTheme.border(context),
+          if (highlighted && pal.isDark)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.85, -1.05),
+                      radius: 1.35,
+                      colors: [
+                        effectiveGlow.withValues(alpha: 0.14),
+                        effectiveGlow.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-          ],
+            ),
+          Padding(
+            padding: padding ?? EdgeInsets.zero,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < children.length; i++) ...[
+                  children[i],
+                  if (i < children.length - 1 && padding == null)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: pal.divider,
+                    ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Fila interactiva moderna dentro de un grupo.
+/// Fila interactiva moderna Pivote v5.0 dentro de un grupo.
 class ProfileGroupRow extends StatefulWidget {
   final Widget? leading;
   final String title;
   final String? subtitle;
   final String? valueText;
+  final Color? valueColor;
+  final Color? valueBgColor;
   final Widget? trailing;
   final bool showChevron;
   final bool isDanger;
@@ -301,6 +469,8 @@ class ProfileGroupRow extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.valueText,
+    this.valueColor,
+    this.valueBgColor,
     this.trailing,
     this.showChevron = false,
     this.isDanger = false,
@@ -317,6 +487,7 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ProfilePalette.of(context);
     final interactive = widget.onTap != null;
 
     return GestureDetector(
@@ -332,9 +503,7 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
           : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 110),
-        color: _pressed
-            ? AppTheme.surface2(context).withValues(alpha: 0.72)
-            : Colors.transparent,
+        color: _pressed ? pal.cardPressed : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13.5),
         child: Row(
           children: [
@@ -349,13 +518,11 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
                 children: [
                   Text(
                     widget.title,
-                    style: AppFont.primary(
-                      fontSize: 14.8,
-                      fontWeight: FontWeight.w700,
+                    style: V5Typography.sans(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: -0.2,
-                      color: widget.isDanger
-                          ? AppTheme.danger(context)
-                          : AppTheme.textPrimary(context),
+                      color: widget.isDanger ? pal.danger : pal.text,
                     ),
                   ),
                   if (widget.subtitle != null &&
@@ -363,11 +530,11 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
                     const SizedBox(height: 2.5),
                     Text(
                       widget.subtitle!,
-                      style: AppFont.primary(
+                      style: V5Typography.sans(
                         fontSize: 12.2,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textTertiary(context),
-                        height: 1.35,
+                        fontWeight: FontWeight.w400,
+                        color: pal.muted,
+                        height: 1.38,
                       ),
                     ),
                   ],
@@ -378,18 +545,22 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
               const SizedBox(width: 8),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                    const EdgeInsets.symmetric(horizontal: 9.5, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.surface2(context),
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
-                  border: Border.all(color: AppTheme.border(context)),
+                  color: widget.valueBgColor ?? pal.cardElevated,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: widget.valueColor != null
+                        ? widget.valueColor!.withValues(alpha: 0.30)
+                        : pal.border,
+                  ),
                 ),
                 child: Text(
                   widget.valueText!,
-                  style: AppFont.primary(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textSecondary(context),
+                  style: V5Typography.sans(
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w600,
+                    color: widget.valueColor ?? pal.textSecondary,
                   ),
                 ),
               ),
@@ -399,11 +570,12 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
               widget.trailing!,
             ],
             if (widget.showChevron) ...[
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 19,
-                color: AppTheme.textTertiary(context),
+              const SizedBox(width: 7),
+              V5VectorIcon(
+                kind: V5IconKind.chevronRight,
+                size: 16,
+                strokeWidth: 1.9,
+                color: pal.chevron,
               ),
             ],
           ],
@@ -413,53 +585,72 @@ class _ProfileGroupRowState extends State<ProfileGroupRow> {
   }
 }
 
-/// Caja de icono 38x38 moderna con tinte suave y borde 1px.
+/// Caja de icono 36x36 estilo Pivote v5.0 (soporta [V5IconKind], [IconData] o SVG).
 class ProfileSettingIconBox extends StatelessWidget {
   final String? svgString;
   final IconData? icon;
+  final V5IconKind? v5Icon;
   final bool highlight;
+  final bool danger;
 
   const ProfileSettingIconBox({
     super.key,
     this.svgString,
     this.icon,
+    this.v5Icon,
     this.highlight = false,
+    this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
+    final pal = ProfilePalette.of(context);
+    final Color bg;
+    final Color border;
+    final Color fg;
+
+    if (danger) {
+      bg = pal.dangerBg;
+      border = pal.dangerBorder;
+      fg = pal.danger;
+    } else if (highlight) {
+      bg = pal.accentSoft;
+      border = pal.accent.withValues(alpha: 0.30);
+      fg = pal.accent;
+    } else {
+      bg = pal.iconBox;
+      border = pal.border;
+      fg = pal.isDark ? V5Colors.textLabel : pal.text;
+    }
+
     return Container(
-      width: 38,
-      height: 38,
+      width: 36,
+      height: 36,
       decoration: BoxDecoration(
-        color: highlight
-            ? AppTheme.accentDim(context)
-            : AppTheme.surface2(context),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
-          color: highlight
-              ? accent.withValues(alpha: 0.30)
-              : AppTheme.border(context),
-        ),
+        color: bg,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: border),
       ),
       alignment: Alignment.center,
-      child: icon != null
-          ? Icon(
-              icon,
-              size: 19,
-              color: highlight ? accent : AppTheme.textPrimary(context),
+      child: v5Icon != null
+          ? V5VectorIcon(
+              kind: v5Icon!,
+              size: 17.5,
+              strokeWidth: 1.85,
+              color: fg,
             )
-          : ProfileSvgIcons.svg(
-              svgString ?? ProfileSvgIcons.about,
-              size: 19,
-              color: highlight ? accent : AppTheme.textPrimary(context),
-            ),
+          : icon != null
+              ? Icon(icon, size: 18, color: fg)
+              : ProfileSvgIcons.svg(
+                  svgString ?? ProfileSvgIcons.about,
+                  size: 18,
+                  color: fg,
+                ),
     );
   }
 }
 
-/// Interruptor tipo píldora 50x30 sincronizado con el acento del tema.
+/// Interruptor tipo píldora 48x28 calibrado en Pivote v5.0.
 class ProfileSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -474,9 +665,7 @@ class ProfileSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
+    final pal = ProfilePalette.of(context);
 
     return Opacity(
       opacity: enabled ? 1.0 : 0.45,
@@ -488,37 +677,44 @@ class ProfileSwitch extends StatelessWidget {
               }
             : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          width: 50,
-          height: 30,
+          duration: const Duration(milliseconds: 210),
+          curve: V5Motion.springOut,
+          width: 48,
+          height: 28,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            color: value ? accent : AppTheme.surface4(context),
+            borderRadius: BorderRadius.circular(999),
+            color: value ? pal.switchOn : pal.switchOff,
+            border: Border.all(
+              color: value
+                  ? pal.accent.withValues(alpha: 0.45)
+                  : pal.border,
+              width: 1,
+            ),
             boxShadow: value
                 ? [
                     BoxShadow(
-                      color: accent.withValues(alpha: isDark ? 0.28 : 0.18),
-                      blurRadius: 10,
+                      color: V5Colors.violet500
+                          .withValues(alpha: pal.isDark ? 0.34 : 0.20),
+                      blurRadius: 12,
                       spreadRadius: -2,
                     ),
                   ]
                 : null,
           ),
           child: AnimatedAlign(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 210),
+            curve: V5Motion.springOut,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
-              width: 24,
-              height: 24,
+              width: 20,
+              height: 20,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: value ? onAccent : Colors.white,
+                color: value ? pal.switchThumbOn : const Color(0xFFD4D4DC),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.22),
+                    color: Colors.black.withValues(alpha: 0.25),
                     blurRadius: 4,
                     offset: const Offset(0, 1),
                   ),
@@ -534,13 +730,15 @@ class ProfileSwitch extends StatelessWidget {
 
 enum ProfileButtonVariant { primary, soft, danger }
 
-/// Botón de acción de ancho completo unificado (adapta Modo Claro y Oscuro).
+/// Botón de acción de ancho completo Pivote v5.0 (alto contraste blanco en
+/// oscuro para acciones primarias, obsidiana en soft y coral en danger).
 class ProfileActionButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final ProfileButtonVariant variant;
   final Widget? leadingIcon;
   final bool loading;
+  final EdgeInsetsGeometry padding;
 
   const ProfileActionButton({
     super.key,
@@ -549,13 +747,12 @@ class ProfileActionButton extends StatelessWidget {
     this.variant = ProfileButtonVariant.primary,
     this.leadingIcon,
     this.loading = false,
+    this.padding = const EdgeInsets.only(top: 16),
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
-    final danger = AppTheme.danger(context);
+    final pal = ProfilePalette.of(context);
 
     Color bgColor;
     Color textColor;
@@ -564,73 +761,86 @@ class ProfileActionButton extends StatelessWidget {
 
     switch (variant) {
       case ProfileButtonVariant.primary:
-        bgColor = accent;
-        textColor = onAccent;
+        bgColor = pal.primaryBtnBg;
+        textColor = pal.primaryBtnText;
         border = null;
-        boxShadow = AppShadows.glow(accent, alpha: 0.26);
+        boxShadow = pal.isDark
+            ? [
+                BoxShadow(
+                  color: V5Colors.white.withValues(alpha: 0.10),
+                  blurRadius: 18,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : AppShadows.glow(pal.accent, alpha: 0.22);
         break;
       case ProfileButtonVariant.soft:
-        bgColor = AppTheme.surface1(context);
-        textColor = AppTheme.textPrimary(context);
-        border = Border.all(color: AppTheme.border(context), width: 1);
-        boxShadow = AppShadows.card(context);
+        bgColor = pal.cardElevated;
+        textColor = pal.text;
+        border = Border.all(color: pal.borderStrong, width: 1);
+        boxShadow = pal.cardShadow;
         break;
       case ProfileButtonVariant.danger:
-        bgColor = AppTheme.dangerDim(context);
-        textColor = danger;
-        border = Border.all(color: danger.withValues(alpha: 0.34), width: 1);
+        bgColor = pal.dangerBg;
+        textColor = pal.danger;
+        border = Border.all(color: pal.dangerBorder, width: 1);
         boxShadow = null;
         break;
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: padding,
       child: ApplePressable(
         scaleDownFactor: 0.975,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(14),
         onTap: loading ? null : onTap,
-        child: Container(
-          width: double.infinity,
-          height: 50,
-          decoration: BoxDecoration(
-            color: bgColor,
-            boxShadow: boxShadow,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: border,
-          ),
-          alignment: Alignment.center,
-          child: loading
-              ? PivoteLoader(
-                  size: 20,
-                  strokeWidth: 2.3,
-                  color: textColor,
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (leadingIcon != null) ...[
-                      leadingIcon!,
-                      const SizedBox(width: 9),
-                    ],
-                    Text(
-                      label,
-                      style: AppFont.primary(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.15,
-                        color: textColor,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: onTap == null && !loading ? 0.5 : 1.0,
+          child: Container(
+            width: double.infinity,
+            height: 50,
+            decoration: BoxDecoration(
+              color: bgColor,
+              boxShadow: boxShadow,
+              borderRadius: BorderRadius.circular(14),
+              border: border,
+            ),
+            alignment: Alignment.center,
+            child: loading
+                ? PivoteLoader(
+                    size: 20,
+                    strokeWidth: 2.3,
+                    color: textColor,
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (leadingIcon != null) ...[
+                        leadingIcon!,
+                        const SizedBox(width: 9),
+                      ],
+                      Text(
+                        label,
+                        style: V5Typography.sans(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.15,
+                          color: textColor,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Avatar circular con anillo tonal de un solo acento (sin arcos multicolores).
+/// Avatar circular con anillo tonal violeta giratorio (respeta reducción de animaciones).
 class ProfileAvatarWithRing extends StatefulWidget {
   final double size;
   final Uint8List? avatarBytes;
@@ -641,7 +851,7 @@ class ProfileAvatarWithRing extends StatefulWidget {
 
   const ProfileAvatarWithRing({
     super.key,
-    this.size = 76,
+    this.size = 72,
     this.avatarBytes,
     this.imagePath,
     this.photoUrl,
@@ -662,7 +872,7 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 10),
+      duration: const Duration(seconds: 12),
     )..repeat();
   }
 
@@ -674,15 +884,15 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
+    final pal = ProfilePalette.of(context);
     final reduceAnimations = context.select<ThemeProvider, bool>(
       (p) => p.reduceAnimations,
     );
+    final disableSystem = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
-    if (reduceAnimations && _controller.isAnimating) {
+    if ((reduceAnimations || disableSystem) && _controller.isAnimating) {
       _controller.stop();
-    } else if (!reduceAnimations && !_controller.isAnimating) {
+    } else if (!reduceAnimations && !disableSystem && !_controller.isAnimating) {
       _controller.repeat();
     }
 
@@ -698,8 +908,8 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
       imageProvider = NetworkImage(widget.photoUrl!);
     }
 
-    final ringPad = widget.size >= 96 ? 3.0 : 2.4;
-    final gapPad = widget.size >= 96 ? 3.5 : 2.6;
+    final ringPad = widget.size >= 96 ? 2.8 : 2.2;
+    final gapPad = widget.size >= 96 ? 3.2 : 2.4;
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -714,14 +924,30 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: SweepGradient(
-                colors: [
-                  accent,
-                  accent.withValues(alpha: isDark ? 0.28 : 0.22),
-                  accent.withValues(alpha: isDark ? 0.72 : 0.65),
-                  accent,
-                ],
+                colors: pal.isDark
+                    ? const [
+                        V5Colors.violet400,
+                        Color(0x457E22CE),
+                        V5Colors.violet500,
+                        V5Colors.violet400,
+                      ]
+                    : [
+                        pal.accent,
+                        pal.accent.withValues(alpha: 0.22),
+                        pal.accent.withValues(alpha: 0.72),
+                        pal.accent,
+                      ],
                 transform: GradientRotation(angle),
               ),
+              boxShadow: pal.isDark
+                  ? [
+                      BoxShadow(
+                        color: V5Colors.violet500.withValues(alpha: 0.22),
+                        blurRadius: 16,
+                        spreadRadius: -4,
+                      ),
+                    ]
+                  : null,
             ),
             child: child,
           );
@@ -730,12 +956,12 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
           padding: EdgeInsets.all(gapPad),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: AppTheme.surface1(context),
+            color: pal.card,
           ),
           child: Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppTheme.surface2(context),
+              color: pal.avatarPlaceholderBg,
               image: imageProvider != null
                   ? DecorationImage(
                       image: imageProvider,
@@ -747,10 +973,10 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
             child: imageProvider == null
                 ? Text(
                     widget.fallbackInitial,
-                    style: AppFont.primary(
+                    style: V5Typography.sans(
                       fontSize: widget.size * 0.36,
-                      fontWeight: FontWeight.w800,
-                      color: accent,
+                      fontWeight: FontWeight.w700,
+                      color: pal.accent,
                     ),
                   )
                 : null,
@@ -761,7 +987,7 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
   }
 }
 
-/// Píldora moderna de estado de cuenta (Admin / VIP en acento de marca / Estándar neutro).
+/// Píldora moderna v5.0 de estado de plan (Admin / VIP / Estándar).
 class ProfilePlanBadge extends StatelessWidget {
   final bool isVip;
   final String? plan;
@@ -776,7 +1002,7 @@ class ProfilePlanBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
+    final pal = ProfilePalette.of(context);
     final normalizedPlan = (plan ?? '').trim().toLowerCase();
     final isAdmin = normalizedPlan == 'admin';
 
@@ -786,14 +1012,14 @@ class ProfilePlanBadge extends StatelessWidget {
           : (compact ? 'VIP' : 'Miembro VIP');
       return Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 11,
+          horizontal: compact ? 9.5 : 11,
           vertical: compact ? 3.5 : 4.5,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          color: AppTheme.accentDim(context),
+          borderRadius: BorderRadius.circular(999),
+          color: pal.accentSoft,
           border: Border.all(
-            color: accent.withValues(alpha: 0.42),
+            color: pal.accent.withValues(alpha: 0.36),
             width: 1,
           ),
         ),
@@ -803,17 +1029,18 @@ class ProfilePlanBadge extends StatelessWidget {
             if (!compact) ...[
               ProfileSvgIcons.svg(
                 ProfileSvgIcons.crown,
-                size: 13,
-                color: accent,
+                size: 12.5,
+                color: pal.accent,
               ),
               const SizedBox(width: 5),
             ],
             Text(
               label,
-              style: AppFont.mono(
-                fontSize: compact ? 11 : 11.5,
-                fontWeight: FontWeight.w800,
-                color: accent,
+              style: V5Typography.mono(
+                fontSize: compact ? 10.5 : 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: pal.accent,
               ),
             ),
           ],
@@ -823,22 +1050,521 @@ class ProfilePlanBadge extends StatelessWidget {
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 11,
+        horizontal: compact ? 9.5 : 11,
         vertical: compact ? 3.5 : 4.5,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface2(context),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: AppTheme.border(context), width: 1),
+        color: pal.cardElevated,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: pal.border, width: 1),
       ),
       child: Text(
         compact ? 'Estándar' : 'Plan Estándar',
-        style: AppFont.primary(
-          fontSize: compact ? 11.5 : 12,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.textSecondary(context),
+        style: V5Typography.sans(
+          fontSize: compact ? 11 : 11.8,
+          fontWeight: FontWeight.w600,
+          color: pal.textSecondary,
         ),
       ),
+    );
+  }
+}
+
+// ─── Bottom Sheets Modernos de Pivote v5.0 para Perfil ───────────────────────
+
+/// Presenta un Bottom Sheet Pivote v5.0 en obsidiana con resplandor radial
+/// superior, manija superior, soporte de teclado y cierre limpio.
+Future<T?> showV5ProfileSheet<T>({
+  required BuildContext context,
+  required String title,
+  String? subtitle,
+  V5IconKind? v5Icon,
+  IconData? icon,
+  bool isDanger = false,
+  bool padForKeyboard = false,
+  required Widget Function(BuildContext sheetContext) builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.72),
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheetCtx) {
+      final pal = ProfilePalette.of(sheetCtx);
+      final media = MediaQuery.of(sheetCtx);
+      final glowColor = isDanger ? pal.danger : pal.accent;
+      final bottomInset = padForKeyboard ? media.viewInsets.bottom : 0.0;
+
+      return AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 520,
+              maxHeight: media.size.height * 0.88,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: pal.isDark ? V5Colors.modalBg : pal.card,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+                border: Border(
+                  top: BorderSide(
+                    color: pal.isDark ? V5Colors.modalBorder : pal.border,
+                    width: 1,
+                  ),
+                  left: BorderSide(
+                    color: pal.isDark
+                        ? V5Colors.white.withValues(alpha: 0.08)
+                        : pal.border,
+                    width: 1,
+                  ),
+                  right: BorderSide(
+                    color: pal.isDark
+                        ? V5Colors.white.withValues(alpha: 0.08)
+                        : pal.border,
+                    width: 1,
+                  ),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: pal.isDark ? 0.65 : 0.16),
+                    blurRadius: 34,
+                    offset: const Offset(0, -8),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  if (pal.isDark)
+                    Positioned(
+                      top: -70,
+                      left: -30,
+                      right: -30,
+                      height: 170,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(0, -0.3),
+                              radius: 0.95,
+                              colors: [
+                                glowColor.withValues(alpha: 0.22),
+                                glowColor.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      12,
+                      20,
+                      math.max(24, media.padding.bottom + 18),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: pal.isDark
+                                  ? V5Colors.white.withValues(alpha: 0.18)
+                                  : pal.borderStrong,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (v5Icon != null || icon != null) ...[
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: isDanger
+                                      ? pal.dangerBg
+                                      : pal.accentSoft,
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                    color: isDanger
+                                        ? pal.dangerBorder
+                                        : pal.accent.withValues(alpha: 0.30),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: v5Icon != null
+                                    ? V5VectorIcon(
+                                        kind: v5Icon,
+                                        size: 19,
+                                        strokeWidth: 1.85,
+                                        color: glowColor,
+                                      )
+                                    : Icon(icon, size: 20, color: glowColor),
+                              ),
+                              const SizedBox(width: 13),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: V5Typography.sans(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.35,
+                                      color: pal.text,
+                                    ),
+                                  ),
+                                  if (subtitle != null &&
+                                      subtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 3.5),
+                                    Text(
+                                      subtitle,
+                                      style: V5Typography.sans(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.44,
+                                        color: pal.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ApplePressable(
+                              scaleDownFactor: 0.90,
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => Navigator.of(sheetCtx).pop(),
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: pal.isDark
+                                      ? V5Colors.white.withValues(alpha: 0.05)
+                                      : pal.cardElevated,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: pal.border),
+                                ),
+                                alignment: Alignment.center,
+                                child: V5VectorIcon(
+                                  kind: V5IconKind.close,
+                                  size: 15,
+                                  strokeWidth: 2.0,
+                                  color: pal.muted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        builder(sheetCtx),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Bottom Sheet de confirmación Pivote v5.0 (Cerrar sesión, Limpiar caché, etc.).
+Future<bool?> showV5ConfirmSheet({
+  required BuildContext context,
+  required String title,
+  required String message,
+  String confirmLabel = 'Confirmar',
+  String cancelLabel = 'Cancelar',
+  bool isDestructive = false,
+  V5IconKind? v5Icon,
+  IconData? icon,
+}) {
+  return showV5ProfileSheet<bool>(
+    context: context,
+    title: title,
+    subtitle: message,
+    v5Icon: v5Icon,
+    icon: icon,
+    isDanger: isDestructive,
+    builder: (ctx) {
+      final pal = ProfilePalette.of(ctx);
+      return Row(
+        children: [
+          Expanded(
+            child: ApplePressable(
+              scaleDownFactor: 0.96,
+              borderRadius: BorderRadius.circular(13),
+              onTap: () => Navigator.pop(ctx, false),
+              child: Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  color: pal.cardElevated,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: pal.borderStrong),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  cancelLabel,
+                  style: V5Typography.sans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: pal.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ApplePressable(
+              scaleDownFactor: 0.96,
+              borderRadius: BorderRadius.circular(13),
+              onTap: () {
+                HapticFeedback.mediumImpact();
+                Navigator.pop(ctx, true);
+              },
+              child: Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isDestructive ? pal.danger : pal.primaryBtnBg,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  confirmLabel,
+                  style: V5Typography.sans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isDestructive ? Colors.white : pal.primaryBtnText,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Bottom Sheet informativo Pivote v5.0 (un solo botón de cierre).
+Future<void> showV5InfoSheet({
+  required BuildContext context,
+  required String title,
+  required String message,
+  String buttonLabel = 'Entendido',
+  V5IconKind? v5Icon,
+  IconData? icon,
+}) {
+  return showV5ProfileSheet<void>(
+    context: context,
+    title: title,
+    subtitle: message,
+    v5Icon: v5Icon ?? V5IconKind.infoCircle,
+    icon: icon,
+    builder: (ctx) => ProfileActionButton(
+      label: buttonLabel,
+      padding: EdgeInsets.zero,
+      onTap: () => Navigator.pop(ctx),
+    ),
+  );
+}
+
+/// Bottom Sheet para confirmar contraseña actual con soporte de teclado y
+/// toggle de visibilidad.
+Future<String?> showV5PasswordSheet({
+  required BuildContext context,
+  required String title,
+  required String subtitle,
+  String hintText = 'Contraseña actual',
+  String confirmLabel = 'Confirmar',
+}) {
+  return showV5ProfileSheet<String>(
+    context: context,
+    title: title,
+    subtitle: subtitle,
+    v5Icon: V5IconKind.lock,
+    padForKeyboard: true,
+    builder: (ctx) => _V5PasswordSheetBody(
+      hintText: hintText,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _V5PasswordSheetBody extends StatefulWidget {
+  final String hintText;
+  final String confirmLabel;
+
+  const _V5PasswordSheetBody({
+    required this.hintText,
+    required this.confirmLabel,
+  });
+
+  @override
+  State<_V5PasswordSheetBody> createState() => _V5PasswordSheetBodyState();
+}
+
+class _V5PasswordSheetBodyState extends State<_V5PasswordSheetBody> {
+  final TextEditingController _ctrl = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _ctrl.text.trim();
+    if (value.isEmpty) return;
+    Navigator.pop(context, value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = ProfilePalette.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 50,
+          decoration: BoxDecoration(
+            color: pal.isDark ? V5Colors.fieldBg : pal.cardElevated,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: pal.borderStrong),
+          ),
+          padding: const EdgeInsets.only(left: 14, right: 6),
+          child: Row(
+            children: [
+              V5VectorIcon(
+                kind: V5IconKind.lock,
+                size: 16.5,
+                strokeWidth: 1.8,
+                color: pal.muted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
+                  cursorColor: pal.accent,
+                  style: V5Typography.sans(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: pal.text,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: widget.hintText,
+                    hintStyle: V5Typography.sans(
+                      fontSize: 14,
+                      color: pal.muted,
+                    ),
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _obscure = !_obscure);
+                },
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Center(
+                    child: V5VectorIcon(
+                      kind: _obscure ? V5IconKind.eyeOff : V5IconKind.eye,
+                      size: 18,
+                      color: pal.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: ApplePressable(
+                scaleDownFactor: 0.96,
+                borderRadius: BorderRadius.circular(13),
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: pal.cardElevated,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: pal.borderStrong),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Cancelar',
+                    style: V5Typography.sans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: pal.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ApplePressable(
+                scaleDownFactor: 0.96,
+                borderRadius: BorderRadius.circular(13),
+                onTap: _submit,
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: pal.primaryBtnBg,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    widget.confirmLabel,
+                    style: V5Typography.sans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: pal.primaryBtnText,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -6,13 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/notification_service.dart';
-import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class NotificationsSettingsScreen extends StatefulWidget {
   const NotificationsSettingsScreen({super.key});
@@ -80,44 +78,43 @@ class _NotificationsSettingsScreenState
       'Desactivado',
     ];
 
-    final chosen = await AppDialogs.showModal<String>(
+    final chosen = await showV5ProfileSheet<String>(
       context: context,
-      child: Builder(
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const PivoteSheetHeader(
-                  title: 'Horario silencioso',
-                  subtitle: 'Silenciá alertas durante tu descanso',
-                  icon: Icons.bedtime_outlined,
-                ),
-                const SizedBox(height: 16),
-                ProfileGroupCard(
-                  children: [
-                    for (final opt in options)
-                      ProfileGroupRow(
-                        title: opt,
-                        trailing: _quietHours == opt
-                            ? Icon(
-                                Icons.check_circle_rounded,
-                                size: 20,
-                                color: AppTheme.accent(ctx),
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(ctx, opt),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      title: 'Horario silencioso',
+      subtitle: 'Silenciá alertas automáticamente durante tu descanso',
+      v5Icon: V5IconKind.bellOff,
+      builder: (ctx) {
+        final pal = ProfilePalette.of(ctx);
+        return ProfileGroupCard(
+          children: [
+            for (final opt in options)
+              ProfileGroupRow(
+                title: opt,
+                trailing: _quietHours == opt
+                    ? Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: pal.accentSoft,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: pal.accent.withValues(alpha: 0.40),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: V5VectorIcon(
+                          kind: V5IconKind.check,
+                          size: 13,
+                          strokeWidth: 2.2,
+                          color: pal.accent,
+                        ),
+                      )
+                    : null,
+                onTap: () => Navigator.pop(ctx, opt),
+              ),
+          ],
+        );
+      },
     );
 
     if (chosen != null && mounted) {
@@ -148,7 +145,7 @@ class _NotificationsSettingsScreenState
 
     return ProfileSubsectionScaffold(
       title: 'Notificaciones',
-      subtitle: 'Control de avisos y alertas',
+      subtitle: 'Control de avisos deportivos y descanso',
       children: [
         AppAnimations.staggeredSlideIn(
           index: 0,
@@ -247,7 +244,11 @@ class _NotificationsSettingsScreenState
               ProfileGroupCard(
                 children: [
                   ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      v5Icon: V5IconKind.bellOff,
+                    ),
                     title: 'Horario silencioso',
+                    subtitle: 'Pausa automática de avisos',
                     valueText: _quietHours,
                     showChevron: true,
                     onTap: _pickQuietHours,

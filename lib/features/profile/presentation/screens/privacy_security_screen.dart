@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class PrivacySecurityScreen extends StatefulWidget {
   const PrivacySecurityScreen({super.key});
@@ -56,58 +55,59 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       currentDevice?.id ?? user?.deviceId,
     );
 
-    AppDialogs.showModal<void>(
+    showV5ProfileSheet<void>(
       context: context,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PivoteSheetHeader(
-                title: 'Dispositivos autorizados',
-                subtitle: 'Uso actual: $linkedCount / $maxDevices dispositivo${maxDevices == 1 ? '' : 's'}',
-                icon: Icons.devices_rounded,
-              ),
-              const SizedBox(height: 16),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.smartphone_rounded,
-                      highlight: true,
-                    ),
-                    title: deviceTitle,
-                    subtitle: 'ID: $shortId · Vinculado a tu cuenta',
-                    valueText: 'Actual',
+      title: 'Dispositivos autorizados',
+      subtitle:
+          'Uso actual: $linkedCount / $maxDevices dispositivo${maxDevices == 1 ? '' : 's'} habilitado${maxDevices == 1 ? '' : 's'}',
+      v5Icon: V5IconKind.devices,
+      builder: (ctx) {
+        final pal = ProfilePalette.of(ctx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ProfileGroupCard(
+              children: [
+                ProfileGroupRow(
+                  leading: const ProfileSettingIconBox(
+                    icon: Icons.smartphone_rounded,
+                    highlight: true,
                   ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.shield_outlined,
-                    ),
-                    title: 'Cambio de dispositivo',
-                    subtitle:
-                        'Si cambiás de celular, pedí al administrador que resetee tu dispositivo.',
-                    valueText: '$linkedCount / $maxDevices',
+                  title: deviceTitle,
+                  subtitle: 'ID $shortId · Vinculado a tu cuenta',
+                  valueText: 'Actual',
+                  valueColor: pal.emerald,
+                  valueBgColor: pal.emeraldBg,
+                ),
+                ProfileGroupRow(
+                  leading: const ProfileSettingIconBox(
+                    v5Icon: V5IconKind.shield,
                   ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+                  title: 'Cambio de dispositivo',
+                  subtitle:
+                      'Si cambiás de celular, pedile al administrador que restablezca la vinculación.',
+                  valueText: '$linkedCount / $maxDevices',
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ProfileActionButton(
+              label: 'Entendido',
+              onTap: () => Navigator.pop(ctx),
+            ),
+          ],
+        );
+      },
     );
   }
 
   void _showRequestAccountRemovalInfo() {
-    AppDialogs.showAlert(
+    showV5InfoSheet(
       context: context,
       title: 'Baja de cuenta privada',
       message:
-          'Al ser una app con acceso privado administrado, la baja definitiva de cuentas se gestiona directamente con el administrador.',
-      type: AppDialogType.info,
+          'Al ser una aplicación con acceso privado administrado, la eliminación definitiva de la cuenta se solicita directamente con el administrador o desde Ayuda y soporte.',
+      v5Icon: V5IconKind.shield,
     );
   }
 
@@ -117,7 +117,8 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
     final maxDevices = user?.maxDispositivos ?? 1;
 
     return ProfileSubsectionScaffold(
-      title: 'Privacidad y seguridad',
+      title: 'Privacidad y dispositivos',
+      subtitle: 'Control de historial, contraseña y equipos vinculados',
       children: [
         AppAnimations.staggeredSlideIn(
           index: 0,
@@ -139,7 +140,7 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
                   ),
                   ProfileGroupRow(
                     title: 'Perfil privado',
-                    subtitle: 'Solo vos ves tus favoritos',
+                    subtitle: 'Mantener tus favoritos ocultos en sesiones compartidas',
                     onTap: () => _updatePref(
                       'privacy_private_profile',
                       !_privateProfile,
@@ -164,7 +165,11 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
               ProfileGroupCard(
                 children: [
                   ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      v5Icon: V5IconKind.lock,
+                    ),
                     title: 'Cambiar contraseña',
+                    subtitle: 'Actualizá tu clave de ingreso',
                     showChevron: true,
                     onTap: () {
                       Navigator.push(
@@ -176,7 +181,12 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
                     },
                   ),
                   ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      v5Icon: V5IconKind.devices,
+                      highlight: true,
+                    ),
                     title: 'Dispositivos autorizados',
+                    subtitle: 'Equipos con acceso habilitado a tu cuenta',
                     valueText:
                         '${user?.effectiveDevices.length ?? 0} / $maxDevices',
                     showChevron: true,

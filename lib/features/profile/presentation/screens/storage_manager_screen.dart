@@ -3,12 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class StorageManagerScreen extends StatefulWidget {
   const StorageManagerScreen({super.key});
@@ -57,45 +54,44 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
       ('Baja', 'Ahorro máximo de espacio'),
     ];
 
-    final chosen = await AppDialogs.showModal<String>(
+    final chosen = await showV5ProfileSheet<String>(
       context: context,
-      child: Builder(
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const PivoteSheetHeader(
-                  title: 'Calidad de descarga',
-                  subtitle: 'Elegí la calidad predeterminada',
-                  icon: Icons.high_quality_rounded,
-                ),
-                const SizedBox(height: 16),
-                ProfileGroupCard(
-                  children: [
-                    for (final (label, desc) in options)
-                      ProfileGroupRow(
-                        title: label,
-                        subtitle: desc,
-                        trailing: _downloadQuality == label
-                            ? Icon(
-                                Icons.check_circle_rounded,
-                                size: 20,
-                                color: AppTheme.accent(ctx),
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(ctx, label),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      title: 'Calidad de descarga',
+      subtitle: 'Elegí la calidad predeterminada para caché y recursos',
+      v5Icon: V5IconKind.sliders,
+      builder: (ctx) {
+        final pal = ProfilePalette.of(ctx);
+        return ProfileGroupCard(
+          children: [
+            for (final (label, desc) in options)
+              ProfileGroupRow(
+                title: label,
+                subtitle: desc,
+                trailing: _downloadQuality == label
+                    ? Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: pal.accentSoft,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: pal.accent.withValues(alpha: 0.40),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: V5VectorIcon(
+                          kind: V5IconKind.check,
+                          size: 13,
+                          strokeWidth: 2.2,
+                          color: pal.accent,
+                        ),
+                      )
+                    : null,
+                onTap: () => Navigator.pop(ctx, label),
+              ),
+          ],
+        );
+      },
     );
 
     if (chosen != null && mounted) {
@@ -106,15 +102,15 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
   }
 
   Future<void> _handleClearCache() async {
-    final confirmed = await AppDialogs.showConfirm(
+    final confirmed = await showV5ConfirmSheet(
       context: context,
       title: '¿Limpiar caché?',
       message:
-          'Se liberará el espacio temporal de imágenes y búfer de reproducción.',
+          'Se liberará el espacio temporal de imágenes y búfer de reproducción sin borrar tu cuenta ni favoritos.',
       confirmLabel: 'Limpiar caché',
       cancelLabel: 'Cancelar',
       isDestructive: true,
-      type: AppDialogType.warning,
+      v5Icon: V5IconKind.trash,
     );
 
     if (confirmed != true || !mounted) return;
@@ -134,8 +130,8 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
 
   Widget _buildSegmentDot(Color color) {
     return Container(
-      width: 11,
-      height: 11,
+      width: 10,
+      height: 10,
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
@@ -145,10 +141,10 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final segColor1 = accent;
-    final segColor2 = accent.withValues(alpha: 0.50);
-    final segColor3 = AppTheme.textTertiary(context);
+    final pal = ProfilePalette.of(context);
+    final segColor1 = pal.accent;
+    final segColor2 = pal.accent.withValues(alpha: 0.48);
+    final segColor3 = pal.muted;
 
     final totalFormatted =
         (_stats['formattedTotalSize'] as String?) ?? '0 B';
@@ -176,7 +172,7 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
 
     return ProfileSubsectionScaffold(
       title: 'Almacenamiento',
-      subtitle: 'Caché local y descargas',
+      subtitle: 'Caché local de logos, imágenes y recursos',
       children: [
         AppAnimations.staggeredSlideIn(
           index: 0,
@@ -194,31 +190,31 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
                       children: [
                         Text(
                           totalFormatted,
-                          style: AppFont.mono(
+                          style: V5Typography.mono(
                             fontSize: 32,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             letterSpacing: -0.7,
-                            color: AppTheme.textPrimary(context),
+                            color: pal.text,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           'en caché local',
-                          style: AppFont.primary(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textTertiary(context),
+                          style: V5Typography.sans(
+                            fontSize: 13.2,
+                            fontWeight: FontWeight.w500,
+                            color: pal.muted,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      borderRadius: BorderRadius.circular(999),
                       child: Container(
-                        height: 11,
+                        height: 9.5,
                         width: double.infinity,
-                        color: AppTheme.surface3(context),
+                        color: pal.cardElevated,
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             final maxW = constraints.maxWidth;
@@ -227,21 +223,21 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
                                 AnimatedContainer(
                                   duration: const Duration(milliseconds: 300),
                                   width: maxW * seg1,
-                                  height: 11,
+                                  height: 9.5,
                                   color: segColor1,
                                 ),
                                 const SizedBox(width: 2),
                                 AnimatedContainer(
                                   duration: const Duration(milliseconds: 300),
                                   width: maxW * seg2,
-                                  height: 11,
+                                  height: 9.5,
                                   color: segColor2,
                                 ),
                                 const SizedBox(width: 2),
                                 AnimatedContainer(
                                   duration: const Duration(milliseconds: 300),
                                   width: maxW * seg3,
-                                  height: 11,
+                                  height: 9.5,
                                   color: segColor3,
                                 ),
                               ],
@@ -276,12 +272,12 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ProfileSectionTitle('Descargas'),
+              const ProfileSectionTitle('Descargas y datos'),
               ProfileGroupCard(
                 children: [
                   ProfileGroupRow(
                     title: 'Solo con Wi-Fi',
-                    subtitle: 'Evitá consumir datos móviles',
+                    subtitle: 'Evitá consumir datos móviles al precargar recursos',
                     onTap: () => _toggleWifiOnly(!_wifiOnly),
                     trailing: ProfileSwitch(
                       value: _wifiOnly,

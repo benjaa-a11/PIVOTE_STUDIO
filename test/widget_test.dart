@@ -8,19 +8,25 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
 import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
+import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
 import 'package:pivote/features/preferences/data/services/country_catalog.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
+import 'package:pivote/features/profile/presentation/screens/about_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
+import 'package:pivote/features/profile/presentation/screens/profile_screen.dart';
+import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
@@ -722,6 +728,96 @@ void main() {
       expect(find.text('EN PAUSA'), findsNothing);
       expect(find.text('CONECTANDO'), findsNothing);
       expect(find.text('EN VIVO'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'Perfil, Ayuda y Acerca de v5.0 eliminan Actividad/Rango, recargas y duplicados',
+        (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeProvider>(
+              create: (_) => ThemeProvider(),
+            ),
+            ChangeNotifierProvider<UserProvider>(
+              create: (_) => UserProvider(),
+            ),
+            ChangeNotifierProvider<AppActivityService>(
+              create: (_) => AppActivityService(),
+            ),
+            ChangeNotifierProvider<FavoritesProvider>(
+              create: (_) => FavoritesProvider(),
+            ),
+            ChangeNotifierProvider<RadioProvider>(
+              create: (_) => RadioProvider(),
+            ),
+            ChangeNotifierProvider<SoccerPreferencesProvider>(
+              create: (_) => SoccerPreferencesProvider(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(390, 844),
+                disableAnimations: true,
+              ),
+              child: ProfileScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Perfil'), findsOneWidget);
+      expect(find.text('Mi suscripción'), findsOneWidget);
+      expect(find.byType(RefreshIndicator), findsNothing);
+      expect(find.text('Actividad y evolución'), findsNothing);
+      expect(find.text('Uso activo'), findsNothing);
+      expect(find.text('Sesiones'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: SupportScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Ayuda y soporte'), findsOneWidget);
+      expect(find.text('Diagnóstico de red'), findsNothing);
+      expect(find.text('Gestionar almacenamiento'), findsNothing);
+      expect(find.text('Herramientas rápidas'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: AboutScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Acerca de Pivote'), findsOneWidget);
+      expect(find.text('Versión 5.0'), findsOneWidget);
+      expect(find.text('Términos de servicio'), findsOneWidget);
+      expect(find.text('Política de privacidad'), findsOneWidget);
+      expect(find.text('Licencias de código abierto'), findsNothing);
+      expect(find.text('Ayuda y soporte'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
