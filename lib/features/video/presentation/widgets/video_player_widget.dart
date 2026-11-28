@@ -307,13 +307,32 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       }
     }
 
+    // Los manifiestos Twitch son firmados y pueden expirar: pedir uno nuevo al Worker.
+    if (_currentStream != null &&
+        _isTwitchChannelUrl(_currentStream!.url) &&
+        (_controller.tokenExpired ||
+            _controller.httpStatus == 401 ||
+            _controller.httpStatus == 403 ||
+            _controller.httpStatus == 404 ||
+            _controller.httpStatus == 410)) {
+      final lastRefresh = _tokenRefreshAt[_serverIndex];
+      final canRefresh = lastRefresh == null ||
+          DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
+      if (canRefresh) {
+        _tokenRefreshAt[_serverIndex] = DateTime.now();
+        await _playCurrentServer(forceRefresh: true);
+        return;
+      }
+    }
+
     // Si el error es de token expirado o HTTP 401/403 y este servidor provino de una página
     // resoluble, intentamos re-resolverlo en caliente antes de cambiar de servidor.
     if ((_controller.tokenExpired || _controller.httpStatus == 401 || _controller.httpStatus == 403) &&
         _currentStream != null &&
         !_isReResolvingCurrentServer &&
         !_currentStream!.isTokenized &&
-        !_currentStream!.hasDrm) {
+        !_currentStream!.hasDrm &&
+        !_isTwitchChannelUrl(_currentStream!.url)) {
       final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
       if (cleanUrl.toLowerCase().contains('.php') ||
           !StreamSource.isDirectMediaUrl(cleanUrl)) {
@@ -362,6 +381,18 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         _nextServer();
       }
     });
+  }
+
+  /// Acepta URLs públicas de canales Twitch, no páginas de VOD.
+  bool _isTwitchChannelUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        !{'twitch.tv', 'www.twitch.tv', 'm.twitch.tv'}.contains(uri.host.toLowerCase()) ||
+        uri.pathSegments.length != 1) {
+      return false;
+    }
+    return RegExp(r'^[a-zA-Z0-9_]{1,25}$').hasMatch(uri.pathSegments.single);
   }
 
   Future<void> _playCurrentServer({bool forceRefresh = false}) async {
@@ -441,6 +472,21 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         _isFailoverInProgress = true;
         _nextServer();
         return;
+      } finally {
+        if (!isStale()) _isResolvingSource = false;
+      }
+    } else if (_isTwitchChannelUrl(cleanInitialUrl)) {
+      // El Worker resuelve el token firmado y redirige al HLS maestro.
+      // ExoPlayer sigue el 302 y mantiene la selección adaptativa de calidad.
+      _isResolvingSource = true;
+      if (mounted) setState(() {});
+      try {
+        url = Uri.https(
+          'pivo-twitch.provip.workers.dev',
+          '/',
+          {'id': cleanInitialUrl},
+        ).toString();
+        headers.clear();
       } finally {
         if (!isStale()) _isResolvingSource = false;
       }
