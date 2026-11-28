@@ -269,39 +269,89 @@ void main() {
       );
     }
 
-    testWidgets('LoginScreen no muestra texto de acceso por invitación y valida campos',
+    testWidgets('LoginScreen v5.0 muestra diseño limpio en español, valida campos y abre recuperación',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const LoginScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Iniciá sesión'), findsOneWidget);
+      expect(find.text('Pivote'), findsOneWidget);
+      expect(find.text('Iniciar sesión'), findsNWidgets(2));
+      expect(find.text('Mantener sesión iniciada'), findsOneWidget);
       expect(find.textContaining('INVITACIÓN'), findsNothing);
-      expect(find.textContaining('invitación'), findsNothing);
+      expect(find.textContaining('Código de acceso'), findsNothing);
 
-      await tester.tap(find.text('Iniciar sesión'));
+      // Enviar vacío muestra errores inline claros en español
+      await tester.tap(find.text('Iniciar sesión').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Ingresá tu correo electrónico'), findsOneWidget);
-      expect(find.text('Ingresá tu contraseña'), findsOneWidget);
+      expect(find.text('Ingresa un correo electrónico válido.'), findsOneWidget);
+      expect(find.text('Ingresa tu contraseña para continuar.'), findsOneWidget);
+
+      // Abrir modal de recuperar contraseña
+      await tester.tap(find.text('¿Olvidaste tu contraseña?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recuperar contraseña'), findsOneWidget);
+      expect(find.text('Enviar enlace'), findsOneWidget);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recuperar contraseña'), findsNothing);
+
+      // Cambiar fluidamente a la vista Crear cuenta
+      await tester.tap(find.text('Crear cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Código de acceso'), findsOneWidget);
     });
 
-    testWidgets('SignUpScreen no muestra cartel de invitación y evalúa fortaleza de clave',
+    testWidgets('SignUpScreen v5.0 autoformatea código 3-4-4-4, evalúa clave y modal legal sin desbordes',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const SignUpScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Creá tu cuenta'), findsOneWidget);
+      expect(find.text('Pivote'), findsOneWidget);
+      expect(find.text('Crear cuenta'), findsNWidgets(2));
       expect(find.text('Pegar'), findsOneWidget);
+      expect(find.text('Datos personales'), findsOneWidget);
       expect(find.textContaining('REQUIERE CÓDIGO'), findsNothing);
-      expect(find.textContaining('INVITACIÓN'), findsNothing);
 
-      // Escribir contraseña fuerte actualiza el medidor en vivo
-      final fields = find.byType(TextFormField);
+      final fields = find.byType(TextField);
       expect(fields, findsNWidgets(5));
+
+      // Autoformateo 3-4-4-4 en mayúsculas
+      await tester.enterText(fields.at(0), 'pvtkjar6944kab6');
+      await tester.pumpAndSettle();
+      expect(find.text('PVT-KJAR-6944-KAB6'), findsOneWidget);
+      expect(find.bySemanticsLabel('Código válido'), findsOneWidget);
+
+      // Medidor de fortaleza de contraseña de 8 caracteres
+      await tester.enterText(fields.at(4), 'abc12');
+      await tester.pumpAndSettle();
+      expect(find.text('Corta'), findsOneWidget);
+      expect(find.text('Faltan 3 caracteres para el mínimo.'), findsOneWidget);
+
       await tester.enterText(fields.at(4), 'ClaveSegura2026!');
       await tester.pumpAndSettle();
+      expect(find.text('Fuerte'), findsOneWidget);
+      expect(find.text('Requisito de 8 caracteres cumplido.'), findsOneWidget);
 
-      expect(find.text('Contraseña fuerte'), findsOneWidget);
+      // Verificar responsividad extrema en pantalla angosta (320px) sin overflow
+      await tester.pumpWidget(
+        ChangeNotifierProvider<UserProvider>(
+          create: (_) => UserProvider(),
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 640),
+                disableAnimations: true,
+              ),
+              child: SignUpScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     test('PivoteShareChannel genera mensaje promocional con requisito de cuenta', () {

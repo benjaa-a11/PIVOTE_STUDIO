@@ -1,181 +1,152 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
+import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
-import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
-// ─── Paleta de Auth adaptativa a ambos temas (3 colores estrictos) ───────────
-class AuthPalette {
-  final bool isDark;
-  final Color scaffoldBg;
-  final Color panelBg;
-  final Color heroBg;
-  final Color heroBubble1;
-  final Color heroBubble2;
-  final Color text;
-  final Color textSecondary;
-  final Color muted;
-  final Color fieldBg;
-  final Color fieldFocusBg;
-  final Color fieldBorder;
-  final Color line;
-  final Color btnMainBg;
-  final Color btnMainPressed;
-  final Gradient? btnMainGradient;
-  final Color btnMainText;
-  final Color googleBtnBg;
-  final Color googleBtnBorder;
-  final Color googleBtnText;
-  final Color backBtnBg;
-  final Color backBtnIcon;
-  final Color linkColor;
+// ─── Formateador inteligente 3-4-4-4 para el Código de Acceso ────────────────
 
-  const AuthPalette({
-    required this.isDark,
-    required this.scaffoldBg,
-    required this.panelBg,
-    required this.heroBg,
-    required this.heroBubble1,
-    required this.heroBubble2,
-    required this.text,
-    required this.textSecondary,
-    required this.muted,
-    required this.fieldBg,
-    required this.fieldFocusBg,
-    required this.fieldBorder,
-    required this.line,
-    required this.btnMainBg,
-    required this.btnMainPressed,
-    this.btnMainGradient,
-    required this.btnMainText,
-    required this.googleBtnBg,
-    required this.googleBtnBorder,
-    required this.googleBtnText,
-    required this.backBtnBg,
-    required this.backBtnIcon,
-    required this.linkColor,
-  });
+/// Autoformatea el código en bloques `XXX-XXXX-XXXX-XXXX` (15 caracteres
+/// alfanuméricos en mayúsculas = 18 caracteres con guiones), preservando la
+/// posición natural del cursor al escribir, pegar o borrar.
+class V5AccessCodeFormatter extends TextInputFormatter {
+  const V5AccessCodeFormatter();
 
-  factory AuthPalette.of(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
+  static final RegExp validPattern = RegExp(
+    r'^[A-Z0-9]{3}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$',
+  );
 
-    if (isDark) {
-      return AuthPalette(
-        isDark: true,
-        scaffoldBg: AppColors.darkBg,
-        panelBg: AppColors.darkBg1,
-        heroBg: AppColors.darkBg,
-        heroBubble1: AppColors.darkAccent.withValues(alpha: 0.22),
-        heroBubble2: AppColors.darkAccent.withValues(alpha: 0.11),
-        text: AppColors.darkText,
-        textSecondary: AppColors.darkText2,
-        muted: AppColors.darkText3,
-        fieldBg: AppColors.darkBg2,
-        fieldFocusBg: AppColors.darkBg3,
-        fieldBorder: AppColors.darkBorder2,
-        line: AppColors.darkBorder,
-        btnMainBg: AppColors.darkAccent,
-        btnMainPressed: AppColors.accentStrong,
-        btnMainGradient: null,
-        btnMainText: AppColors.onDarkAccent,
-        googleBtnBg: AppColors.darkBg2,
-        googleBtnBorder: AppColors.darkBorder2,
-        googleBtnText: AppColors.darkText,
-        backBtnBg: AppColors.darkBg2,
-        backBtnIcon: AppColors.darkText,
-        linkColor: AppColors.darkAccent,
-      );
-    } else {
-      return AuthPalette(
-        isDark: false,
-        scaffoldBg: AppColors.lightBg,
-        panelBg: AppColors.lightBg1,
-        heroBg: AppColors.lightBg,
-        heroBubble1: AppColors.lightAccent.withValues(alpha: 0.14),
-        heroBubble2: AppColors.lightAccent.withValues(alpha: 0.08),
-        text: AppColors.lightText,
-        textSecondary: AppColors.lightText2,
-        muted: AppColors.lightText3,
-        fieldBg: AppColors.lightBg2,
-        fieldFocusBg: AppColors.lightBg1,
-        fieldBorder: AppColors.lightBorder,
-        line: AppColors.lightBorder,
-        btnMainBg: AppColors.lightAccent,
-        btnMainPressed: AppColors.lightAccentTint,
-        btnMainGradient: null,
-        btnMainText: AppColors.onLightAccent,
-        googleBtnBg: AppColors.lightBg1,
-        googleBtnBorder: AppColors.lightBorder,
-        googleBtnText: AppColors.lightText,
-        backBtnBg: AppColors.lightBg1,
-        backBtnIcon: AppColors.lightText,
-        linkColor: AppColors.lightAccent,
-      );
+  static bool isValidFormat(String value) => validPattern.hasMatch(value.trim());
+
+  static String formatRaw(String rawValue) {
+    final clean = rawValue
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final capped = clean.length > 15 ? clean.substring(0, 15) : clean;
+
+    final parts = <String>[];
+    if (capped.isNotEmpty) {
+      parts.add(capped.substring(0, math.min(3, capped.length)));
     }
+    if (capped.length > 3) {
+      parts.add(capped.substring(3, math.min(7, capped.length)));
+    }
+    if (capped.length > 7) {
+      parts.add(capped.substring(7, math.min(11, capped.length)));
+    }
+    if (capped.length > 11) {
+      parts.add(capped.substring(11, math.min(15, capped.length)));
+    }
+    return parts.join('-');
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var workingText = newValue.text;
+    var selectionEnd = newValue.selection.end;
+
+    // Si el usuario presionó Backspace justo detrás de un guion, borramos también
+    // el carácter alfanumérico anterior para que nunca quede trabado en el guion.
+    if (oldValue.text.length == newValue.text.length + 1 &&
+        oldValue.selection.isCollapsed &&
+        newValue.selection.isCollapsed &&
+        selectionEnd >= 0 &&
+        selectionEnd < oldValue.text.length &&
+        oldValue.text[selectionEnd] == '-' &&
+        selectionEnd > 0) {
+      workingText = workingText.substring(0, selectionEnd - 1) +
+          workingText.substring(selectionEnd);
+      selectionEnd -= 1;
+    }
+
+    final safeCursor = selectionEnd.clamp(0, workingText.length);
+    final beforeCursor = workingText.substring(0, safeCursor);
+    final alnumBeforeCursor = beforeCursor
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '')
+        .length
+        .clamp(0, 15);
+
+    final formatted = formatRaw(workingText);
+
+    // Mapear cantidad de caracteres alfanuméricos previos al índice exacto formateado
+    var nextCursor = 0;
+    var seenAlnum = 0;
+    while (nextCursor < formatted.length && seenAlnum < alnumBeforeCursor) {
+      if (formatted[nextCursor] != '-') {
+        seenAlnum++;
+      }
+      nextCursor++;
+    }
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: nextCursor),
+    );
   }
 }
 
-// ─── Controlador de sacudida sutil ante error de validación o credenciales ───
-class AuthShakeController {
+// ─── Animación sutil de vibración horizontal al fallar validación ─────────────
+
+class V5ShakeController {
   VoidCallback? _trigger;
 
   void shake() => _trigger?.call();
 }
 
-class AuthShakeWrapper extends StatefulWidget {
-  final AuthShakeController controller;
+class V5Shakeable extends StatefulWidget {
+  final V5ShakeController controller;
   final Widget child;
 
-  const AuthShakeWrapper({
+  const V5Shakeable({
     super.key,
     required this.controller,
     required this.child,
   });
 
   @override
-  State<AuthShakeWrapper> createState() => _AuthShakeWrapperState();
+  State<V5Shakeable> createState() => _V5ShakeableState();
 }
 
-class _AuthShakeWrapperState extends State<AuthShakeWrapper>
+class _V5ShakeableState extends State<V5Shakeable>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
 
   @override
   void initState() {
     super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    );
-    widget.controller._trigger = _runShake;
+    _anim = AnimationController(vsync: this, duration: V5Motion.shake);
+    widget.controller._trigger = _run;
   }
 
   @override
-  void didUpdateWidget(covariant AuthShakeWrapper oldWidget) {
+  void didUpdateWidget(covariant V5Shakeable oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller._trigger = null;
-      widget.controller._trigger = _runShake;
+      widget.controller._trigger = _run;
     }
   }
 
-  void _runShake() {
+  void _run() {
     if (!mounted) return;
-    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduceMotion) return;
+    final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (disable) return;
     _anim.forward(from: 0.0);
   }
 
   @override
   void dispose() {
-    if (widget.controller._trigger == _runShake) {
+    if (widget.controller._trigger == _run) {
       widget.controller._trigger = null;
     }
     _anim.dispose();
@@ -187,8 +158,12 @@ class _AuthShakeWrapperState extends State<AuthShakeWrapper>
     return AnimatedBuilder(
       animation: _anim,
       builder: (context, child) {
+        // Reproduce @keyframes fieldShake: 0, -3px (25%), +3px (50%), -3px (75%), 0 (100%)
         final t = _anim.value;
-        final dx = math.sin(t * math.pi * 6) * (1.0 - t) * 8.0;
+        double dx = 0.0;
+        if (t > 0.0 && t < 1.0) {
+          dx = -math.sin(t * math.pi * 4) * 3.0 * (1.0 - (t * 0.25));
+        }
         return Transform.translate(
           offset: Offset(dx, 0),
           child: child,
@@ -199,1232 +174,909 @@ class _AuthShakeWrapperState extends State<AuthShakeWrapper>
   }
 }
 
-// ─── Entrada escalonada fluida para elementos del formulario ─────────────────
-class AuthStaggeredEntrance extends StatelessWidget {
-  final Animation<double> parent;
-  final double start;
-  final double end;
-  final Widget child;
+// ─── Error inline animado por campo ──────────────────────────────────────────
 
-  const AuthStaggeredEntrance({
+class V5InlineErrorText extends StatelessWidget {
+  final String? errorText;
+  final EdgeInsetsGeometry padding;
+
+  const V5InlineErrorText({
     super.key,
-    required this.parent,
-    required this.start,
-    required this.end,
-    required this.child,
+    required this.errorText,
+    this.padding = const EdgeInsets.only(top: 6),
   });
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(
-      parent: parent,
-      curve: Interval(
-        start.clamp(0.0, 1.0),
-        end.clamp(0.0, 1.0),
-        curve: AppAnimations.appleSpringEase,
-      ),
-    );
-    final slide = Tween<Offset>(
-      begin: const Offset(0, 0.08),
-      end: Offset.zero,
-    ).animate(curved);
-
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: slide,
-        child: child,
-      ),
-    );
-  }
-}
-
-// ─── Stage Layout (Pantalla completa nativa, adaptativa) ─────────────────────
-class AuthStageLayout extends StatelessWidget {
-  final Widget card;
-  final VoidCallback? onBack;
-
-  const AuthStageLayout({
-    super.key,
-    required this.card,
-    this.onBack,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final topPadding = MediaQuery.paddingOf(context).top;
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            palette.isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness:
-            palette.isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: palette.panelBg,
-        systemNavigationBarIconBrightness:
-            palette.isDark ? Brightness.light : Brightness.dark,
-      ),
-      child: GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(),
-        behavior: HitTestBehavior.translucent,
-        child: Scaffold(
-          backgroundColor: palette.scaffoldBg,
-          resizeToAvoidBottomInset: true,
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      physics: const ClampingScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: 480,
-                            minHeight: constraints.maxHeight,
-                          ),
-                          child: IntrinsicHeight(
-                            child: card,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+    final hasError = errorText != null && errorText!.trim().isNotEmpty;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: V5Motion.springOut,
+      alignment: Alignment.topLeft,
+      child: !hasError
+          ? const SizedBox(width: double.infinity, height: 0)
+          : Padding(
+              padding: padding,
+              child: Text(
+                errorText!,
+                style: V5Typography.sans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  height: 1.35,
+                  color: V5Colors.error400,
                 ),
               ),
-
-              // Botón volver atrás con respuesta táctil y borde sutil
-              if (onBack != null)
-                Positioned(
-                  top: topPadding + 10,
-                  left: 16,
-                  child: _AuthBackButton(
-                    palette: palette,
-                    onTap: onBack!,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AuthBackButton extends StatefulWidget {
-  final AuthPalette palette;
-  final VoidCallback onTap;
-
-  const _AuthBackButton({
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  State<_AuthBackButton> createState() => _AuthBackButtonState();
-}
-
-class _AuthBackButtonState extends State<_AuthBackButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: () {
-        HapticFeedback.lightImpact();
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _pressed ? 0.91 : 1.0,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: widget.palette.backBtnBg.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(
-              color: widget.palette.fieldBorder,
-              width: 1,
             ),
-            boxShadow: AppShadows.card(context),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: widget.palette.backBtnIcon,
-            size: 17,
-          ),
-        ),
-      ),
     );
   }
 }
 
-// ─── Tarjeta / Contenedor principal adaptado a la pantalla ────────────────────
-class AuthCard extends StatelessWidget {
-  final Widget hero;
-  final Widget panel;
+// ─── Separador degradado ("Datos personales") ────────────────────────────────
 
-  const AuthCard({
+class V5GradientDivider extends StatelessWidget {
+  final String label;
+
+  const V5GradientDivider({
     super.key,
-    required this.hero,
-    required this.panel,
+    required this.label,
   });
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    return ColoredBox(
-      color: palette.heroBg,
-      child: Column(
-        mainAxisSize: MainAxisSize.max,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          hero,
-          Expanded(
-            child: panel,
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 1,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0x00FFFFFF),
+                  V5Colors.gradientLine,
+                  V5Colors.gradientLine,
+                ],
+                stops: [0.0, 0.5, 1.0],
+              ),
+            ),
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            label,
+            style: V5Typography.sans(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.3,
+              color: V5Colors.textMuted,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Container(
+            height: 1,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  V5Colors.gradientLine,
+                  V5Colors.gradientLine,
+                  Color(0x00FFFFFF),
+                ],
+                stops: [0.0, 0.5, 1.0],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-// ─── Hero con isotipo Pivote, luz ambiental viva y jerarquía ejecutiva ────────
-class AuthHero extends StatefulWidget {
-  final String title;
-  final String? subtitle;
-  final bool single;
+// ─── Campo de Código de Acceso (formato 3-4-4-4 + check esmeralda + Pegar) ───
 
-  const AuthHero({
+class V5AccessCodeField extends StatefulWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String? errorText;
+  final V5ShakeController shakeController;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onPasteCompleted;
+
+  const V5AccessCodeField({
     super.key,
-    required this.title,
-    this.subtitle,
-    this.single = false,
+    required this.controller,
+    required this.focusNode,
+    required this.shakeController,
+    this.errorText,
+    this.onChanged,
+    this.onSubmitted,
+    this.onPasteCompleted,
   });
 
   @override
-  State<AuthHero> createState() => _AuthHeroState();
+  State<V5AccessCodeField> createState() => _V5AccessCodeFieldState();
 }
 
-class _AuthHeroState extends State<AuthHero>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ambientCtrl;
+class _V5AccessCodeFieldState extends State<V5AccessCodeField> {
+  bool _hovered = false;
+  bool _focused = false;
+  bool _isValid = false;
 
   @override
   void initState() {
     super.initState();
-    _ambientCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4200),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduce) {
-      _ambientCtrl.stop();
-    } else if (!_ambientCtrl.isAnimating) {
-      _ambientCtrl.repeat(reverse: true);
-    }
+    _focused = widget.focusNode.hasFocus;
+    _isValid = V5AccessCodeFormatter.isValidFormat(widget.controller.text);
+    widget.focusNode.addListener(_onFocusChanged);
+    widget.controller.addListener(_onTextChanged);
   }
 
   @override
   void dispose() {
-    _ambientCtrl.dispose();
+    widget.focusNode.removeListener(_onFocusChanged);
+    widget.controller.removeListener(_onTextChanged);
     super.dispose();
   }
 
+  void _onFocusChanged() {
+    if (mounted) setState(() => _focused = widget.focusNode.hasFocus);
+  }
+
+  void _onTextChanged() {
+    final valid = V5AccessCodeFormatter.isValidFormat(widget.controller.text);
+    if (mounted && valid != _isValid) {
+      setState(() => _isValid = valid);
+    }
+  }
+
+  Future<void> _handlePastePressed() async {
+    unawaited(HapticFeedback.selectionClick());
+    try {
+      final clip = await Clipboard.getData(Clipboard.kTextPlain);
+      final raw = (clip?.text ?? '').trim();
+      final cleanAlnum = raw.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+
+      if (!mounted) return;
+
+      if (cleanAlnum.isNotEmpty) {
+        final formatted = V5AccessCodeFormatter.formatRaw(raw);
+        widget.controller.value = TextEditingValue(
+          text: formatted,
+          selection: TextSelection.collapsed(offset: formatted.length),
+        );
+        widget.onChanged?.call(formatted);
+        widget.onPasteCompleted?.call();
+        widget.focusNode.requestFocus();
+        V5Toast.show(
+          context,
+          'Código pegado desde el portapapeles.',
+          type: V5ToastType.info,
+        );
+      } else {
+        widget.focusNode.requestFocus();
+        V5Toast.show(
+          context,
+          'El portapapeles está vacío. Copia tu código de acceso primero.',
+          type: V5ToastType.info,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      widget.focusNode.requestFocus();
+      V5Toast.show(
+        context,
+        'No se pudo leer el portapapeles. Pega el código manualmente.',
+        type: V5ToastType.info,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final media = MediaQuery.of(context);
-    final topPadding = media.padding.top;
-    final screenHeight = media.size.height;
-    final accent = AppTheme.accent(context);
+    final hasError =
+        widget.errorText != null && widget.errorText!.trim().isNotEmpty;
+    final compact = MediaQuery.sizeOf(context).width < 380;
 
-    final visibleHeight = widget.single
-        ? (screenHeight * 0.255).clamp(192.0, 236.0)
-        : (screenHeight * 0.225).clamp(174.0, 212.0);
-    const bottomCurveOverlap = 28.0;
-    final totalHeight = topPadding + visibleHeight + bottomCurveOverlap;
+    final Color bgColor;
+    final Color borderColor;
+    final List<BoxShadow>? boxShadow;
 
-    return SizedBox(
-      height: totalHeight,
-      width: double.infinity,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned.fill(
-            child: ColoredBox(color: palette.heroBg),
+    if (hasError) {
+      bgColor = _focused ? V5Colors.fieldFocus : V5Colors.fieldBg;
+      borderColor = V5Colors.errorBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.errorRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_focused) {
+      bgColor = V5Colors.fieldFocus;
+      borderColor = _isValid ? V5Colors.validBorder : V5Colors.focusBorder;
+      boxShadow = [
+        BoxShadow(
+          color: _isValid ? V5Colors.validRing : V5Colors.focusRing,
+          spreadRadius: 3,
+          blurRadius: 0,
+        ),
+      ];
+    } else if (_isValid) {
+      bgColor = _hovered ? V5Colors.fieldHover : V5Colors.fieldBg;
+      borderColor = V5Colors.validBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.validRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_hovered) {
+      bgColor = V5Colors.fieldHover;
+      borderColor = V5Colors.fieldBorderHover;
+      boxShadow = null;
+    } else {
+      bgColor = V5Colors.fieldBg;
+      borderColor = V5Colors.fieldBorder;
+      boxShadow = null;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Código de acceso',
+          style: V5Typography.sans(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: V5Colors.textLabel,
           ),
-
-          // Halos ambientales vivos pero sutiles
-          AnimatedBuilder(
-            animation: _ambientCtrl,
-            builder: (context, _) {
-              final shift = (_ambientCtrl.value - 0.5) * 0.14;
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: Alignment(-0.78 + shift, 0.15 - shift),
-                          radius: 1.08,
-                          colors: [
-                            palette.heroBubble1,
-                            palette.heroBubble1.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.0, 0.74],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: Alignment(0.82 - shift, -0.35 + shift),
-                          radius: 0.98,
-                          colors: [
-                            palette.heroBubble2,
-                            palette.heroBubble2.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.0, 0.76],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-
-          // Contenido centrado (Isotipo compartido + Título + Subtítulo limpio)
-          Positioned(
-            top: topPadding + 10,
-            left: 26,
-            right: 26,
-            bottom: bottomCurveOverlap + 4,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Hero(
-                    tag: 'pivote_auth_brand_emblem',
-                    child: Container(
-                      width: widget.single ? 54 : 46,
-                      height: widget.single ? 54 : 46,
-                      padding: EdgeInsets.all(widget.single ? 12 : 10),
-                      decoration: BoxDecoration(
-                        color: palette.panelBg,
-                        borderRadius: BorderRadius.circular(
-                          widget.single ? 16 : 14,
-                        ),
-                        border: Border.all(
-                          color: accent.withValues(
-                            alpha: palette.isDark ? 0.34 : 0.24,
-                          ),
-                          width: 1.1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(
-                              alpha: palette.isDark ? 0.18 : 0.10,
-                            ),
-                            blurRadius: 20,
-                            spreadRadius: -4,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: SvgPicture.asset(
-                        'assets/logo.svg',
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: widget.single ? 14 : 11),
-                  Text(
-                    widget.title,
-                    textAlign: TextAlign.center,
-                    style: AppFont.primary(
-                      fontSize: widget.single ? 30 : 27,
-                      height: 1.12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
-                      color: palette.text,
-                    ),
-                  ),
-                  if (widget.subtitle != null &&
-                      widget.subtitle!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      child: Text(
-                        widget.subtitle!,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFont.primary(
-                          fontSize: 13.5,
-                          height: 1.38,
+        ),
+        const SizedBox(height: 8),
+        V5Shakeable(
+          controller: widget.shakeController,
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => widget.focusNode.requestFocus(),
+              child: AnimatedContainer(
+                duration: V5Motion.hover,
+                curve: Curves.easeOut,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 1),
+                  boxShadow: boxShadow,
+                ),
+                padding: const EdgeInsets.only(left: 14, right: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        keyboardType: TextInputType.visiblePassword,
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        inputFormatters: const [V5AccessCodeFormatter()],
+                        contextMenuBuilder:
+                            PivoteContextMenu.editableTextBuilder,
+                        onChanged: widget.onChanged,
+                        onSubmitted: widget.onSubmitted,
+                        cursorColor: V5Colors.violet400,
+                        cursorWidth: 1.6,
+                        style: V5Typography.mono(
+                          fontSize: compact ? 13.0 : 14.0,
                           fontWeight: FontWeight.w500,
-                          color: palette.textSecondary,
+                          letterSpacing: compact ? 1.0 : 1.4,
+                          color: V5Colors.white,
+                        ),
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          hintText: 'PVT-KJAR-6944-KAB6',
+                          hintStyle: V5Typography.mono(
+                            fontSize: compact ? 13.0 : 14.0,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: compact ? 1.0 : 1.4,
+                            color: V5Colors.placeholderMono,
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-
-          // Curva superior del panel con borde hairline especular superior
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: -1,
-            height: bottomCurveOverlap + 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.panelBg,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(30),
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: palette.line,
-                    width: 1.0,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Panel principal de formulario ───────────────────────────────────────────
-class AuthPanel extends StatelessWidget {
-  final List<Widget> children;
-  final Widget? footer;
-
-  const AuthPanel({
-    super.key,
-    required this.children,
-    this.footer,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    return Container(
-      width: double.infinity,
-      color: palette.panelBg,
-      padding: EdgeInsets.fromLTRB(24, 6, 24, 24 + bottomInset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        mainAxisSize: MainAxisSize.max,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
-          if (footer != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: footer!,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Mensaje de error animado y compacto ─────────────────────────────────────
-class _AnimatedFieldError extends StatelessWidget {
-  final String? errorText;
-
-  const _AnimatedFieldError({required this.errorText});
-
-  @override
-  Widget build(BuildContext context) {
-    final danger = AppTheme.danger(context);
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topLeft,
-      child: errorText == null
-          ? const SizedBox(width: double.infinity, height: 0)
-          : Padding(
-              padding: const EdgeInsets.only(left: 16, top: 6, right: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 13.5,
-                    color: danger,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      errorText!,
-                      style: AppFont.primary(
-                        fontSize: 12,
-                        height: 1.25,
-                        color: danger,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(width: 8),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      switchInCurve: V5Motion.springOut,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
                       ),
+                      child: _isValid
+                          ? Padding(
+                              key: const ValueKey<String>('valid_code_badge'),
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Semantics(
+                                label: 'Código válido',
+                                child: Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: V5Colors.validBadgeBg,
+                                    border: Border.all(
+                                      color: V5Colors.validBadgeBorder,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const V5VectorIcon(
+                                    kind: V5IconKind.check,
+                                    size: 13,
+                                    strokeWidth: 2.8,
+                                    color: V5Colors.emerald400,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey<String>('empty_code_badge'),
+                            ),
                     ),
-                  ),
-                ],
+                    _V5PasteButton(onTap: _handlePastePressed),
+                  ],
+                ),
               ),
             ),
+          ),
+        ),
+        V5InlineErrorText(errorText: widget.errorText),
+      ],
     );
   }
 }
 
-// ─── Input Pill adaptativo con ícono contextual, autofill y menú en español ──
-class AuthPillInput extends StatefulWidget {
+class _V5PasteButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _V5PasteButton({required this.onTap});
+
+  @override
+  State<_V5PasteButton> createState() => _V5PasteButtonState();
+}
+
+class _V5PasteButtonState extends State<_V5PasteButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.97 : 1.0,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: V5Colors.white.withValues(alpha: _hovered ? 0.13 : 0.07),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: V5Colors.white.withValues(alpha: 0.10),
+                width: 1,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              'Pegar',
+              style: V5Typography.sans(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: V5Colors.white.withValues(alpha: 0.90),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Campo de Texto Estándar Oscuro (Nombre, Apellido, Correo) ───────────────
+
+class V5TextField extends StatefulWidget {
+  final String label;
+  final String placeholder;
   final TextEditingController controller;
   final FocusNode focusNode;
-  final String placeholder;
-  final IconData? prefixIcon;
+  final V5ShakeController? shakeController;
+  final String? errorText;
   final TextInputType keyboardType;
   final TextInputAction textInputAction;
   final TextCapitalization textCapitalization;
   final bool autocorrect;
   final Iterable<String>? autofillHints;
-  final List<TextInputFormatter>? inputFormatters;
-  final bool enablePasteCodeHelper;
+  final double height;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final FormFieldValidator<String>? validator;
 
-  const AuthPillInput({
+  const V5TextField({
     super.key,
+    required this.label,
+    required this.placeholder,
     required this.controller,
     required this.focusNode,
-    required this.placeholder,
-    this.prefixIcon,
+    this.shakeController,
+    this.errorText,
     this.keyboardType = TextInputType.text,
     this.textInputAction = TextInputAction.next,
     this.textCapitalization = TextCapitalization.none,
-    this.autocorrect = true,
+    this.autocorrect = false,
     this.autofillHints,
-    this.inputFormatters,
-    this.enablePasteCodeHelper = false,
+    this.height = 48,
+    this.onChanged,
     this.onSubmitted,
-    this.validator,
   });
 
   @override
-  State<AuthPillInput> createState() => _AuthPillInputState();
+  State<V5TextField> createState() => _V5TextFieldState();
 }
 
-class _AuthPillInputState extends State<AuthPillInput> {
-  bool _isFocused = false;
-  String? _errorText;
-  bool _hasText = false;
+class _V5TextFieldState extends State<V5TextField> {
+  bool _hovered = false;
+  bool _focused = false;
 
   @override
   void initState() {
     super.initState();
-    _hasText = widget.controller.text.isNotEmpty;
-    widget.focusNode.addListener(_handleFocusChange);
-    widget.controller.addListener(_handleTextChange);
+    _focused = widget.focusNode.hasFocus;
+    widget.focusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
-    widget.focusNode.removeListener(_handleFocusChange);
-    widget.controller.removeListener(_handleTextChange);
+    widget.focusNode.removeListener(_onFocusChanged);
     super.dispose();
   }
 
-  void _handleFocusChange() {
-    if (mounted) {
-      setState(() => _isFocused = widget.focusNode.hasFocus);
-    }
-  }
-
-  void _handleTextChange() {
-    final nextHasText = widget.controller.text.isNotEmpty;
-    if (mounted && nextHasText != _hasText) {
-      setState(() => _hasText = nextHasText);
-    }
-  }
-
-  Future<void> _pasteFromClipboard() async {
-    unawaited(HapticFeedback.selectionClick());
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final raw = data?.text ?? '';
-    final cleaned = UserModel.sanitizeInvitationCode(raw).toUpperCase();
-    if (cleaned.isEmpty || !mounted) return;
-    widget.controller.value = TextEditingValue(
-      text: cleaned,
-      selection: TextSelection.collapsed(offset: cleaned.length),
-    );
-    if (_errorText != null) {
-      setState(() => _errorText = null);
-    }
+  void _onFocusChanged() {
+    if (mounted) setState(() => _focused = widget.focusNode.hasFocus);
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final danger = AppTheme.danger(context);
-    final bgColor = _isFocused ? palette.fieldFocusBg : palette.fieldBg;
-    final hasError = _errorText != null;
+    final hasError =
+        widget.errorText != null && widget.errorText!.trim().isNotEmpty;
 
-    final borderColor = hasError
-        ? danger.withValues(alpha: 0.85)
-        : (_isFocused ? palette.linkColor : palette.fieldBorder);
+    final Color bgColor;
+    final Color borderColor;
+    final List<BoxShadow>? boxShadow;
 
-    final iconColor = hasError
-        ? danger
-        : (_isFocused ? palette.linkColor : palette.muted);
+    if (hasError) {
+      bgColor = _focused ? V5Colors.fieldFocus : V5Colors.fieldBg;
+      borderColor = V5Colors.errorBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.errorRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_focused) {
+      bgColor = V5Colors.fieldFocus;
+      borderColor = V5Colors.focusBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.focusRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_hovered) {
+      bgColor = V5Colors.fieldHover;
+      borderColor = V5Colors.fieldBorderHover;
+      boxShadow = null;
+    } else {
+      bgColor = V5Colors.fieldBg;
+      borderColor = V5Colors.fieldBorder;
+      boxShadow = null;
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.focusNode.requestFocus(),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            height: 54,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(AppRadius.md + 2),
-              border: Border.all(
-                color: borderColor,
-                width: _isFocused || hasError ? 1.35 : 1.0,
+    Widget inputBox = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.focusNode.requestFocus(),
+        child: AnimatedContainer(
+          duration: V5Motion.hover,
+          curve: Curves.easeOut,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: boxShadow,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.centerLeft,
+          child: TextField(
+            controller: widget.controller,
+            focusNode: widget.focusNode,
+            keyboardType: widget.keyboardType,
+            textInputAction: widget.textInputAction,
+            textCapitalization: widget.textCapitalization,
+            autocorrect: widget.autocorrect,
+            enableSuggestions: widget.autocorrect,
+            autofillHints: widget.autofillHints,
+            contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
+            onChanged: widget.onChanged,
+            onSubmitted: widget.onSubmitted,
+            cursorColor: V5Colors.violet400,
+            cursorWidth: 1.6,
+            style: V5Typography.sans(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: V5Colors.white,
+            ),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              hintText: widget.placeholder,
+              hintStyle: V5Typography.sans(
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                color: V5Colors.placeholder,
               ),
-              boxShadow: _isFocused && !hasError
-                  ? [
-                      BoxShadow(
-                        color: palette.linkColor.withValues(
-                          alpha: palette.isDark ? 0.14 : 0.10,
-                        ),
-                        blurRadius: 14,
-                        spreadRadius: -2,
-                      ),
-                    ]
-                  : null,
-            ),
-            padding: EdgeInsets.only(
-              left: widget.prefixIcon != null ? 16 : 20,
-              right: widget.enablePasteCodeHelper || _hasText ? 10 : 18,
-            ),
-            alignment: Alignment.center,
-            child: Row(
-              children: [
-                if (widget.prefixIcon != null) ...[
-                  Icon(widget.prefixIcon, size: 19, color: iconColor),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: TextFormField(
-                    controller: widget.controller,
-                    focusNode: widget.focusNode,
-                    keyboardType: widget.keyboardType,
-                    textInputAction: widget.textInputAction,
-                    textCapitalization: widget.textCapitalization,
-                    autocorrect: widget.autocorrect,
-                    enableSuggestions: widget.autocorrect,
-                    autofillHints: widget.autofillHints,
-                    inputFormatters: widget.inputFormatters,
-                    contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
-                    onFieldSubmitted: widget.onSubmitted,
-                    onChanged: (_) {
-                      if (_errorText != null) {
-                        setState(() => _errorText = null);
-                      }
-                    },
-                    cursorColor: palette.linkColor,
-                    cursorWidth: 1.6,
-                    style: AppFont.primary(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing:
-                          widget.enablePasteCodeHelper ? 0.4 : -0.1,
-                      color: palette.text,
-                    ),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      errorStyle: const TextStyle(
-                        height: 0.01,
-                        fontSize: 0,
-                        color: Colors.transparent,
-                      ),
-                      errorMaxLines: 1,
-                      hintText: widget.placeholder,
-                      hintStyle: AppFont.primary(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0,
-                        color: palette.muted,
-                      ),
-                    ),
-                    validator: (value) {
-                      final err = widget.validator?.call(value);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _errorText != err) {
-                          setState(() => _errorText = err);
-                        }
-                      });
-                      return err != null ? '' : null;
-                    },
-                  ),
-                ),
-                if (widget.enablePasteCodeHelper && !_hasText)
-                  GestureDetector(
-                    onTap: _pasteFromClipboard,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentDim(context),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        border: Border.all(
-                          color: palette.linkColor.withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.content_paste_rounded,
-                            size: 13.5,
-                            color: palette.linkColor,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Pegar',
-                            style: AppFont.primary(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: palette.linkColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else if (_hasText && _isFocused)
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      widget.controller.clear();
-                      if (_errorText != null) {
-                        setState(() => _errorText = null);
-                      }
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.cancel_rounded,
-                        size: 18,
-                        color: palette.muted,
-                      ),
-                    ),
-                  ),
-              ],
             ),
           ),
-        ),
-        _AnimatedFieldError(errorText: _errorText),
-      ],
-    );
-  }
-}
-
-// ─── Fila Dividida Nombre / Apellido con autofill y menú en español ──────────
-class AuthSplitNameRow extends StatefulWidget {
-  final TextEditingController firstController;
-  final TextEditingController lastController;
-  final FocusNode firstFocus;
-  final FocusNode lastFocus;
-  final String firstPlaceholder;
-  final String lastPlaceholder;
-  final ValueChanged<String>? onFirstSubmitted;
-  final ValueChanged<String>? onLastSubmitted;
-  final FormFieldValidator<String>? firstValidator;
-  final FormFieldValidator<String>? lastValidator;
-
-  const AuthSplitNameRow({
-    super.key,
-    required this.firstController,
-    required this.lastController,
-    required this.firstFocus,
-    required this.lastFocus,
-    this.firstPlaceholder = 'Nombre',
-    this.lastPlaceholder = 'Apellido',
-    this.onFirstSubmitted,
-    this.onLastSubmitted,
-    this.firstValidator,
-    this.lastValidator,
-  });
-
-  @override
-  State<AuthSplitNameRow> createState() => _AuthSplitNameRowState();
-}
-
-class _AuthSplitNameRowState extends State<AuthSplitNameRow> {
-  bool _firstFocused = false;
-  bool _lastFocused = false;
-  String? _firstError;
-  String? _lastError;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.firstFocus.addListener(_onFirstFocus);
-    widget.lastFocus.addListener(_onLastFocus);
-  }
-
-  @override
-  void dispose() {
-    widget.firstFocus.removeListener(_onFirstFocus);
-    widget.lastFocus.removeListener(_onLastFocus);
-    super.dispose();
-  }
-
-  void _onFirstFocus() {
-    if (mounted) setState(() => _firstFocused = widget.firstFocus.hasFocus);
-  }
-
-  void _onLastFocus() {
-    if (mounted) setState(() => _lastFocused = widget.lastFocus.hasFocus);
-  }
-
-  Widget _buildHalfField({
-    required BuildContext context,
-    required AuthPalette palette,
-    required TextEditingController controller,
-    required FocusNode focusNode,
-    required String placeholder,
-    required bool isFocused,
-    required String? errorText,
-    required Iterable<String> autofillHints,
-    required ValueChanged<String>? onSubmitted,
-    required FormFieldValidator<String>? validator,
-    required ValueChanged<String?> onErrorChanged,
-    IconData? leadingIcon,
-  }) {
-    final danger = AppTheme.danger(context);
-    final bg = isFocused ? palette.fieldFocusBg : palette.fieldBg;
-    final hasErr = errorText != null;
-    final borderColor = hasErr
-        ? danger.withValues(alpha: 0.85)
-        : (isFocused ? palette.linkColor : palette.fieldBorder);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => focusNode.requestFocus(),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: 54,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(AppRadius.md + 2),
-          border: Border.all(
-            color: borderColor,
-            width: isFocused || hasErr ? 1.35 : 1.0,
-          ),
-          boxShadow: isFocused && !hasErr
-              ? [
-                  BoxShadow(
-                    color: palette.linkColor.withValues(
-                      alpha: palette.isDark ? 0.14 : 0.10,
-                    ),
-                    blurRadius: 14,
-                    spreadRadius: -2,
-                  ),
-                ]
-              : null,
-        ),
-        padding: EdgeInsets.only(
-          left: leadingIcon != null ? 14 : 16,
-          right: 14,
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          children: [
-            if (leadingIcon != null) ...[
-              Icon(
-                leadingIcon,
-                size: 18,
-                color: hasErr
-                    ? danger
-                    : (isFocused ? palette.linkColor : palette.muted),
-              ),
-              const SizedBox(width: 9),
-            ],
-            Expanded(
-              child: TextFormField(
-                controller: controller,
-                focusNode: focusNode,
-                keyboardType: TextInputType.name,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.words,
-                autofillHints: autofillHints,
-                contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
-                onFieldSubmitted: onSubmitted,
-                onChanged: (_) {
-                  if (errorText != null) onErrorChanged(null);
-                },
-                cursorColor: palette.linkColor,
-                cursorWidth: 1.6,
-                style: AppFont.primary(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.1,
-                  color: palette.text,
-                ),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  errorStyle: const TextStyle(
-                    height: 0.01,
-                    fontSize: 0,
-                    color: Colors.transparent,
-                  ),
-                  errorMaxLines: 1,
-                  hintText: placeholder,
-                  hintStyle: AppFont.primary(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: palette.muted,
-                  ),
-                ),
-                validator: (value) {
-                  final err = validator?.call(value);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && errorText != err) {
-                      onErrorChanged(err);
-                    }
-                  });
-                  return err != null ? '' : null;
-                },
-              ),
-            ),
-          ],
         ),
       ),
     );
-  }
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final combinedError = (_firstError != null && _lastError != null)
-        ? 'Ingresá tu nombre y apellido'
-        : (_firstError ?? _lastError);
+    if (widget.shakeController != null) {
+      inputBox = V5Shakeable(
+        controller: widget.shakeController!,
+        child: inputBox,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _buildHalfField(
-                context: context,
-                palette: palette,
-                controller: widget.firstController,
-                focusNode: widget.firstFocus,
-                placeholder: widget.firstPlaceholder,
-                isFocused: _firstFocused,
-                errorText: _firstError,
-                autofillHints: const [AutofillHints.givenName],
-                onSubmitted: widget.onFirstSubmitted,
-                validator: widget.firstValidator,
-                leadingIcon: Icons.person_outline_rounded,
-                onErrorChanged: (val) => setState(() => _firstError = val),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _buildHalfField(
-                context: context,
-                palette: palette,
-                controller: widget.lastController,
-                focusNode: widget.lastFocus,
-                placeholder: widget.lastPlaceholder,
-                isFocused: _lastFocused,
-                errorText: _lastError,
-                autofillHints: const [AutofillHints.familyName],
-                onSubmitted: widget.onLastSubmitted,
-                validator: widget.lastValidator,
-                onErrorChanged: (val) => setState(() => _lastError = val),
-              ),
-            ),
-          ],
+        Text(
+          widget.label,
+          style: V5Typography.sans(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: V5Colors.textLabel,
+          ),
         ),
-        _AnimatedFieldError(errorText: combinedError),
+        const SizedBox(height: 6),
+        inputBox,
+        V5InlineErrorText(errorText: widget.errorText),
       ],
     );
   }
 }
 
-// ─── Input Contraseña unificado con ojo animado y menú en español ────────────
-class AuthPasswordInput extends StatefulWidget {
+// ─── Campo de Contraseña con Ojo Vectorial + Medidor de Fortaleza ─────────────
+
+class V5PasswordField extends StatefulWidget {
+  final String label;
+  final String placeholder;
   final TextEditingController controller;
   final FocusNode focusNode;
-  final String placeholder;
-  final TextInputAction textInputAction;
+  final V5ShakeController? shakeController;
+  final String? errorText;
   final Iterable<String>? autofillHints;
+  final TextInputAction textInputAction;
+  final bool showStrengthMeter;
+  final VoidCallback? onForgotTap;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final FormFieldValidator<String>? validator;
 
-  const AuthPasswordInput({
+  const V5PasswordField({
     super.key,
+    this.label = 'Contraseña',
+    required this.placeholder,
     required this.controller,
     required this.focusNode,
-    this.placeholder = 'Contraseña',
-    this.textInputAction = TextInputAction.done,
+    this.shakeController,
+    this.errorText,
     this.autofillHints,
+    this.textInputAction = TextInputAction.done,
+    this.showStrengthMeter = false,
+    this.onForgotTap,
+    this.onChanged,
     this.onSubmitted,
-    this.validator,
   });
 
   @override
-  State<AuthPasswordInput> createState() => _AuthPasswordInputState();
+  State<V5PasswordField> createState() => _V5PasswordFieldState();
 }
 
-class _AuthPasswordInputState extends State<AuthPasswordInput> {
-  bool _isFocused = false;
-  bool _isObscured = true;
-  String? _errorText;
+class _V5PasswordFieldState extends State<V5PasswordField> {
+  bool _hovered = false;
+  bool _focused = false;
+  bool _obscured = true;
+  bool _eyeHovered = false;
+  bool _forgotHovered = false;
 
   @override
   void initState() {
     super.initState();
-    widget.focusNode.addListener(_onFocusChange);
+    _focused = widget.focusNode.hasFocus;
+    widget.focusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
-    widget.focusNode.removeListener(_onFocusChange);
+    widget.focusNode.removeListener(_onFocusChanged);
     super.dispose();
   }
 
-  void _onFocusChange() {
-    if (mounted) setState(() => _isFocused = widget.focusNode.hasFocus);
+  void _onFocusChanged() {
+    if (mounted) setState(() => _focused = widget.focusNode.hasFocus);
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-    final danger = AppTheme.danger(context);
-    final bgColor = _isFocused ? palette.fieldFocusBg : palette.fieldBg;
-    final hasError = _errorText != null;
+    final hasError =
+        widget.errorText != null && widget.errorText!.trim().isNotEmpty;
 
-    final borderColor = hasError
-        ? danger.withValues(alpha: 0.85)
-        : (_isFocused ? palette.linkColor : palette.fieldBorder);
+    final Color bgColor;
+    final Color borderColor;
+    final List<BoxShadow>? boxShadow;
 
-    final iconColor = hasError
-        ? danger
-        : (_isFocused ? palette.linkColor : palette.muted);
+    if (hasError) {
+      bgColor = _focused ? V5Colors.fieldFocus : V5Colors.fieldBg;
+      borderColor = V5Colors.errorBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.errorRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_focused) {
+      bgColor = V5Colors.fieldFocus;
+      borderColor = V5Colors.focusBorder;
+      boxShadow = const [
+        BoxShadow(color: V5Colors.focusRing, spreadRadius: 3, blurRadius: 0),
+      ];
+    } else if (_hovered) {
+      bgColor = V5Colors.fieldHover;
+      borderColor = V5Colors.fieldBorderHover;
+      boxShadow = null;
+    } else {
+      bgColor = V5Colors.fieldBg;
+      borderColor = V5Colors.fieldBorder;
+      boxShadow = null;
+    }
+
+    Widget inputBox = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.focusNode.requestFocus(),
+        child: AnimatedContainer(
+          duration: V5Motion.hover,
+          curve: Curves.easeOut,
+          height: 48,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: boxShadow,
+          ),
+          padding: const EdgeInsets.only(left: 14, right: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: widget.focusNode,
+                  obscureText: _obscured,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  autofillHints: widget.autofillHints,
+                  textInputAction: widget.textInputAction,
+                  contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
+                  onChanged: widget.onChanged,
+                  onSubmitted: widget.onSubmitted,
+                  cursorColor: V5Colors.violet400,
+                  cursorWidth: 1.6,
+                  style: V5Typography.sans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: V5Colors.white,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                    hintText: widget.placeholder,
+                    hintStyle: V5Typography.sans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: V5Colors.placeholder,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                label: _obscured ? 'Mostrar contraseña' : 'Ocultar contraseña',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => setState(() => _eyeHovered = true),
+                  onExit: (_) => setState(() => _eyeHovered = false),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _obscured = !_obscured);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: _eyeHovered
+                            ? V5Colors.white.withValues(alpha: 0.06)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.88, end: 1.0)
+                                .animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: V5VectorIcon(
+                          key: ValueKey<bool>(_obscured),
+                          kind: _obscured ? V5IconKind.eyeOff : V5IconKind.eye,
+                          size: 18,
+                          strokeWidth: 1.8,
+                          color: _eyeHovered
+                              ? V5Colors.white
+                              : V5Colors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.shakeController != null) {
+      inputBox = V5Shakeable(
+        controller: widget.shakeController!,
+        child: inputBox,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.focusNode.requestFocus(),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            height: 54,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(AppRadius.md + 2),
-              border: Border.all(
-                color: borderColor,
-                width: _isFocused || hasError ? 1.35 : 1.0,
+        if (widget.onForgotTap != null)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  widget.label,
+                  style: V5Typography.sans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: V5Colors.textLabel,
+                  ),
+                ),
               ),
-              boxShadow: _isFocused && !hasError
-                  ? [
-                      BoxShadow(
-                        color: palette.linkColor.withValues(
-                          alpha: palette.isDark ? 0.14 : 0.10,
-                        ),
-                        blurRadius: 14,
-                        spreadRadius: -2,
-                      ),
-                    ]
-                  : null,
-            ),
-            padding: const EdgeInsets.only(left: 16, right: 6),
-            alignment: Alignment.center,
-            child: Row(
-              children: [
-                Icon(Icons.lock_outline_rounded, size: 19, color: iconColor),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: widget.controller,
-                    focusNode: widget.focusNode,
-                    obscureText: _isObscured,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    autofillHints: widget.autofillHints ??
-                        const [AutofillHints.password],
-                    textInputAction: widget.textInputAction,
-                    contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
-                    onFieldSubmitted: widget.onSubmitted,
-                    onChanged: (_) {
-                      if (_errorText != null) {
-                        setState(() => _errorText = null);
-                      }
-                    },
-                    cursorColor: palette.linkColor,
-                    cursorWidth: 1.6,
-                    style: AppFont.primary(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.text,
-                    ),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      errorStyle: const TextStyle(
-                        height: 0.01,
-                        fontSize: 0,
-                        color: Colors.transparent,
-                      ),
-                      errorMaxLines: 1,
-                      hintText: widget.placeholder,
-                      hintStyle: AppFont.primary(
-                        fontSize: 15,
+              const SizedBox(width: 8),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _forgotHovered = true),
+                onExit: (_) => setState(() => _forgotHovered = false),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.onForgotTap!();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      '¿Olvidaste tu contraseña?',
+                      style: V5Typography.sans(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w500,
-                        color: palette.muted,
-                      ),
-                    ),
-                    validator: (value) {
-                      final err = widget.validator?.call(value);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _errorText != err) {
-                          setState(() => _errorText = err);
-                        }
-                      });
-                      return err != null ? '' : null;
-                    },
-                  ),
-                ),
-                Tooltip(
-                  message: _isObscured
-                      ? 'Mostrar contraseña'
-                      : 'Ocultar contraseña',
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _isObscured = !_isObscured);
-                      },
-                      child: SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: Center(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            transitionBuilder: (child, anim) =>
-                                ScaleTransition(scale: anim, child: child),
-                            child: Icon(
-                              _isObscured
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              key: ValueKey<bool>(_isObscured),
-                              color: _isFocused
-                                  ? palette.linkColor
-                                  : palette.muted,
-                              size: 20,
-                            ),
-                          ),
-                        ),
+                        color: _forgotHovered
+                            ? V5Colors.violet200
+                            : V5Colors.violet300,
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
+            ],
+          )
+        else
+          Text(
+            widget.label,
+            style: V5Typography.sans(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: V5Colors.textLabel,
             ),
           ),
+        const SizedBox(height: 6),
+        inputBox,
+        if (widget.showStrengthMeter) ...[
+          const SizedBox(height: 10),
+          V5PasswordStrengthMeter(controller: widget.controller),
+        ],
+        V5InlineErrorText(
+          errorText: widget.errorText,
+          padding: EdgeInsets.only(top: widget.showStrengthMeter ? 4 : 6),
         ),
-        _AnimatedFieldError(errorText: _errorText),
       ],
     );
   }
 }
 
-// ─── Indicador vivo de fortaleza de contraseña para Crear cuenta ─────────────
-class AuthPasswordStrengthBar extends StatefulWidget {
+/// Medidor en tiempo real de fortaleza de contraseña (3 segmentos + punto de
+/// estado + etiqueta dinámica en español + badge lateral).
+class V5PasswordStrengthMeter extends StatefulWidget {
   final TextEditingController controller;
 
-  const AuthPasswordStrengthBar({
+  const V5PasswordStrengthMeter({
     super.key,
     required this.controller,
   });
 
   @override
-  State<AuthPasswordStrengthBar> createState() =>
-      _AuthPasswordStrengthBarState();
+  State<V5PasswordStrengthMeter> createState() =>
+      _V5PasswordStrengthMeterState();
 }
 
-class _AuthPasswordStrengthBarState extends State<AuthPasswordStrengthBar> {
-  String _value = '';
+class _V5PasswordStrengthMeterState extends State<V5PasswordStrengthMeter> {
+  String _val = '';
 
   @override
   void initState() {
     super.initState();
-    _value = widget.controller.text;
+    _val = widget.controller.text;
     widget.controller.addListener(_onChanged);
   }
 
@@ -1435,419 +1087,1582 @@ class _AuthPasswordStrengthBarState extends State<AuthPasswordStrengthBar> {
   }
 
   void _onChanged() {
-    if (mounted && widget.controller.text != _value) {
-      setState(() => _value = widget.controller.text);
+    if (mounted && widget.controller.text != _val) {
+      setState(() => _val = widget.controller.text);
     }
-  }
-
-  int _computeScore(String pass) {
-    if (pass.isEmpty) return 0;
-    if (pass.length < 6) return 1;
-    var score = 2;
-    final hasLetters = RegExp(r'[A-Za-z]').hasMatch(pass);
-    final hasDigits = RegExp(r'\d').hasMatch(pass);
-    final hasUpperAndLower =
-        RegExp(r'[a-z]').hasMatch(pass) && RegExp(r'[A-Z]').hasMatch(pass);
-    final hasSymbol = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
-
-    if (pass.length >= 8 && hasLetters && hasDigits) score = 3;
-    if (pass.length >= 10 &&
-        hasLetters &&
-        hasDigits &&
-        (hasUpperAndLower || hasSymbol)) {
-      score = 4;
-    }
-    return score;
   }
 
   @override
   Widget build(BuildContext context) {
-    final score = _computeScore(_value);
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
-    final inactive = AppTheme.surface4(context);
+    final len = _val.length;
+    final inactiveBar = V5Colors.white.withValues(alpha: 0.10);
 
-    final Color activeColor;
-    final String label;
-    switch (score) {
-      case 0:
-        activeColor = inactive;
-        label = '';
-      case 1:
-        activeColor = danger;
-        label = 'Mínimo 6 caracteres';
-      case 2:
-        activeColor = AppTheme.warning(context);
-        label = 'Seguridad aceptable';
-      case 3:
-        activeColor = accent;
-        label = 'Buena contraseña';
-      default:
-        activeColor = accent;
-        label = 'Contraseña fuerte';
+    Color bar1 = inactiveBar;
+    Color bar2 = inactiveBar;
+    Color bar3 = inactiveBar;
+    Color dotColor = V5Colors.dotInactive;
+    Color reqTextColor = V5Colors.textMuted;
+    String reqLabel = 'Debe tener al menos 8 caracteres.';
+    String badgeLabel = '';
+    Color badgeColor = Colors.transparent;
+
+    if (len > 0 && len < 8) {
+      final remaining = 8 - len;
+      bar1 = V5Colors.amber400.withValues(alpha: 0.80);
+      dotColor = V5Colors.amber400;
+      reqTextColor = V5Colors.textCheckbox;
+      reqLabel = remaining == 1
+          ? 'Falta 1 carácter para el mínimo.'
+          : 'Faltan $remaining caracteres para el mínimo.';
+      badgeLabel = 'Corta';
+      badgeColor = V5Colors.amber400;
+    } else if (len >= 8) {
+      var score = 1;
+      final hasMixedCase =
+          RegExp(r'[a-z]').hasMatch(_val) && RegExp(r'[A-Z]').hasMatch(_val);
+      final hasNumber = RegExp(r'\d').hasMatch(_val);
+      final hasSymbol = RegExp(r'[^A-Za-z0-9]').hasMatch(_val);
+
+      if ((hasMixedCase && hasNumber) || len >= 10) score = 2;
+      if (len >= 10 && hasMixedCase && (hasNumber || hasSymbol)) score = 3;
+
+      dotColor = V5Colors.emerald400;
+      reqTextColor = V5Colors.emerald400;
+      reqLabel = 'Requisito de 8 caracteres cumplido.';
+
+      if (score == 1) {
+        bar1 = V5Colors.emerald400.withValues(alpha: 0.80);
+        badgeLabel = 'Válida';
+        badgeColor = V5Colors.emerald400;
+      } else if (score == 2) {
+        bar1 = V5Colors.emerald400;
+        bar2 = V5Colors.emerald400;
+        badgeLabel = 'Buena';
+        badgeColor = V5Colors.emerald400;
+      } else {
+        bar1 = V5Colors.emerald400;
+        bar2 = V5Colors.emerald400;
+        bar3 = V5Colors.emerald400;
+        badgeLabel = 'Fuerte';
+        badgeColor = V5Colors.emerald300;
+      }
     }
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _StrengthSegment(color: bar1)),
+            const SizedBox(width: 6),
+            Expanded(child: _StrengthSegment(color: bar2)),
+            const SizedBox(width: 6),
+            Expanded(child: _StrengthSegment(color: bar3)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dotColor,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: V5Typography.sans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  color: reqTextColor,
+                ),
+                child: Text(reqLabel),
+              ),
+            ),
+            if (badgeLabel.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: V5Typography.sans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: badgeColor,
+                ),
+                child: Text(badgeLabel),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _StrengthSegment extends StatelessWidget {
+  final Color color;
+
+  const _StrengthSegment({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: score == 0
-          ? const SizedBox(width: double.infinity, height: 0)
-          : Padding(
-              padding: const EdgeInsets.only(top: 10, left: 4, right: 4),
+      height: 3,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+}
+
+// ─── Checkbox personalizado accesible de Pivote v5.0 ─────────────────────────
+
+class V5Checkbox extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool hasError;
+
+  const V5Checkbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.hasError = false,
+  });
+
+  @override
+  State<V5Checkbox> createState() => _V5CheckboxState();
+}
+
+class _V5CheckboxState extends State<V5Checkbox> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final checked = widget.value;
+
+    final Color bg;
+    final Color border;
+    final List<BoxShadow>? shadow;
+
+    if (checked) {
+      bg = V5Colors.violet600;
+      border = V5Colors.violet500;
+      shadow = const [
+        BoxShadow(
+          color: Color(0x999333EA), // rgba(147, 51, 234, 0.6)
+          blurRadius: 10,
+          spreadRadius: -2,
+          offset: Offset(0, 2),
+        ),
+      ];
+    } else if (widget.hasError) {
+      bg = V5Colors.fieldBg;
+      border = const Color(0xD9F87171); // rgba(248, 113, 113, 0.85)
+      shadow = const [
+        BoxShadow(
+          color: Color(0x2EEF4444), // rgba(239, 68, 68, 0.18)
+          spreadRadius: 3,
+          blurRadius: 0,
+        ),
+      ];
+    } else if (_hovered) {
+      bg = V5Colors.checkboxHoverBg;
+      border = V5Colors.violet400.withValues(alpha: 0.65);
+      shadow = null;
+    } else {
+      bg = V5Colors.fieldBg;
+      border = V5Colors.checkboxBorder;
+      shadow = null;
+    }
+
+    return Semantics(
+      checked: checked,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            widget.onChanged(!checked);
+          },
+          child: AnimatedContainer(
+            duration: V5Motion.hover,
+            curve: V5Motion.springOut,
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: border, width: 1),
+              boxShadow: shadow,
+            ),
+            alignment: Alignment.center,
+            child: AnimatedScale(
+              scale: checked ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeInOut,
+              child: const V5VectorIcon(
+                kind: V5IconKind.check,
+                size: 11,
+                strokeWidth: 3.0,
+                color: V5Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de aceptación de Términos de servicio y Política de privacidad con
+/// enlaces subrayados independientes y error alineado bajo el texto (`pl-[30px]`).
+class V5TermsAgreementField extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String? errorText;
+  final V5ShakeController shakeController;
+  final ValueChanged<V5LegalTab> onOpenLegal;
+
+  const V5TermsAgreementField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.shakeController,
+    required this.onOpenLegal,
+    this.errorText,
+  });
+
+  @override
+  State<V5TermsAgreementField> createState() => _V5TermsAgreementFieldState();
+}
+
+class _V5TermsAgreementFieldState extends State<V5TermsAgreementField> {
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
+  late final TapGestureRecognizer _labelTap1;
+  late final TapGestureRecognizer _labelTap2;
+
+  @override
+  void initState() {
+    super.initState();
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () {
+        HapticFeedback.selectionClick();
+        widget.onOpenLegal(V5LegalTab.terms);
+      };
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () {
+        HapticFeedback.selectionClick();
+        widget.onOpenLegal(V5LegalTab.privacy);
+      };
+    _labelTap1 = TapGestureRecognizer()
+      ..onTap = () {
+        HapticFeedback.selectionClick();
+        widget.onChanged(!widget.value);
+      };
+    _labelTap2 = TapGestureRecognizer()
+      ..onTap = () {
+        HapticFeedback.selectionClick();
+        widget.onChanged(!widget.value);
+      };
+  }
+
+  @override
+  void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
+    _labelTap1.dispose();
+    _labelTap2.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError =
+        widget.errorText != null && widget.errorText!.trim().isNotEmpty;
+
+    final baseStyle = V5Typography.sans(
+      fontSize: 13,
+      fontWeight: FontWeight.w400,
+      height: 1.55,
+      color: V5Colors.textCheckbox,
+    );
+
+    final linkStyle = V5Typography.sans(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      height: 1.55,
+      color: V5Colors.white,
+      decoration: TextDecoration.underline,
+      decorationColor: V5Colors.white.withValues(alpha: 0.35),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: V5Shakeable(
+                controller: widget.shakeController,
+                child: V5Checkbox(
+                  value: widget.value,
+                  onChanged: widget.onChanged,
+                  hasError: hasError,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: baseStyle,
+                  children: [
+                    TextSpan(
+                      text: 'Acepto los ',
+                      recognizer: _labelTap1,
+                    ),
+                    TextSpan(
+                      text: 'Términos de servicio',
+                      style: linkStyle,
+                      recognizer: _termsTap,
+                    ),
+                    TextSpan(
+                      text: ' y la ',
+                      recognizer: _labelTap2,
+                    ),
+                    TextSpan(
+                      text: 'Política de privacidad',
+                      style: linkStyle,
+                      recognizer: _privacyTap,
+                    ),
+                    const TextSpan(text: '.'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        V5InlineErrorText(
+          errorText: widget.errorText,
+          padding: const EdgeInsets.only(top: 6, left: 30),
+        ),
+      ],
+    );
+  }
+}
+
+/// Fila interactiva para "Mantener sesión iniciada" en Login.
+class V5RememberSessionRow extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const V5RememberSessionRow({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onChanged(!value);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IgnorePointer(
+                child: V5Checkbox(
+                  value: value,
+                  onChanged: onChanged,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  'Mantener sesión iniciada',
+                  style: V5Typography.sans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: V5Colors.textCheckbox,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Botón Principal CTA de Alto Contraste (Blanco sobre Obsidiana) ──────────
+
+class V5PrimaryButton extends StatefulWidget {
+  final String label;
+  final String loadingLabel;
+  final bool isLoading;
+  final VoidCallback onTap;
+  final double height;
+  final double borderRadius;
+  final double fontSize;
+  final Widget? trailingIcon;
+
+  const V5PrimaryButton({
+    super.key,
+    required this.label,
+    this.loadingLabel = 'Procesando...',
+    this.isLoading = false,
+    required this.onTap,
+    this.height = 50,
+    this.borderRadius = 13,
+    this.fontSize = 15,
+    this.trailingIcon,
+  });
+
+  @override
+  State<V5PrimaryButton> createState() => _V5PrimaryButtonState();
+}
+
+class _V5PrimaryButtonState extends State<V5PrimaryButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = widget.isLoading;
+
+    return MouseRegion(
+      cursor: disabled ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (!disabled) setState(() => _pressed = true);
+        },
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: () {
+          if (!disabled) {
+            HapticFeedback.mediumImpact();
+            widget.onTap();
+          }
+        },
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: disabled ? 0.75 : 1.0,
+          child: AnimatedScale(
+            scale: _pressed && !disabled ? 0.985 : 1.0,
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOutCubic,
+            child: AnimatedContainer(
+              duration: V5Motion.hover,
+              width: double.infinity,
+              height: widget.height,
+              decoration: BoxDecoration(
+                color: _hovered && !disabled
+                    ? V5Colors.ctaBgHover
+                    : V5Colors.ctaBg,
+                borderRadius: BorderRadius.circular(widget.borderRadius),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x47FFFFFF), // rgba(255,255,255,0.28)
+                    blurRadius: 24,
+                    spreadRadius: -8,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                child: widget.isLoading
+                    ? Row(
+                        key: const ValueKey<String>('v5_btn_loading'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const V5Spinner(
+                            size: 16,
+                            strokeWidth: 2.2,
+                            color: V5Colors.ctaText,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            widget.loadingLabel,
+                            style: V5Typography.sans(
+                              fontSize: widget.fontSize,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.15,
+                              color: V5Colors.ctaText,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        key: ValueKey<String>('v5_btn_${widget.label}'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.label,
+                            style: V5Typography.sans(
+                              fontSize: widget.fontSize,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.15,
+                              color: V5Colors.ctaText,
+                            ),
+                          ),
+                          if (widget.trailingIcon != null) ...[
+                            const SizedBox(width: 8),
+                            widget.trailingIcon!,
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Enlace inferior de cambio de vista ("¿Ya tienes una cuenta? Iniciar sesión") ─
+
+class V5SwitchAuthLink extends StatefulWidget {
+  final String prompt;
+  final String actionText;
+  final VoidCallback onTap;
+
+  const V5SwitchAuthLink({
+    super.key,
+    required this.prompt,
+    required this.actionText,
+    required this.onTap,
+  });
+
+  @override
+  State<V5SwitchAuthLink> createState() => _V5SwitchAuthLinkState();
+}
+
+class _V5SwitchAuthLinkState extends State<V5SwitchAuthLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        Text(
+          widget.prompt,
+          textAlign: TextAlign.center,
+          style: V5Typography.sans(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w400,
+            color: V5Colors.textMuted,
+          ),
+        ),
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+              child: Text(
+                widget.actionText,
+                style: V5Typography.sans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: _hovered ? V5Colors.violet300 : V5Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Sistema de Modales Oscuros de Pivote v5.0 (Legal y Recuperación) ────────
+
+enum V5LegalTab { terms, privacy }
+
+Future<T?> showV5Dialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar ventana',
+    barrierColor: Colors.transparent,
+    transitionDuration: V5Motion.modalIn,
+    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+      return Builder(builder: builder);
+    },
+    transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: V5Motion.springOut,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(dialogContext).maybePop(),
+              child: FadeTransition(
+                opacity: curved,
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                  child: const ColoredBox(
+                    color: Color(0xBF000000), // bg-black/75
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: AnimatedBuilder(
+              animation: curved,
+              builder: (context, modalChild) {
+                final t = curved.value;
+                return Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(0, 12.0 * (1.0 - t)),
+                    child: Transform.scale(
+                      scale: 0.97 + (0.03 * t),
+                      child: modalChild,
+                    ),
+                  ),
+                );
+              },
+              child: child,
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Modal 1: Términos de servicio y Política de privacidad con pestañas rápidas
+/// y botón "Entendido y aceptar" que marca el checkbox automáticamente.
+class V5LegalModal extends StatefulWidget {
+  final V5LegalTab initialTab;
+  final VoidCallback onAccepted;
+
+  const V5LegalModal({
+    super.key,
+    required this.initialTab,
+    required this.onAccepted,
+  });
+
+  static Future<void> show({
+    required BuildContext context,
+    required V5LegalTab initialTab,
+    required VoidCallback onAccepted,
+  }) {
+    FocusScope.of(context).unfocus();
+    return showV5Dialog<void>(
+      context: context,
+      builder: (_) => V5LegalModal(
+        initialTab: initialTab,
+        onAccepted: onAccepted,
+      ),
+    );
+  }
+
+  @override
+  State<V5LegalModal> createState() => _V5LegalModalState();
+}
+
+class _V5LegalModalState extends State<V5LegalModal> {
+  late V5LegalTab _activeTab;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTab = widget.initialTab;
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(V5LegalTab next) {
+    if (_activeTab == next) return;
+    HapticFeedback.selectionClick();
+    setState(() => _activeTab = next);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final maxHeight = media.size.height * 0.84;
+    final horizontalPad = media.size.width >= 640 ? 24.0 : 20.0;
+    final isTerms = _activeTab == V5LegalTab.terms;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: media.size.width >= 640 ? 24 : 16,
+        vertical: 24,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 540,
+            maxHeight: maxHeight,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: V5Colors.modalBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: V5Colors.modalBorder, width: 1),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xD9000000), // rgba(0,0,0,0.85)
+                  blurRadius: 80,
+                  offset: Offset(0, 24),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Encabezado
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPad,
+                    vertical: 16,
+                  ),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: V5Colors.subtleDivider,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isTerms
+                                  ? 'Términos de servicio'
+                                  : 'Política de privacidad',
+                              style: V5Typography.sans(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.25,
+                                color: V5Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Última actualización: noviembre de 2026',
+                              style: V5Typography.sans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: V5Colors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _V5ModalIconCloseBtn(
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Barra de pestañas rápidas
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPad,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: V5Colors.white.withValues(alpha: 0.02),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: V5Colors.white.withValues(alpha: 0.07),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      _V5LegalTabButton(
+                        label: 'Términos de servicio',
+                        active: isTerms,
+                        onTap: () => _selectTab(V5LegalTab.terms),
+                      ),
+                      _V5LegalTabButton(
+                        label: 'Política de privacidad',
+                        active: !isTerms,
+                        onTap: () => _selectTab(V5LegalTab.privacy),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Contenido desplazable con scrollbar discreto
+                Flexible(
+                  child: RawScrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    thickness: 6,
+                    radius: const Radius.circular(999),
+                    thumbColor: V5Colors.white.withValues(alpha: 0.16),
+                    padding: const EdgeInsets.only(right: 4, top: 6, bottom: 6),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPad,
+                        vertical: 20,
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: isTerms
+                            ? const _TermsLegalBody(
+                                key: ValueKey<String>('legal_terms_body'),
+                              )
+                            : const _PrivacyLegalBody(
+                                key: ValueKey<String>('legal_privacy_body'),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Pie del modal
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPad,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: V5Colors.white.withValues(alpha: 0.015),
+                    border: const Border(
+                      top: BorderSide(
+                        color: V5Colors.subtleDivider,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      _V5ModalSecondaryBtn(
+                        label: 'Cerrar',
+                        height: 38,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                      _V5ModalPrimaryBtn(
+                        label: 'Entendido y aceptar',
+                        height: 38,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onAccepted();
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TermsLegalBody extends StatelessWidget {
+  const _TermsLegalBody({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            style: V5Typography.sans(
+              fontSize: 13.5,
+              height: 1.6,
+              color: V5Colors.textModalBody,
+            ),
+            children: [
+              const TextSpan(text: 'Bienvenido a '),
+              TextSpan(
+                text: 'Pivote',
+                style: V5Typography.sans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.6,
+                  color: V5Colors.white,
+                ),
+              ),
+              const TextSpan(
+                text:
+                    '. Al crear una cuenta o utilizar nuestra plataforma, aceptas cumplir con los presentes Términos de servicio y con todas las normativas aplicables.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '1. Uso de la cuenta y código de acceso',
+          body:
+              'El registro en Pivote requiere un código de acceso válido y personal. Eres responsable de mantener la confidencialidad de tus credenciales y de toda la actividad realizada desde tu cuenta.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '2. Conducta permitida',
+          body:
+              'Te comprometes a utilizar los servicios únicamente con fines lícitos, evitando intentos de acceso no autorizado, ingeniería inversa o cualquier acción que comprometa la disponibilidad e integridad de la infraestructura.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '3. Propiedad intelectual',
+          body:
+              'La marca Pivote, su diseño visual, código fuente y documentación pertenecen exclusivamente a Pivote y están protegidos por las leyes vigentes de propiedad intelectual.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '4. Suspensión y modificaciones',
+          body:
+              'Podemos actualizar estos términos periódicamente para reflejar mejoras en el servicio. Cualquier cambio relevante será notificado oportunamente por correo electrónico.',
+        ),
+      ],
+    );
+  }
+}
+
+class _PrivacyLegalBody extends StatelessWidget {
+  const _PrivacyLegalBody({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            style: V5Typography.sans(
+              fontSize: 13.5,
+              height: 1.6,
+              color: V5Colors.textModalBody,
+            ),
+            children: [
+              const TextSpan(text: 'En '),
+              TextSpan(
+                text: 'Pivote',
+                style: V5Typography.sans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.6,
+                  color: V5Colors.white,
+                ),
+              ),
+              const TextSpan(
+                text:
+                    ' protegemos tu privacidad y tratamos tus datos personales bajo estrictos estándares de seguridad y transparencia.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '1. Información que recopilamos',
+          body:
+              'Recopilamos únicamente los datos necesarios para crear y administrar tu cuenta: nombre, apellido, correo electrónico, código de acceso asociado y registros técnicos mínimos de seguridad.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '2. Finalidad del tratamiento',
+          body:
+              'Tus datos se emplean para autenticar tu identidad, brindarte soporte técnico, enviarte avisos críticos de seguridad y mejorar continuamente el rendimiento de la plataforma.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '3. Seguridad y cifrado',
+          body:
+              'Las contraseñas se almacenan mediante algoritmos criptográficos de un solo sentido y todas las comunicaciones viajan cifradas mediante protocolos TLS actualizados. Nunca vendemos tu información a terceros.',
+        ),
+        const SizedBox(height: 16),
+        const _LegalSectionItem(
+          title: '4. Tus derechos',
+          body:
+              'Puedes solicitar en cualquier momento el acceso, rectificación, exportación o eliminación definitiva de tus datos personales desde la configuración de tu cuenta o contactando a nuestro equipo de privacidad.',
+        ),
+      ],
+    );
+  }
+}
+
+class _LegalSectionItem extends StatelessWidget {
+  final String title;
+  final String body;
+
+  const _LegalSectionItem({
+    required this.title,
+    required this.body,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: V5Typography.sans(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: V5Colors.white,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          body,
+          style: V5Typography.sans(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w400,
+            height: 1.6,
+            color: V5Colors.textModalBody,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _V5LegalTabButton extends StatefulWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _V5LegalTabButton({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  State<_V5LegalTabButton> createState() => _V5LegalTabButtonState();
+}
+
+class _V5LegalTabButtonState extends State<_V5LegalTabButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.active
+        ? V5Colors.white.withValues(alpha: 0.12)
+        : (_hovered
+            ? V5Colors.white.withValues(alpha: 0.05)
+            : Colors.transparent);
+    final fg = widget.active || _hovered ? V5Colors.white : V5Colors.textMuted;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            widget.label,
+            style: V5Typography.sans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: fg,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Modal 2: Recuperar contraseña conectado a `AuthService.sendPasswordResetEmail`.
+class V5ForgotPasswordModal extends StatefulWidget {
+  final String initialEmail;
+  final BuildContext hostContext;
+
+  const V5ForgotPasswordModal({
+    super.key,
+    required this.initialEmail,
+    required this.hostContext,
+  });
+
+  static Future<void> show({
+    required BuildContext context,
+    required String initialEmail,
+  }) {
+    FocusScope.of(context).unfocus();
+    return showV5Dialog<void>(
+      context: context,
+      builder: (_) => V5ForgotPasswordModal(
+        initialEmail: initialEmail,
+        hostContext: context,
+      ),
+    );
+  }
+
+  @override
+  State<V5ForgotPasswordModal> createState() => _V5ForgotPasswordModalState();
+}
+
+class _V5ForgotPasswordModalState extends State<V5ForgotPasswordModal> {
+  late final TextEditingController _emailCtrl;
+  final FocusNode _emailFocus = FocusNode();
+  final V5ShakeController _shakeCtrl = V5ShakeController();
+
+  bool _isSending = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailCtrl = TextEditingController(text: widget.initialEmail.trim());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _emailFocus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _emailFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitReset() async {
+    if (_isSending) return;
+
+    final email = _emailCtrl.text.trim().toLowerCase();
+    if (email.isEmpty || !UserModel.isValidEmail(email)) {
+      setState(() => _errorText = 'Ingresa un correo electrónico válido.');
+      unawaited(HapticFeedback.heavyImpact());
+      _shakeCtrl.shake();
+      _emailFocus.requestFocus();
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSending = true;
+      _errorText = null;
+    });
+
+    try {
+      await AuthService.sendPasswordResetEmail(email);
+      if (!mounted) return;
+      final parentCtx = widget.hostContext;
+      Navigator.of(context).pop();
+      if (parentCtx.mounted) {
+        V5Toast.show(
+          parentCtx,
+          'Enviamos un enlace de recuperación a $email.',
+          type: V5ToastType.success,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      unawaited(HapticFeedback.heavyImpact());
+      _shakeCtrl.shake();
+      setState(() {
+        _isSending = false;
+        _errorText = AuthService.getErrorMessage(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final pad = media.size.width >= 640 ? 24.0 : 20.0;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: 16 + media.viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              padding: EdgeInsets.all(pad),
+              decoration: BoxDecoration(
+                color: V5Colors.modalBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: V5Colors.modalBorder, width: 1),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0xD9000000),
+                    blurRadius: 80,
+                    offset: Offset(0, 24),
+                  ),
+                ],
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
-                    children: List.generate(4, (index) {
-                      final lit = index < score;
-                      return Expanded(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          height: 3.5,
-                          margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
-                          decoration: BoxDecoration(
-                            color: lit ? activeColor : inactive,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Recuperar contraseña',
+                              style: V5Typography.sans(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.36,
+                                color: V5Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Ingresa tu correo electrónico y te enviaremos un enlace seguro para restablecer tu contraseña.',
+                              style: V5Typography.sans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                height: 1.5,
+                                color: V5Colors.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                      );
-                    }),
+                      ),
+                      const SizedBox(width: 12),
+                      _V5ModalIconCloseBtn(
+                        size: 32,
+                        iconSize: 17,
+                        onTap: () {
+                          if (!_isSending) Navigator.of(context).pop();
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 16),
+                  V5TextField(
+                    label: 'Correo electrónico',
+                    placeholder: 'Ej. nombre@correo.com',
+                    controller: _emailCtrl,
+                    focusNode: _emailFocus,
+                    shakeController: _shakeCtrl,
+                    errorText: _errorText,
+                    height: 46,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.send,
+                    autofillHints: const [AutofillHints.email],
+                    onChanged: (_) {
+                      if (_errorText != null) {
+                        setState(() => _errorText = null);
+                      }
+                    },
+                    onSubmitted: (_) => _submitReset(),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      _V5ModalSecondaryBtn(
+                        label: 'Cancelar',
+                        height: 42,
+                        fontSize: 13.5,
+                        onTap: () {
+                          if (!_isSending) Navigator.of(context).pop();
+                        },
+                      ),
+                      _V5ModalPrimaryBtn(
+                        label: 'Enviar enlace',
+                        loadingLabel: 'Enviando...',
+                        isLoading: _isSending,
+                        height: 42,
+                        fontSize: 13.5,
+                        horizontalPadding: 20,
+                        onTap: _submitReset,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _V5ModalIconCloseBtn extends StatefulWidget {
+  final VoidCallback onTap;
+  final double size;
+  final double iconSize;
+
+  const _V5ModalIconCloseBtn({
+    required this.onTap,
+    this.size = 36,
+    this.iconSize = 18,
+  });
+
+  @override
+  State<_V5ModalIconCloseBtn> createState() => _V5ModalIconCloseBtnState();
+}
+
+class _V5ModalIconCloseBtnState extends State<_V5ModalIconCloseBtn> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            color: _hovered
+                ? V5Colors.white.withValues(alpha: 0.08)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: V5VectorIcon(
+            kind: V5IconKind.close,
+            size: widget.iconSize,
+            strokeWidth: 2.0,
+            color: _hovered ? V5Colors.white : V5Colors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _V5ModalSecondaryBtn extends StatefulWidget {
+  final String label;
+  final VoidCallback onTap;
+  final double height;
+  final double fontSize;
+
+  const _V5ModalSecondaryBtn({
+    required this.label,
+    required this.onTap,
+    this.height = 38,
+    this.fontSize = 13,
+  });
+
+  @override
+  State<_V5ModalSecondaryBtn> createState() => _V5ModalSecondaryBtnState();
+}
+
+class _V5ModalSecondaryBtnState extends State<_V5ModalSecondaryBtn> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: widget.height,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? V5Colors.white.withValues(alpha: 0.06)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            widget.label,
+            style: V5Typography.sans(
+              fontSize: widget.fontSize,
+              fontWeight: FontWeight.w500,
+              color: _hovered ? V5Colors.white : V5Colors.textModalBody,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _V5ModalPrimaryBtn extends StatefulWidget {
+  final String label;
+  final String loadingLabel;
+  final bool isLoading;
+  final VoidCallback onTap;
+  final double height;
+  final double fontSize;
+  final double horizontalPadding;
+
+  const _V5ModalPrimaryBtn({
+    required this.label,
+    this.loadingLabel = 'Enviando...',
+    this.isLoading = false,
+    required this.onTap,
+    this.height = 38,
+    this.fontSize = 13,
+    this.horizontalPadding = 16,
+  });
+
+  @override
+  State<_V5ModalPrimaryBtn> createState() => _V5ModalPrimaryBtnState();
+}
+
+class _V5ModalPrimaryBtnState extends State<_V5ModalPrimaryBtn> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: widget.isLoading
+          ? SystemMouseCursors.forbidden
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (!widget.isLoading) setState(() => _pressed = true);
+        },
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: () {
+          if (!widget.isLoading) widget.onTap();
+        },
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: widget.isLoading ? 0.75 : 1.0,
+          child: AnimatedScale(
+            scale: _pressed && !widget.isLoading ? 0.98 : 1.0,
+            duration: const Duration(milliseconds: 120),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: widget.height,
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.horizontalPadding,
+              ),
+              decoration: BoxDecoration(
+                color: _hovered && !widget.isLoading
+                    ? V5Colors.ctaBgHover
+                    : V5Colors.ctaBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.isLoading) ...[
+                    const V5Spinner(
+                      size: 14,
+                      strokeWidth: 2.0,
+                      color: V5Colors.ctaText,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Text(
-                    label,
-                    style: AppFont.primary(
-                      fontSize: 11.5,
+                    widget.isLoading ? widget.loadingLabel : widget.label,
+                    style: V5Typography.sans(
+                      fontSize: widget.fontSize,
                       fontWeight: FontWeight.w600,
-                      color: score == 1
-                          ? danger
-                          : AppTheme.textTertiary(context),
+                      color: V5Colors.ctaText,
                     ),
                   ),
                 ],
               ),
             ),
-    );
-  }
-}
-
-// ─── Botón Principal adaptativo con física táctil y estado de carga ──────────
-class AuthMainBtn extends StatefulWidget {
-  final String label;
-  final String loadingLabel;
-  final bool isLoading;
-  final VoidCallback onTap;
-
-  const AuthMainBtn({
-    super.key,
-    required this.label,
-    this.loadingLabel = 'Verificando...',
-    this.isLoading = false,
-    required this.onTap,
-  });
-
-  @override
-  State<AuthMainBtn> createState() => _AuthMainBtnState();
-}
-
-class _AuthMainBtnState extends State<AuthMainBtn> {
-  bool _isPressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 22),
-      child: GestureDetector(
-        onTapDown: (_) {
-          if (!widget.isLoading) setState(() => _isPressed = true);
-        },
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        onTap: () {
-          if (!widget.isLoading) {
-            HapticFeedback.mediumImpact();
-            widget.onTap();
-          }
-        },
-        child: AnimatedScale(
-          scale: _isPressed ? 0.978 : 1.0,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: double.infinity,
-            height: 54,
-            decoration: BoxDecoration(
-              color: _isPressed ? palette.btnMainPressed : palette.btnMainBg,
-              gradient: palette.btnMainGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: palette.btnMainBg.withValues(
-                    alpha: palette.isDark ? 0.30 : 0.22,
-                  ),
-                  blurRadius: 20,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-              borderRadius: BorderRadius.circular(AppRadius.md + 2),
-            ),
-            alignment: Alignment.center,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: widget.isLoading
-                  ? Row(
-                      key: const ValueKey<String>('btn_loading'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        PivoteLoader(
-                          size: 18,
-                          strokeWidth: 2.3,
-                          color: palette.btnMainText,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          widget.loadingLabel,
-                          style: AppFont.primary(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                            color: palette.btnMainText,
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      key: ValueKey<String>('btn_${widget.label}'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.label,
-                          style: AppFont.primary(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                            color: palette.btnMainText,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 18,
-                          color: palette.btnMainText,
-                        ),
-                      ],
-                    ),
-            ),
           ),
         ),
       ),
-    );
-  }
-}
-
-// ─── Aviso Legal (.legal) ────────────────────────────────────────────────────
-class AuthLegalNotice extends StatelessWidget {
-  final VoidCallback? onPrivacyTap;
-  final VoidCallback? onTermsTap;
-
-  const AuthLegalNotice({
-    super.key,
-    this.onPrivacyTap,
-    this.onTermsTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Text.rich(
-        TextSpan(
-          text: 'Al crear tu cuenta aceptás la ',
-          style: AppFont.primary(
-            fontSize: 12.5,
-            height: 1.45,
-            color: palette.muted,
-            fontWeight: FontWeight.w500,
-          ),
-          children: [
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: GestureDetector(
-                onTap: onPrivacyTap,
-                child: Text(
-                  'Política de Privacidad',
-                  style: AppFont.primary(
-                    fontSize: 12.5,
-                    height: 1.45,
-                    color: palette.text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const TextSpan(text: ' y los '),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: GestureDetector(
-                onTap: onTermsTap,
-                child: Text(
-                  'Términos de Servicio',
-                  style: AppFont.primary(
-                    fontSize: 12.5,
-                    height: 1.45,
-                    color: palette.text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const TextSpan(text: '.'),
-          ],
-        ),
-        textAlign: TextAlign.center,
-      ),
-    );
-  }
-}
-
-// ─── Enlace pequeño ("¿Olvidaste tu contraseña?") ────────────────────────────
-class AuthSmallLink extends StatelessWidget {
-  final String text;
-  final String linkText;
-  final VoidCallback onTap;
-
-  const AuthSmallLink({
-    super.key,
-    this.text = '¿Olvidaste tu contraseña?',
-    this.linkText = 'Recuperala',
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 5,
-          runSpacing: 4,
-          children: [
-            Text(
-              text.trim(),
-              textAlign: TextAlign.center,
-              style: AppFont.primary(
-                fontSize: 13.8,
-                height: 1.35,
-                color: palette.muted,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onTap();
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                child: Text(
-                  linkText,
-                  textAlign: TextAlign.center,
-                  style: AppFont.primary(
-                    fontSize: 13.8,
-                    height: 1.35,
-                    color: palette.linkColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Enlace al pie con separador sutil ───────────────────────────────────────
-class AuthFootLink extends StatelessWidget {
-  final String prefix;
-  final String linkText;
-  final VoidCallback onTap;
-
-  const AuthFootLink({
-    super.key,
-    required this.prefix,
-    required this.linkText,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: palette.line,
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            Text(
-              prefix.trim(),
-              textAlign: TextAlign.center,
-              style: AppFont.primary(
-                fontSize: 14.5,
-                height: 1.35,
-                color: palette.muted,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onTap();
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
-                child: Text(
-                  linkText,
-                  textAlign: TextAlign.center,
-                  style: AppFont.primary(
-                    fontSize: 14.5,
-                    height: 1.35,
-                    color: palette.linkColor,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }
