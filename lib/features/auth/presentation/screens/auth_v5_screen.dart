@@ -14,9 +14,11 @@ enum AuthV5Mode { login, signup }
 
 /// Escenario unificado de Autenticación **Pivote v5.0** (Iniciar sesión y Crear cuenta).
 ///
-/// Mantiene el fondo atmosférico obsidiana + resplandor violeta y el emblema
-/// de marca anclados con suavidad mientras alterna fluidamente entre las vistas
-/// de registro e inicio de sesión (`viewEnter`: 280 ms, `cubic-bezier(0.16, 1, 0.3, 1)`).
+/// Combina:
+/// - Atmósfera extendida violeta sobre obsidiana pura (`RepaintBoundary` a 120 fps).
+/// - Coreografía escalonada de entrada y transición direccional espacial entre
+///   `Iniciar sesión` y `Crear cuenta`.
+/// - Adaptación fluida al teclado móvil sin desbordes en ninguna resolución.
 class AuthV5Screen extends StatefulWidget {
   final AuthV5Mode initialMode;
 
@@ -29,11 +31,14 @@ class AuthV5Screen extends StatefulWidget {
   State<AuthV5Screen> createState() => _AuthV5ScreenState();
 }
 
-class _AuthV5ScreenState extends State<AuthV5Screen> {
+class _AuthV5ScreenState extends State<AuthV5Screen>
+    with SingleTickerProviderStateMixin {
   static const String _rememberPrefKey = 'pivote_v5_remember_session';
   static const String _savedEmailPrefKey = 'pivote_v5_saved_email';
 
   late AuthV5Mode _mode;
+  bool _transitionForward = true;
+  late final AnimationController _entranceCtrl;
   final ScrollController _scrollController = ScrollController();
 
   // ── Estado: Iniciar sesión ────────────────────────────────────────────────
@@ -82,6 +87,10 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    _entranceCtrl = AnimationController(
+      vsync: this,
+      duration: V5Motion.entrance,
+    )..forward();
     unawaited(_loadRememberedPreferences());
   }
 
@@ -116,6 +125,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
 
   @override
   void dispose() {
+    _entranceCtrl.dispose();
     _scrollController.dispose();
 
     _loginEmailCtrl.dispose();
@@ -140,7 +150,6 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
   void _switchMode(AuthV5Mode target) {
     if (_isLoggingIn || _isSigningUp) return;
 
-    // Si SignUpScreen fue empujada en una ruta sobre LoginScreen, regresar limpio
     if (target == AuthV5Mode.login &&
         widget.initialMode == AuthV5Mode.signup &&
         Navigator.of(context).canPop()) {
@@ -153,6 +162,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
     FocusScope.of(context).unfocus();
 
     setState(() {
+      _transitionForward = target == AuthV5Mode.signup;
       _mode = target;
     });
 
@@ -160,7 +170,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
       unawaited(
         _scrollController.animateTo(
           0,
-          duration: const Duration(milliseconds: 260),
+          duration: const Duration(milliseconds: 280),
           curve: V5Motion.springOut,
         ),
       );
@@ -384,7 +394,6 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
       unawaited(HapticFeedback.heavyImpact());
       final msg = AuthService.getErrorMessage(e);
 
-      // Si el error proviene específicamente del código o del correo, resaltar el campo exacto
       if (e is PivoteAuthException) {
         if (e.code.contains('invitation')) {
           setState(() => _codeError = msg);
@@ -403,7 +412,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
     }
   }
 
-  void _openLegalModal(V5LegalTab tab) {
+  void _openLegalSheet(V5LegalTab tab) {
     V5LegalModal.show(
       context: context,
       initialTab: tab,
@@ -417,14 +426,14 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
     );
   }
 
-  void _openForgotModal() {
+  void _openForgotSheet() {
     V5ForgotPasswordModal.show(
       context: context,
       initialEmail: _loginEmailCtrl.text,
     );
   }
 
-  // ─── Construcción de vistas responsivas ───────────────────────────────────
+  // ─── Construcción de vistas responsivas y balanceadas ─────────────────────
 
   Widget _buildViewHeader({
     required String title,
@@ -437,22 +446,25 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
           title,
           textAlign: TextAlign.center,
           style: V5Typography.sans(
-            fontSize: isWide ? 30 : 26,
+            fontSize: isWide ? 31 : 27,
             fontWeight: FontWeight.w600,
-            letterSpacing: isWide ? -0.9 : -0.78, // -0.03em
-            height: 1.2,
+            letterSpacing: isWide ? -0.92 : -0.80,
+            height: 1.18,
             color: V5Colors.white,
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          subtitle,
-          textAlign: TextAlign.center,
-          style: V5Typography.sans(
-            fontSize: isWide ? 14.5 : 14.0,
-            fontWeight: FontWeight.w400,
-            height: 1.5,
-            color: V5Colors.textSubtitle,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: V5Typography.sans(
+              fontSize: isWide ? 14.5 : 14.0,
+              fontWeight: FontWeight.w400,
+              height: 1.48,
+              color: V5Colors.textSubtitle,
+            ),
           ),
         ),
       ],
@@ -465,67 +477,98 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildViewHeader(
-            title: 'Iniciar sesión',
-            subtitle: 'Ingresa tus credenciales para acceder a tu cuenta.',
-            isWide: isWide,
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.08,
+            end: 0.56,
+            child: _buildViewHeader(
+              title: 'Iniciar sesión',
+              subtitle: 'Ingresa tus credenciales para acceder a tu cuenta.',
+              isWide: isWide,
+            ),
           ),
-          const SizedBox(height: 28),
-          V5TextField(
-            label: 'Correo electrónico',
-            placeholder: 'Ej. nombre@correo.com',
-            controller: _loginEmailCtrl,
-            focusNode: _loginEmailFocus,
-            shakeController: _loginEmailShake,
-            errorText: _loginEmailError,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [
-              AutofillHints.email,
-              AutofillHints.username,
-            ],
-            onChanged: (_) {
-              if (_loginEmailError != null) {
-                setState(() => _loginEmailError = null);
-              }
-            },
-            onSubmitted: (_) => _loginPasswordFocus.requestFocus(),
+          const SizedBox(height: 30),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.16,
+            end: 0.68,
+            child: V5TextField(
+              label: 'Correo electrónico',
+              placeholder: 'Ej. nombre@correo.com',
+              controller: _loginEmailCtrl,
+              focusNode: _loginEmailFocus,
+              leadingIcon: V5IconKind.mail,
+              shakeController: _loginEmailShake,
+              errorText: _loginEmailError,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [
+                AutofillHints.email,
+                AutofillHints.username,
+              ],
+              onChanged: (_) {
+                if (_loginEmailError != null) {
+                  setState(() => _loginEmailError = null);
+                }
+              },
+              onSubmitted: (_) => _loginPasswordFocus.requestFocus(),
+            ),
           ),
-          const SizedBox(height: 16),
-          V5PasswordField(
-            label: 'Contraseña',
-            placeholder: 'Ingresa tu contraseña',
-            controller: _loginPasswordCtrl,
-            focusNode: _loginPasswordFocus,
-            shakeController: _loginPasswordShake,
-            errorText: _loginPasswordError,
-            autofillHints: const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onForgotTap: _openForgotModal,
-            onChanged: (_) {
-              if (_loginPasswordError != null) {
-                setState(() => _loginPasswordError = null);
-              }
-            },
-            onSubmitted: (_) => _submitLogin(),
+          const SizedBox(height: 17),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.24,
+            end: 0.76,
+            child: V5PasswordField(
+              label: 'Contraseña',
+              placeholder: 'Ingresa tu contraseña',
+              controller: _loginPasswordCtrl,
+              focusNode: _loginPasswordFocus,
+              shakeController: _loginPasswordShake,
+              errorText: _loginPasswordError,
+              autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onForgotTap: _openForgotSheet,
+              onChanged: (_) {
+                if (_loginPasswordError != null) {
+                  setState(() => _loginPasswordError = null);
+                }
+              },
+              onSubmitted: (_) => _submitLogin(),
+            ),
           ),
           const SizedBox(height: 18),
-          V5RememberSessionRow(
-            value: _rememberSession,
-            onChanged: (next) => setState(() => _rememberSession = next),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.30,
+            end: 0.82,
+            child: V5RememberSessionRow(
+              value: _rememberSession,
+              onChanged: (next) => setState(() => _rememberSession = next),
+            ),
           ),
           const SizedBox(height: 24),
-          V5PrimaryButton(
-            label: 'Iniciar sesión',
-            loadingLabel: 'Iniciando sesión...',
-            isLoading: _isLoggingIn,
-            onTap: _submitLogin,
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.36,
+            end: 0.90,
+            child: V5PrimaryButton(
+              label: 'Iniciar sesión',
+              loadingLabel: 'Iniciando sesión...',
+              isLoading: _isLoggingIn,
+              onTap: _submitLogin,
+            ),
           ),
           const SizedBox(height: 28),
-          V5SwitchAuthLink(
-            prompt: '¿No tienes una cuenta?',
-            actionText: 'Crear cuenta',
-            onTap: () => _switchMode(AuthV5Mode.signup),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.44,
+            end: 1.0,
+            child: V5SwitchAuthLink(
+              prompt: '¿No tienes una cuenta?',
+              actionText: 'Crear cuenta',
+              onTap: () => _switchMode(AuthV5Mode.signup),
+            ),
           ),
         ],
       ),
@@ -540,6 +583,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
       placeholder: 'Ej. Juan',
       controller: _firstNameCtrl,
       focusNode: _firstNameFocus,
+      leadingIcon: V5IconKind.user,
       shakeController: _firstNameShake,
       errorText: _firstNameError,
       keyboardType: TextInputType.name,
@@ -578,107 +622,156 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildViewHeader(
-            title: 'Crear cuenta',
-            subtitle: 'Ingresa tus datos personales para crear tu cuenta.',
-            isWide: isWide,
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.06,
+            end: 0.50,
+            child: _buildViewHeader(
+              title: 'Crear cuenta',
+              subtitle: 'Ingresa tus datos personales para crear tu cuenta.',
+              isWide: isWide,
+            ),
           ),
-          const SizedBox(height: 28),
-          V5AccessCodeField(
-            controller: _codeCtrl,
-            focusNode: _codeFocus,
-            shakeController: _codeShake,
-            errorText: _codeError,
-            onChanged: (_) {
-              if (_codeError != null) {
-                setState(() => _codeError = null);
-              }
-            },
-            onPasteCompleted: () {
-              if (_codeError != null) {
-                setState(() => _codeError = null);
-              }
-            },
-            onSubmitted: (_) => _firstNameFocus.requestFocus(),
+          const SizedBox(height: 26),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.12,
+            end: 0.60,
+            child: V5AccessCodeField(
+              controller: _codeCtrl,
+              focusNode: _codeFocus,
+              shakeController: _codeShake,
+              errorText: _codeError,
+              onChanged: (_) {
+                if (_codeError != null) {
+                  setState(() => _codeError = null);
+                }
+              },
+              onPasteCompleted: () {
+                if (_codeError != null) {
+                  setState(() => _codeError = null);
+                }
+              },
+              onSubmitted: (_) => _firstNameFocus.requestFocus(),
+            ),
           ),
-          const SizedBox(height: 24),
-          const V5GradientDivider(label: 'Datos personales'),
-          const SizedBox(height: 24),
-          if (twoColumnNames)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: firstNameWidget),
-                const SizedBox(width: 14),
-                Expanded(child: lastNameWidget),
-              ],
-            )
-          else ...[
-            firstNameWidget,
-            const SizedBox(height: 16),
-            lastNameWidget,
-          ],
-          const SizedBox(height: 16),
-          V5TextField(
-            label: 'Correo electrónico',
-            placeholder: 'Ej. nombre@correo.com',
-            controller: _signupEmailCtrl,
-            focusNode: _signupEmailFocus,
-            shakeController: _signupEmailShake,
-            errorText: _signupEmailError,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.email],
-            onChanged: (_) {
-              if (_signupEmailError != null) {
-                setState(() => _signupEmailError = null);
-              }
-            },
-            onSubmitted: (_) => _signupPasswordFocus.requestFocus(),
-          ),
-          const SizedBox(height: 16),
-          V5PasswordField(
-            label: 'Contraseña',
-            placeholder: 'Mínimo 8 caracteres',
-            controller: _signupPasswordCtrl,
-            focusNode: _signupPasswordFocus,
-            shakeController: _signupPasswordShake,
-            errorText: _signupPasswordError,
-            autofillHints: const [AutofillHints.newPassword],
-            textInputAction: TextInputAction.done,
-            showStrengthMeter: true,
-            onChanged: (val) {
-              if (_signupPasswordError != null && val.length >= 8) {
-                setState(() => _signupPasswordError = null);
-              }
-            },
-            onSubmitted: (_) => _submitSignUp(),
+          const SizedBox(height: 22),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.18,
+            end: 0.66,
+            child: const V5GradientDivider(label: 'Datos personales'),
           ),
           const SizedBox(height: 20),
-          V5TermsAgreementField(
-            value: _acceptedTerms,
-            errorText: _termsError,
-            shakeController: _termsShake,
-            onChanged: (checked) {
-              setState(() {
-                _acceptedTerms = checked;
-                if (checked) _termsError = null;
-              });
-            },
-            onOpenLegal: _openLegalModal,
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.22,
+            end: 0.72,
+            child: twoColumnNames
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: firstNameWidget),
+                      const SizedBox(width: 13),
+                      Expanded(child: lastNameWidget),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      firstNameWidget,
+                      const SizedBox(height: 15),
+                      lastNameWidget,
+                    ],
+                  ),
           ),
-          const SizedBox(height: 24),
-          V5PrimaryButton(
-            label: 'Crear cuenta',
-            loadingLabel: 'Creando cuenta...',
-            isLoading: _isSigningUp,
-            onTap: _submitSignUp,
+          const SizedBox(height: 15),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.28,
+            end: 0.78,
+            child: V5TextField(
+              label: 'Correo electrónico',
+              placeholder: 'Ej. nombre@correo.com',
+              controller: _signupEmailCtrl,
+              focusNode: _signupEmailFocus,
+              leadingIcon: V5IconKind.mail,
+              shakeController: _signupEmailShake,
+              errorText: _signupEmailError,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              onChanged: (_) {
+                if (_signupEmailError != null) {
+                  setState(() => _signupEmailError = null);
+                }
+              },
+              onSubmitted: (_) => _signupPasswordFocus.requestFocus(),
+            ),
           ),
-          const SizedBox(height: 28),
-          V5SwitchAuthLink(
-            prompt: '¿Ya tienes una cuenta?',
-            actionText: 'Iniciar sesión',
-            onTap: () => _switchMode(AuthV5Mode.login),
+          const SizedBox(height: 15),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.34,
+            end: 0.84,
+            child: V5PasswordField(
+              label: 'Contraseña',
+              placeholder: 'Mínimo 8 caracteres',
+              controller: _signupPasswordCtrl,
+              focusNode: _signupPasswordFocus,
+              shakeController: _signupPasswordShake,
+              errorText: _signupPasswordError,
+              autofillHints: const [AutofillHints.newPassword],
+              textInputAction: TextInputAction.done,
+              showStrengthMeter: true,
+              onChanged: (val) {
+                if (_signupPasswordError != null && val.length >= 8) {
+                  setState(() => _signupPasswordError = null);
+                }
+              },
+              onSubmitted: (_) => _submitSignUp(),
+            ),
+          ),
+          const SizedBox(height: 18),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.38,
+            end: 0.88,
+            child: V5TermsAgreementField(
+              value: _acceptedTerms,
+              errorText: _termsError,
+              shakeController: _termsShake,
+              onChanged: (checked) {
+                setState(() {
+                  _acceptedTerms = checked;
+                  if (checked) _termsError = null;
+                });
+              },
+              onOpenLegal: _openLegalSheet,
+            ),
+          ),
+          const SizedBox(height: 22),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.42,
+            end: 0.94,
+            child: V5PrimaryButton(
+              label: 'Crear cuenta',
+              loadingLabel: 'Creando cuenta...',
+              isLoading: _isSigningUp,
+              onTap: _submitSignUp,
+            ),
+          ),
+          const SizedBox(height: 26),
+          V5StaggeredEntrance(
+            animation: _entranceCtrl,
+            start: 0.48,
+            end: 1.0,
+            child: V5SwitchAuthLink(
+              prompt: '¿Ya tienes una cuenta?',
+              actionText: 'Iniciar sesión',
+              onTap: () => _switchMode(AuthV5Mode.login),
+            ),
           ),
         ],
       ),
@@ -689,6 +782,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
   Widget build(BuildContext context) {
     final canInterceptBackToLogin =
         widget.initialMode == AuthV5Mode.login && _mode == AuthV5Mode.signup;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 20;
 
     return PopScope(
       canPop: !canInterceptBackToLogin,
@@ -717,26 +811,39 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
                   builder: (context, constraints) {
                     final screenWidth = constraints.maxWidth;
                     final isWide = screenWidth >= 640;
-                    final horizontalPad = isWide ? 24.0 : 16.0;
-                    final verticalPad = isWide ? 48.0 : 32.0;
+                    final horizontalPad = isWide ? 28.0 : 20.0;
+                    final topPad = keyboardOpen
+                        ? 16.0
+                        : (isWide ? 44.0 : 28.0);
+                    final bottomPad = keyboardOpen ? 20.0 : 32.0;
 
                     return SingleChildScrollView(
                       controller: _scrollController,
                       physics: const ClampingScrollPhysics(),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontalPad,
-                        vertical: verticalPad,
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPad,
+                        topPad,
+                        horizontalPad,
+                        bottomPad,
                       ),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          minHeight: (constraints.maxHeight - (verticalPad * 2))
-                              .clamp(0.0, double.infinity),
+                          minHeight:
+                              (constraints.maxHeight - topPad - bottomPad)
+                                  .clamp(0.0, double.infinity),
                         ),
-                        child: Center(
+                        child: Align(
+                          // En Login sin teclado abierto, un ligero centro óptico (-0.08)
+                          // luce mucho más armónico con el halo violeta superior.
+                          alignment: keyboardOpen
+                              ? Alignment.topCenter
+                              : (_mode == AuthV5Mode.login
+                                  ? const Alignment(0.0, -0.10)
+                                  : Alignment.center),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 440),
+                            constraints: const BoxConstraints(maxWidth: 432),
                             child: LayoutBuilder(
                               builder: (context, cardConstraints) {
                                 return Column(
@@ -745,16 +852,28 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
                                       CrossAxisAlignment.stretch,
                                   children: [
                                     // Emblema superior de Pivote v5.0
-                                    const Center(child: V5BrandHeader()),
-                                    SizedBox(height: isWide ? 32 : 28),
+                                    V5StaggeredEntrance(
+                                      animation: _entranceCtrl,
+                                      start: 0.0,
+                                      end: 0.45,
+                                      dy: 8,
+                                      child: const Center(
+                                        child: V5BrandHeader(),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: keyboardOpen
+                                          ? 20
+                                          : (isWide ? 32 : 26),
+                                    ),
 
-                                    // Transición fluida entre vistas (@keyframes viewEnter)
+                                    // Transición direccional fluida entre vistas
                                     AnimatedSize(
-                                      duration: V5Motion.viewEnter,
+                                      duration: V5Motion.viewSwitch,
                                       curve: V5Motion.springOut,
                                       alignment: Alignment.topCenter,
                                       child: AnimatedSwitcher(
-                                        duration: V5Motion.viewEnter,
+                                        duration: V5Motion.viewSwitch,
                                         switchInCurve: V5Motion.springOut,
                                         switchOutCurve: Curves.easeInCubic,
                                         layoutBuilder:
@@ -769,15 +888,30 @@ class _AuthV5ScreenState extends State<AuthV5Screen> {
                                           );
                                         },
                                         transitionBuilder: (child, animation) {
-                                          final offset = Tween<Offset>(
-                                            begin: const Offset(0, 0.025),
+                                          final isIncoming = child.key ==
+                                              ValueKey<AuthV5Mode>(_mode);
+                                          final dx = _transitionForward
+                                              ? (isIncoming ? 0.045 : -0.045)
+                                              : (isIncoming ? -0.045 : 0.045);
+
+                                          final slide = Tween<Offset>(
+                                            begin: Offset(dx, 0.015),
                                             end: Offset.zero,
                                           ).animate(animation);
+
+                                          final scale = Tween<double>(
+                                            begin: 0.985,
+                                            end: 1.0,
+                                          ).animate(animation);
+
                                           return FadeTransition(
                                             opacity: animation,
                                             child: SlideTransition(
-                                              position: offset,
-                                              child: child,
+                                              position: slide,
+                                              child: ScaleTransition(
+                                                scale: scale,
+                                                child: child,
+                                              ),
                                             ),
                                           );
                                         },

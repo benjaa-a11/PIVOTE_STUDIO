@@ -337,7 +337,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
           case AuthGateStatus.checking:
             // Mantenemos el splash nativo original del sistema sin mostrar una segunda
             // pantalla intermedia con logo y barra de carga.
-            return const ColoredBox(color: Color(0xFF0B0D12));
+            return const ColoredBox(color: Color(0xFF000000));
 
           case AuthGateStatus.unauthenticated:
             if (_hydratedUid != null) {
@@ -390,7 +390,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               // Obligatorio: esperar a que la base de datos de canales esté cargada
               // antes de retirar el splash nativo y mostrar MainScreen.
               if (!channelProvider.isInitialized) {
-                return const ColoredBox(color: Color(0xFF0B0D12));
+                return const ColoredBox(color: Color(0xFF000000));
               }
 
               _removeSplash();

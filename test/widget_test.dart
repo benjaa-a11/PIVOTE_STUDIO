@@ -14,6 +14,7 @@ import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
+import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
@@ -287,7 +288,7 @@ void main() {
       expect(find.text('Ingresa un correo electrónico válido.'), findsOneWidget);
       expect(find.text('Ingresa tu contraseña para continuar.'), findsOneWidget);
 
-      // Abrir modal de recuperar contraseña
+      // Abrir Bottom Sheet de recuperar contraseña y verificar adaptación con teclado abierto
       await tester.tap(find.text('¿Olvidaste tu contraseña?'));
       await tester.pumpAndSettle();
       expect(find.text('Recuperar contraseña'), findsOneWidget);
@@ -303,7 +304,7 @@ void main() {
       expect(find.text('Código de acceso'), findsOneWidget);
     });
 
-    testWidgets('SignUpScreen v5.0 autoformatea código 3-4-4-4, evalúa clave y modal legal sin desbordes',
+    testWidgets('SignUpScreen v5.0 autoformatea código 3-4-4-4, evalúa clave y abre Sheet legal con datos reales',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const SignUpScreen()));
       await tester.pumpAndSettle();
@@ -334,7 +335,24 @@ void main() {
       expect(find.text('Fuerte'), findsOneWidget);
       expect(find.text('Requisito de 8 caracteres cumplido.'), findsOneWidget);
 
-      // Verificar responsividad extrema en pantalla angosta (320px) sin overflow
+      // Abrir Bottom Sheet de Términos y Privacidad desde la pantalla directa
+      V5LegalModal.show(
+        context: tester.element(find.byType(SignUpScreen)),
+        initialTab: V5LegalTab.terms,
+        onAccepted: () {},
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Acceso privado por código'), findsOneWidget);
+      expect(find.text('Entendido y aceptar'), findsOneWidget);
+
+      await tester.tap(find.text('Política de privacidad').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Cifrado TLS + Firebase Auth'), findsOneWidget);
+
+      await tester.tap(find.text('Entendido y aceptar'));
+      await tester.pumpAndSettle();
+
+      // Verificar responsividad extrema en pantalla angosta (320px) + teclado abierto sin overflow
       await tester.pumpWidget(
         ChangeNotifierProvider<UserProvider>(
           create: (_) => UserProvider(),
@@ -343,6 +361,7 @@ void main() {
             home: const MediaQuery(
               data: MediaQueryData(
                 size: Size(320, 640),
+                viewInsets: EdgeInsets.only(bottom: 260),
                 disableAnimations: true,
               ),
               child: SignUpScreen(),

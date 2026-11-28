@@ -9,72 +9,76 @@ import 'package:google_fonts/google_fonts.dart';
 /// Sistema de Diseño Escalable — **Pivote v5.0**.
 ///
 /// Base cromática, tipográfica (`Inter` + `JetBrains Mono`), atmosférica,
-/// iconográfica y de notificaciones flotantes diseñada para escalar a todas
-/// las pantallas de la versión 5.0 manteniendo precisión visual absoluta.
+/// iconográfica, coreografía de entrada y notificaciones flotantes diseñada
+/// para escalar a todas las pantallas de la versión 5.0 con rendimiento de 120 fps.
 class V5Colors {
   V5Colors._();
 
   // ── Lienzos y superficies oscuras (Obsidiana pura) ─────────────────────────
   static const Color canvas = Color(0xFF000000);
   static const Color obsidian = Color(0xFF050505);
-  static const Color modalBg = Color(0xFF0E0E12);
+  static const Color modalBg = Color(0xFF0C0C10);
+  static const Color sheetSurface = Color(0xFF121217);
+  static const Color sheetElevated = Color(0xFF17171E);
   static const Color toastBg = Color(0xF2141419); // ~95%
-  static const Color fieldBg = Color(0xFF121215);
-  static const Color fieldHover = Color(0xFF16161A);
-  static const Color fieldFocus = Color(0xFF141419);
+  static const Color fieldBg = Color(0xFF111115);
+  static const Color fieldHover = Color(0xFF16161B);
+  static const Color fieldFocus = Color(0xFF14141A);
   static const Color checkboxHoverBg = Color(0xFF18181F);
 
   // ── Bordes translúcidos de precisión ───────────────────────────────────────
-  static const Color fieldBorder = Color(0x17FFFFFF); // rgba(255,255,255,0.09)
-  static const Color fieldBorderHover = Color(0x26FFFFFF); // rgba(255,255,255,0.15)
-  static const Color modalBorder = Color(0x1FFFFFFF); // rgba(255,255,255,0.12)
-  static const Color subtleDivider = Color(0x14FFFFFF); // rgba(255,255,255,0.08)
-  static const Color gradientLine = Color(0x24FFFFFF); // rgba(255,255,255,0.14)
-  static const Color checkboxBorder = Color(0x33FFFFFF); // rgba(255,255,255,0.20)
+  static const Color fieldBorder = Color(0x18FFFFFF); // ~9.5%
+  static const Color fieldBorderHover = Color(0x29FFFFFF); // ~16%
+  static const Color modalBorder = Color(0x22FFFFFF); // ~13.5%
+  static const Color subtleDivider = Color(0x14FFFFFF); // ~8%
+  static const Color gradientLine = Color(0x26FFFFFF); // ~15%
+  static const Color checkboxBorder = Color(0x33FFFFFF); // ~20%
 
   // ── Jerarquía tipográfica sobre oscuro ─────────────────────────────────────
   static const Color white = Color(0xFFFFFFFF);
   static const Color textLabel = Color(0xF2FFFFFF); // white/95
-  static const Color textSubtitle = Color(0xB8FFFFFF); // white/72
-  static const Color textModalBody = Color(0xFFB4B4BE);
-  static const Color textCheckbox = Color(0xFFA1A1AA);
-  static const Color textMuted = Color(0xFF8E8E93);
+  static const Color textSubtitle = Color(0xBAFFFFFF); // white/73
+  static const Color textModalBody = Color(0xFFB8B8C3);
+  static const Color textCheckbox = Color(0xFFA5A5B0);
+  static const Color textMuted = Color(0xFF8E8E98);
   static const Color placeholder = Color(0xFF63636E);
   static const Color placeholderMono = Color(0xFF5A5A68);
   static const Color dotInactive = Color(0xFF52525B);
 
   // ── Atmósfera y acento violeta característico de v5.0 ──────────────────────
-  static const Color violet300 = Color(0xFFD8B4FE);
   static const Color violet200 = Color(0xFFE9D5FF);
+  static const Color violet300 = Color(0xFFD8B4FE);
   static const Color violet400 = Color(0xFFC084FC);
   static const Color violet500 = Color(0xFFA855F7);
   static const Color violet600 = Color(0xFF9333EA);
   static const Color violet700 = Color(0xFF7E22CE);
+  static const Color violet800 = Color(0xFF6B21A8);
   static const Color violet900 = Color(0xFF4C1D95);
+  static const Color violet950 = Color(0xFF2E1065);
 
-  static const Color focusBorder = Color(0xC7A855F7); // rgba(168,85,247,0.78)
-  static const Color focusRing = Color(0x33A855F7); // rgba(168,85,247,0.20)
+  static const Color focusBorder = Color(0xCCA855F7); // ~80%
+  static const Color focusRing = Color(0x36A855F7); // ~21%
 
   // ── Estados semánticos (Esmeralda, Coral, Ámbar) ───────────────────────────
   static const Color emerald300 = Color(0xFF6EE7B7);
   static const Color emerald400 = Color(0xFF34D399);
   static const Color emerald500 = Color(0xFF10B981);
-  static const Color validBorder = Color(0x8C34D399); // rgba(52,211,153,0.55)
-  static const Color validRing = Color(0x2110B981); // rgba(16,185,129,0.13)
+  static const Color validBorder = Color(0x8C34D399); // ~55%
+  static const Color validRing = Color(0x2110B981); // ~13%
   static const Color validBadgeBg = Color(0x2610B981); // emerald-500/15
   static const Color validBadgeBorder = Color(0x4D34D399); // emerald-400/30
 
   static const Color error400 = Color(0xFFF87171);
   static const Color error500 = Color(0xFFEF4444);
-  static const Color errorBorder = Color(0xC7F87171); // rgba(248,113,113,0.78)
-  static const Color errorRing = Color(0x29EF4444); // rgba(239,68,68,0.16)
+  static const Color errorBorder = Color(0xC7F87171); // ~78%
+  static const Color errorRing = Color(0x29EF4444); // ~16%
 
   static const Color amber400 = Color(0xFFFBBF24);
 
   // ── Botón primario CTA de alto contraste ───────────────────────────────────
   static const Color ctaBg = Color(0xFFFFFFFF);
-  static const Color ctaBgHover = Color(0xFFE5E5E5);
-  static const Color ctaText = Color(0xFF000000);
+  static const Color ctaBgHover = Color(0xFFEAEAEF);
+  static const Color ctaText = Color(0xFF050507);
 }
 
 /// Tipografías oficiales de Pivote v5.0:
@@ -121,22 +125,72 @@ class V5Typography {
   }
 }
 
-/// Curvas y duraciones calibradas de Pivote v5.0 (`cubic-bezier(0.16, 1, 0.3, 1)`).
+/// Curvas físicas y duraciones calibradas de Pivote v5.0.
 class V5Motion {
   V5Motion._();
 
   static const Curve springOut = Cubic(0.16, 1.0, 0.3, 1.0);
-  static const Duration hover = Duration(milliseconds: 180);
-  static const Duration modalIn = Duration(milliseconds: 220);
-  static const Duration toastIn = Duration(milliseconds: 240);
+  static const Curve sheetSpring = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Duration hover = Duration(milliseconds: 170);
+  static const Duration modalIn = Duration(milliseconds: 320);
+  static const Duration toastIn = Duration(milliseconds: 260);
   static const Duration shake = Duration(milliseconds: 260);
-  static const Duration viewEnter = Duration(milliseconds: 280);
+  static const Duration viewSwitch = Duration(milliseconds: 340);
+  static const Duration entrance = Duration(milliseconds: 520);
 }
 
-/// Fondo atmosférico negro puro con el doble resplandor elíptico violeta superior.
+/// Elemento con entrada escalonada suave (fade + desplazamiento vertical sutil + micro-escala).
+class V5StaggeredEntrance extends StatelessWidget {
+  final Animation<double> animation;
+  final double start;
+  final double end;
+  final double dy;
+  final Widget child;
+
+  const V5StaggeredEntrance({
+    super.key,
+    required this.animation,
+    required this.start,
+    required this.end,
+    this.dy = 12.0,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (disable) return child;
+
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Interval(
+        start.clamp(0.0, 1.0),
+        end.clamp(0.0, 1.0),
+        curve: V5Motion.springOut,
+      ),
+    );
+
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, inner) {
+        final t = curved.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, dy * (1.0 - t)),
+            child: inner,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Fondo atmosférico negro puro con el resplandor violeta extendido de Pivote v5.0.
 ///
-/// Reproduce con fidelidad matemática los dos `radial-gradient(ellipse ...)` del
-/// diseño base y se adapta a cualquier resolución móvil, tablet o escritorio.
+/// Envuelto en [RepaintBoundary] para aislar el renderizado de shaders elípticos
+/// de las interacciones del teclado y de las animaciones de los campos (120 fps).
 class V5AtmosphereBackdrop extends StatelessWidget {
   final Widget child;
   final Color? primaryGlowOverride;
@@ -149,11 +203,18 @@ class V5AtmosphereBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _V5AtmospherePainter(
-        primaryGlowOverride: primaryGlowOverride,
-      ),
-      child: child,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _V5AtmospherePainter(
+              primaryGlowOverride: primaryGlowOverride,
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }
@@ -172,46 +233,50 @@ class _V5AtmospherePainter extends CustomPainter {
 
     final basePrimary = primaryGlowOverride;
 
-    // 1. Elipse principal: 85% ancho x 44% alto centrada en (50%, -10%)
+    // 1. Manto atmosférico profundo extendido (~68% de la altura de pantalla)
     _drawEllipticalRadialGradient(
       canvas: canvas,
       bounds: rect,
-      center: Offset(size.width * 0.50, -size.height * 0.10),
-      rx: size.width * 0.85,
-      ry: math.max(size.height * 0.44, 280.0),
+      center: Offset(size.width * 0.50, -size.height * 0.05),
+      rx: size.width * 1.15,
+      ry: math.max(size.height * 0.68, 490.0),
       colors: basePrimary != null
           ? [
-              basePrimary.withValues(alpha: 0.58),
-              basePrimary.withValues(alpha: 0.28),
-              basePrimary.withValues(alpha: 0.10),
+              basePrimary.withValues(alpha: 0.64),
+              basePrimary.withValues(alpha: 0.36),
+              basePrimary.withValues(alpha: 0.16),
+              basePrimary.withValues(alpha: 0.05),
               const Color(0x00000000),
             ]
           : const [
-              Color(0xB8A855F7), // rgba(168, 85, 247, 0.72)
-              Color(0x6B7E22CE), // rgba(126, 34, 206, 0.42)
-              Color(0x294C1D95), // rgba(76, 29, 149, 0.16)
+              Color(0xCCA855F7), // 0.80 — corona intensa superior
+              Color(0x857E22CE), // 0.52 — difusión media rica
+              Color(0x42581C87), // 0.26 — caída envolvente sobre el formulario
+              Color(0x172E1065), // 0.09 — transición sedosa hacia obsidiana
               Color(0x00000000),
             ],
-      stops: const [0.0, 0.32, 0.58, 0.82],
+      stops: const [0.0, 0.28, 0.56, 0.80, 1.0],
     );
 
-    // 2. Elipse núcleo luminoso: 50% ancho x 24% alto centrada en (50%, -6%)
+    // 2. Núcleo luminoso central superior (~36% de altura) para dar brillo cristalino al logo
     _drawEllipticalRadialGradient(
       canvas: canvas,
       bounds: rect,
-      center: Offset(size.width * 0.50, -size.height * 0.06),
-      rx: size.width * 0.50,
-      ry: math.max(size.height * 0.24, 160.0),
+      center: Offset(size.width * 0.50, -size.height * 0.03),
+      rx: size.width * 0.68,
+      ry: math.max(size.height * 0.36, 250.0),
       colors: basePrimary != null
           ? [
-              basePrimary.withValues(alpha: 0.38),
+              basePrimary.withValues(alpha: 0.44),
+              basePrimary.withValues(alpha: 0.14),
               const Color(0x00000000),
             ]
           : const [
-              Color(0x73C084FC), // rgba(192, 132, 252, 0.45)
-              Color(0x007E22CE), // rgba(126, 34, 206, 0.0)
+              Color(0x8AC084FC), // rgba(192, 132, 252, 0.54)
+              Color(0x2E9333EA), // rgba(147, 51, 234, 0.18)
+              Color(0x007E22CE),
             ],
-      stops: const [0.0, 0.70],
+      stops: const [0.0, 0.48, 0.88],
     );
   }
 
@@ -266,30 +331,30 @@ class V5BrandHeader extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Container(
-          width: 26,
-          height: 26,
+          width: 28,
+          height: 28,
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: Color(0x73A855F7), // rgba(168,85,247,0.45)
-                blurRadius: 16,
-                spreadRadius: 0,
+                color: Color(0x85A855F7),
+                blurRadius: 18,
+                spreadRadius: 1,
               ),
             ],
           ),
           child: const CustomPaint(
-            size: Size(26, 26),
+            size: Size(28, 28),
             painter: _PivoteRingLogoPainter(),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 10.5),
         Text(
           'Pivote',
           style: V5Typography.sans(
-            fontSize: 21,
+            fontSize: 22,
             fontWeight: FontWeight.w600,
-            letterSpacing: -0.525, // -0.025em
+            letterSpacing: -0.55,
             color: V5Colors.white,
           ),
         ),
@@ -332,13 +397,18 @@ enum V5IconKind {
   infoCircle,
   clock,
   lock,
+  mail,
+  mailCheck,
+  user,
+  key,
   devices,
   shield,
+  fileText,
   arrowRight,
 }
 
 /// Iconos vectoriales dibujados por trazado geométrico limpio (`stroke-linecap: round`,
-/// `stroke-linejoin: round`) para igualar la estética de línea fina moderna.
+/// `stroke-linejoin: round`) para máxima nitidez en cualquier densidad de píxeles.
 class V5VectorIcon extends StatelessWidget {
   final V5IconKind kind;
   final double size;
@@ -487,6 +557,71 @@ class _V5VectorIconPainter extends CustomPainter {
           ..lineTo(16.5 * s, 11 * s);
         canvas.drawPath(shackle, p);
 
+      case V5IconKind.mail:
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(2.5 * s, 4.8 * s, 19 * s, 14.4 * s),
+          Radius.circular(2.6 * s),
+        );
+        canvas.drawRRect(rect, p);
+        final flap = Path()
+          ..moveTo(3.2 * s, 6.2 * s)
+          ..lineTo(12 * s, 12.6 * s)
+          ..lineTo(20.8 * s, 6.2 * s);
+        canvas.drawPath(flap, p);
+
+      case V5IconKind.mailCheck:
+        final env = Path()
+          ..moveTo(21.5 * s, 11.5 * s)
+          ..lineTo(21.5 * s, 7.2 * s)
+          ..arcToPoint(
+            Offset(19.1 * s, 4.8 * s),
+            radius: Radius.circular(2.4 * s),
+            clockwise: false,
+          )
+          ..lineTo(4.9 * s, 4.8 * s)
+          ..arcToPoint(
+            Offset(2.5 * s, 7.2 * s),
+            radius: Radius.circular(2.4 * s),
+            clockwise: false,
+          )
+          ..lineTo(2.5 * s, 16.8 * s)
+          ..arcToPoint(
+            Offset(4.9 * s, 19.2 * s),
+            radius: Radius.circular(2.4 * s),
+            clockwise: false,
+          )
+          ..lineTo(12.2 * s, 19.2 * s);
+        canvas.drawPath(env, p);
+        final flap = Path()
+          ..moveTo(3.2 * s, 6.2 * s)
+          ..lineTo(12 * s, 12.4 * s)
+          ..lineTo(20.8 * s, 6.2 * s);
+        canvas.drawPath(flap, p);
+        final chk = Path()
+          ..moveTo(15.2 * s, 17.2 * s)
+          ..lineTo(17.6 * s, 19.6 * s)
+          ..lineTo(22.0 * s, 14.8 * s);
+        canvas.drawPath(chk, p);
+
+      case V5IconKind.user:
+        canvas.drawCircle(Offset(12 * s, 8 * s), 3.8 * s, p);
+        final shoulders = Path()
+          ..moveTo(5 * s, 19.8 * s)
+          ..cubicTo(5.6 * s, 15.8 * s, 8.4 * s, 14.2 * s, 12 * s, 14.2 * s)
+          ..cubicTo(15.6 * s, 14.2 * s, 18.4 * s, 15.8 * s, 19 * s, 19.8 * s);
+        canvas.drawPath(shoulders, p);
+
+      case V5IconKind.key:
+        canvas.drawCircle(Offset(8.2 * s, 15.2 * s), 4.4 * s, p);
+        final stem = Path()
+          ..moveTo(11.4 * s, 12.0 * s)
+          ..lineTo(20.5 * s, 3.5 * s)
+          ..moveTo(17.2 * s, 6.6 * s)
+          ..lineTo(19.8 * s, 9.2 * s)
+          ..moveTo(20.0 * s, 4.0 * s)
+          ..lineTo(21.8 * s, 5.8 * s);
+        canvas.drawPath(stem, p);
+
       case V5IconKind.devices:
         final phone = RRect.fromRectAndRadius(
           Rect.fromLTWH(5 * s, 3 * s, 11 * s, 18 * s),
@@ -519,6 +654,38 @@ class _V5VectorIconPainter extends CustomPainter {
           ..lineTo(4.5 * s, 5.8 * s)
           ..close();
         canvas.drawPath(shield, p);
+
+      case V5IconKind.fileText:
+        final doc = Path()
+          ..moveTo(14 * s, 2.5 * s)
+          ..lineTo(6.5 * s, 2.5 * s)
+          ..arcToPoint(
+            Offset(4.5 * s, 4.5 * s),
+            radius: Radius.circular(2 * s),
+            clockwise: false,
+          )
+          ..lineTo(4.5 * s, 19.5 * s)
+          ..arcToPoint(
+            Offset(6.5 * s, 21.5 * s),
+            radius: Radius.circular(2 * s),
+            clockwise: false,
+          )
+          ..lineTo(17.5 * s, 21.5 * s)
+          ..arcToPoint(
+            Offset(19.5 * s, 19.5 * s),
+            radius: Radius.circular(2 * s),
+            clockwise: false,
+          )
+          ..lineTo(19.5 * s, 8 * s)
+          ..close();
+        canvas.drawPath(doc, p);
+        final fold = Path()
+          ..moveTo(14 * s, 2.5 * s)
+          ..lineTo(14 * s, 8 * s)
+          ..lineTo(19.5 * s, 8 * s);
+        canvas.drawPath(fold, p);
+        canvas.drawLine(Offset(8.5 * s, 13 * s), Offset(15.5 * s, 13 * s), p);
+        canvas.drawLine(Offset(8.5 * s, 17 * s), Offset(13.5 * s, 17 * s), p);
 
       case V5IconKind.arrowRight:
         canvas.drawLine(Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), p);
@@ -564,7 +731,7 @@ class _V5SpinnerState extends State<V5Spinner>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 780),
+      duration: const Duration(milliseconds: 760),
     );
   }
 
@@ -587,22 +754,24 @@ class _V5SpinnerState extends State<V5Spinner>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) {
-          return Transform.rotate(
-            angle: _ctrl.value * math.pi * 2,
-            child: CustomPaint(
-              painter: _V5SpinnerPainter(
-                color: widget.color,
-                strokeWidth: widget.strokeWidth,
+    return RepaintBoundary(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) {
+            return Transform.rotate(
+              angle: _ctrl.value * math.pi * 2,
+              child: CustomPaint(
+                painter: _V5SpinnerPainter(
+                  color: widget.color,
+                  strokeWidth: widget.strokeWidth,
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -663,7 +832,7 @@ class V5Toast {
     BuildContext context,
     String message, {
     V5ToastType type = V5ToastType.info,
-    Duration duration = const Duration(milliseconds: 4000),
+    Duration duration = const Duration(milliseconds: 3800),
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) {
@@ -792,13 +961,13 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
     );
 
     return Positioned(
-      top: topInset + (isWide ? 24 : 16),
+      top: topInset + (isWide ? 24 : 14),
       left: isWide ? null : 16,
       right: isWide ? 24 : 16,
       child: Align(
         alignment: isWide ? Alignment.topRight : Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
+          constraints: const BoxConstraints(maxWidth: 388),
           child: AnimatedBuilder(
             animation: curved,
             builder: (context, child) {
@@ -806,9 +975,9 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
               return Opacity(
                 opacity: t.clamp(0.0, 1.0),
                 child: Transform.translate(
-                  offset: Offset(0, -10.0 * (1.0 - t)),
+                  offset: Offset(0, -12.0 * (1.0 - t)),
                   child: Transform.scale(
-                    scale: 0.97 + (0.03 * t),
+                    scale: 0.96 + (0.04 * t),
                     child: child,
                   ),
                 ),
@@ -827,9 +996,9 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0xA6000000), // rgba(0,0,0,0.65)
-                        blurRadius: 50,
-                        offset: Offset(0, 20),
+                        color: Color(0xAD000000),
+                        blurRadius: 44,
+                        offset: Offset(0, 18),
                       ),
                     ],
                   ),
@@ -839,8 +1008,8 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                       filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
+                          horizontal: 15,
+                          vertical: 13.5,
                         ),
                         decoration: BoxDecoration(
                           color: V5Colors.toastBg,
@@ -859,8 +1028,9 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                                 kind: iconKind,
                                 size: 17,
                                 color: iconColor,
-                                strokeWidth:
-                                    widget.type == V5ToastType.success ? 2.5 : 2.2,
+                                strokeWidth: widget.type == V5ToastType.success
+                                    ? 2.5
+                                    : 2.2,
                               ),
                             ),
                             const SizedBox(width: 12),
