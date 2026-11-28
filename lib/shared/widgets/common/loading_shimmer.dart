@@ -854,7 +854,7 @@ class PivotePreferencePickerSkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton fiel a `SearchRadioTile` para `RadiosScreen`.
+/// Skeleton fiel a `SearchRadioTile` para `RadiosScreen` (Pivote v5.0).
 class PivoteRadioListSkeleton extends StatelessWidget {
   final int itemCount;
 
@@ -862,50 +862,53 @@ class PivoteRadioListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return SliverList(
       delegate: SliverChildBuilderDelegate(
         (context, index) => Container(
           margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
           decoration: BoxDecoration(
-            color: AppTheme.surface1(context),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: AppTheme.border(context)),
+            color: isDark
+                ? const Color(0xFF0C0C12)
+                : AppTheme.surface1(context),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isDark
+                  ? V5Colors.white.withValues(alpha: 0.085)
+                  : AppTheme.border(context),
+            ),
           ),
           child: PivoteShimmer(
             child: Row(
               children: [
                 const PivoteShimmerBone(
-                  width: 48,
-                  height: 48,
-                  borderRadius: AppRadius.sm,
+                  width: 50,
+                  height: 50,
+                  borderRadius: 13,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 13),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PivoteShimmerBone(
-                        width: index.isEven ? 142 : 118,
+                        width: index.isEven ? 144 : 118,
                         height: 14,
-                        borderRadius: 6,
+                        borderRadius: 5,
                       ),
                       const SizedBox(height: 7),
                       const PivoteShimmerBone(
                         width: 96,
                         height: 11,
-                        borderRadius: 5,
+                        borderRadius: 4,
                       ),
                     ],
                   ),
                 ),
-                const PivoteShimmerBone(height: 22, isCircle: true),
+                const PivoteShimmerBone(height: 20, isCircle: true),
                 const SizedBox(width: 12),
-                const PivoteShimmerBone(
-                  width: 38,
-                  height: 38,
-                  borderRadius: AppRadius.sm,
-                ),
+                const PivoteShimmerBone(height: 36, isCircle: true),
               ],
             ),
           ),

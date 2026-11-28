@@ -21,6 +21,11 @@ import 'package:pivote/features/preferences/data/services/match_alert_service.da
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
+import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
+import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
+import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
+import 'package:pivote/features/radio/presentation/screens/radio_player_screen.dart';
+import 'package:pivote/features/radio/presentation/screens/radios_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
@@ -647,6 +652,76 @@ void main() {
       await tester.tap(find.text('EN VIVO'));
       await tester.pump(const Duration(milliseconds: 1500));
       expect(goLiveCount, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('RadiosScreen y RadioPlayerScreen v5.0 renderizan sin FM/AM ni estados ruidosos',
+        (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<RadioProvider>(
+              create: (_) => RadioProvider(),
+            ),
+            ChangeNotifierProvider<AudioManager>.value(
+              value: AudioManager(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(360, 780),
+                disableAnimations: true,
+              ),
+              child: RadiosScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Radio'), findsOneWidget);
+      expect(find.textContaining('FM / AM'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final sampleRadio = radio_model.Radio(
+        id: 'radio_la100',
+        name: 'La 100',
+        frequency: 'FM 99.9',
+        logoUrl: '',
+        streamUrl: const [],
+        category: 'Música',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<RadioProvider>(
+              create: (_) => RadioProvider(),
+            ),
+            ChangeNotifierProvider<AudioManager>.value(
+              value: AudioManager(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(360, 780),
+                disableAnimations: true,
+              ),
+              child: RadioPlayerScreen(radio: sampleRadio),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('La 100'), findsOneWidget);
+      expect(find.text('FM 99.9 · Música'), findsOneWidget);
+      expect(find.text('EN PAUSA'), findsNothing);
+      expect(find.text('CONECTANDO'), findsNothing);
+      expect(find.text('EN VIVO'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
