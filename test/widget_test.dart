@@ -23,8 +23,8 @@ import 'package:pivote/features/preferences/presentation/screens/soccer_preferen
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
-import 'package:pivote/features/video/data/models/channel.dart';
-import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
+import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
+import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
 
 void main() {
   group('UserModel (users/{uid})', () {
@@ -388,26 +388,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    test('PivoteShareChannel genera mensaje promocional con requisito de cuenta', () {
-      final ch = Channel(
-        id: 'espn_ar',
-        name: 'ESPN Argentina',
-        category: 'Deportes',
-        quality: 'FHD',
-        description: 'Deportes en vivo',
-        logoUrl: const ['https://example.com/logo.png'],
-        streamUrl: [StreamSource(url: 'https://example.com/live.m3u8')],
-      );
-      final msg = PivoteShareChannel.buildChannelShareMessage(
-        ch,
-        currentProgram: 'SportsCenter',
-      );
-      expect(msg, contains('ESPN Argentina'));
-      expect(msg, contains('SportsCenter'));
-      expect(msg, contains('Pivote'));
-      expect(msg, contains('cuenta registrada'));
-    });
-
     test('MembershipTimeStatus calcula vigencia, aviso próximo y acceso ilimitado',
         () {
       final fixedNow = DateTime(2026, 11, 26, 12, 0, 0);
@@ -628,6 +608,45 @@ void main() {
       expect(find.text('Preferencias de fútbol'), findsOneWidget);
       expect(find.text('CLUB PRINCIPAL'), findsOneWidget);
       expect(find.text('Selección nacional'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('CustomVideoControls v5.0 ubica EN VIVO junto a pantalla completa y sincroniza al tocarlo',
+        (tester) async {
+      final controller = PivotePlayerController();
+      addTearDown(controller.dispose);
+      var goLiveCount = 0;
+      var fullScreenToggles = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 225,
+              child: CustomVideoControls(
+                controller: controller,
+                channelName: 'ESPN Premium',
+                isFullScreen: true,
+                onGoLive: () => goLiveCount++,
+                onFullScreenToggle: () => fullScreenToggles++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('ESPN Premium'), findsOneWidget);
+      expect(find.text('EN VIVO'), findsOneWidget);
+      expect(find.textContaining('Opción'), findsNothing);
+      expect(find.text('16:9'), findsNothing);
+      expect(find.text('Auto'), findsNothing);
+
+      await tester.tap(find.text('EN VIVO'));
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(goLiveCount, 1);
       expect(tester.takeException(), isNull);
     });
   });

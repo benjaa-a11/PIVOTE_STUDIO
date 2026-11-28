@@ -594,60 +594,25 @@ class _YouTubeCleanOverlayControlsState
                           widget.channelName,
                           style: AppFont.primary(
                             fontSize: widget.isFullScreen ? 17 : 15.5,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: Colors.white,
-                            letterSpacing: -0.4,
+                            letterSpacing: -0.35,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: widget.isLive
-                                    ? AppColors.darkAccent
-                                    : AppColors.slate,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (widget.isLive
-                                            ? AppColors.darkAccent
-                                            : AppColors.slate)
-                                        .withValues(alpha: 0.6),
-                                    blurRadius: 6,
-                                    spreadRadius: 1,
-                                  ),
-                                ],
-                              ),
+                        if (widget.concurrentViewers != null &&
+                            widget.concurrentViewers! > 0) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            _formatViewers(widget.concurrentViewers!),
+                            style: AppFont.primary(
+                              fontWeight: FontWeight.w500,
+                              fontSize: 11,
+                              color: Colors.white70,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              widget.isLive ? 'EN VIVO' : 'VIDEO',
-                              style: AppFont.primary(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10.5,
-                                color: Colors.white,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                            if (widget.concurrentViewers != null &&
-                                widget.concurrentViewers! > 0) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                '· ${_formatViewers(widget.concurrentViewers!)}',
-                                style: AppFont.primary(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 10.5,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -694,43 +659,59 @@ class _YouTubeCleanOverlayControlsState
                       height: 18,
                     ),
                   ),
+                  const Spacer(),
                   if (widget.isLive) ...[
-                    const SizedBox(width: 8),
                     _controlBox(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                        horizontal: 11,
+                        vertical: 8.5,
                       ),
                       onTap: () {
-                        HapticFeedback.selectionClick();
+                        HapticFeedback.lightImpact();
                         c.seekToLiveEdge();
+                        if (!c.isPlaying) {
+                          c.play();
+                        }
                         _revealControlsAndScheduleHide();
                       },
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: AppColors.darkAccent,
+                            width: 6.5,
+                            height: 6.5,
+                            decoration: BoxDecoration(
+                              color: c.isPlaying
+                                  ? AppColors.live
+                                  : AppColors.warning,
                               shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (c.isPlaying
+                                          ? AppColors.live
+                                          : AppColors.warning)
+                                      .withValues(alpha: 0.7),
+                                  blurRadius: 6,
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Directo',
-                            style: AppFont.primary(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
+                            'EN VIVO',
+                            style: AppFont.mono(
+                              fontSize: 10.2,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.65,
                               color: Colors.white,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (widget.onFullScreenToggle != null)
+                      const SizedBox(width: 8),
                   ],
-                  const Spacer(),
                   if (widget.onFullScreenToggle != null)
                     _controlBox(
                       onTap: () {

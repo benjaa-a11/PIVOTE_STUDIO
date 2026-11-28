@@ -17,7 +17,6 @@ import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/data/services/epg_service.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
-import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 import 'package:pivote/features/video/presentation/widgets/video_player_widget.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
@@ -246,78 +245,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             tooltip: 'Volver',
             onTap: () => Navigator.pop(context),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Center(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xCC121219)
-                      : AppTheme.surface1(context),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                    color: isDark
-                        ? V5Colors.white.withValues(alpha: 0.10)
-                        : AppTheme.border(context),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6.5,
-                      height: 6.5,
-                      decoration: const BoxDecoration(
-                        color: AppColors.live,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Color(0x99FF4D5E),
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6.5),
-                    Flexible(
-                      child: Text(
-                        'TRANSMISIÓN EN VIVO',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFont.mono(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.7,
-                          color: isDark
-                              ? V5Colors.textLabel
-                              : AppTheme.textPrimary(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          PivoteIconButton(
-            icon: Icons.ios_share_rounded,
-            size: 40,
-            iconSize: 18,
-            tooltip: 'Compartir canal',
-            onTap: () {
-              final nowProgram =
-                  _guideSlots.isNotEmpty ? _guideSlots.first.title : null;
-              PivoteShareChannel.showShareModal(
-                context: context,
-                channel: _currentChannel,
-                currentProgram: nowProgram,
-              );
-            },
-          ),
-          const SizedBox(width: 8),
+          const Spacer(),
           Consumer<FavoritesProvider>(
             builder: (context, favoritesProvider, child) {
               final isFavorite =

@@ -10,58 +10,6 @@ import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dar
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
 // ════════════════════════════════════════
-// SERVER INFO MODEL
-// ════════════════════════════════════════
-
-enum ServerType { hls, dash, flv, youtube, web, unknown }
-
-class ServerInfo {
-  final int index;
-  final String label;
-  final ServerType type;
-
-  const ServerInfo({
-    required this.index,
-    required this.label,
-    required this.type,
-  });
-
-  String get typeLabel {
-    switch (type) {
-      case ServerType.hls:
-        return 'HLS';
-      case ServerType.dash:
-        return 'DASH';
-      case ServerType.flv:
-        return 'FLV';
-      case ServerType.youtube:
-        return 'YT';
-      case ServerType.web:
-        return 'WEB';
-      case ServerType.unknown:
-        return 'AUTO';
-    }
-  }
-
-  Color typeColor(BuildContext context) {
-    switch (type) {
-      case ServerType.hls:
-        return V5Colors.emerald400;
-      case ServerType.dash:
-        return V5Colors.violet400;
-      case ServerType.flv:
-        return V5Colors.violet300;
-      case ServerType.youtube:
-        return AppColors.live;
-      case ServerType.web:
-        return V5Colors.amber400;
-      case ServerType.unknown:
-        return V5Colors.violet300;
-    }
-  }
-}
-
-// ════════════════════════════════════════
 // CUSTOM VIDEO CONTROLS — Pivote v5.0 Pro Edition
 // ════════════════════════════════════════
 
@@ -70,14 +18,9 @@ class CustomVideoControls extends StatefulWidget {
   final String channelName;
   final VoidCallback? onFullScreenToggle;
   final bool isFullScreen;
-  final String aspectRatioLabel;
-  final VoidCallback? onAspectRatioChange;
   final bool isMuted;
   final VoidCallback? onMuteToggle;
-  final int currentServer;
-  final int totalServers;
-  final List<ServerInfo>? serverList;
-  final ValueChanged<int>? onServerSelect;
+  final VoidCallback? onGoLive;
 
   const CustomVideoControls({
     super.key,
@@ -85,14 +28,9 @@ class CustomVideoControls extends StatefulWidget {
     required this.channelName,
     this.onFullScreenToggle,
     this.isFullScreen = false,
-    this.aspectRatioLabel = 'Auto',
-    this.onAspectRatioChange,
     this.isMuted = false,
     this.onMuteToggle,
-    this.currentServer = 1,
-    this.totalServers = 1,
-    this.serverList,
-    this.onServerSelect,
+    this.onGoLive,
   });
 
   @override
@@ -103,8 +41,10 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     with SingleTickerProviderStateMixin {
   bool _showControls = true;
   bool _wasVideoActive = false;
+  bool _justSyncedLive = false;
 
   Timer? _hideTimer;
+  Timer? _syncFeedbackTimer;
 
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
@@ -132,8 +72,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   @override
   void didUpdateWidget(covariant CustomVideoControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.channelName != widget.channelName ||
-        oldWidget.currentServer != widget.currentServer) {
+    if (oldWidget.channelName != widget.channelName) {
       _revealControlsAndScheduleHide();
     }
   }
@@ -158,6 +97,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _syncFeedbackTimer?.cancel();
     _fadeController.dispose();
     widget.controller.removeListener(_videoListener);
     super.dispose();
@@ -212,6 +152,33 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
 
   void _onControlInteraction() {
     _revealControlsAndScheduleHide();
+  }
+
+  bool get _isAtLiveEdge {
+    if (_justSyncedLive) return true;
+    final c = widget.controller;
+    if (!c.isPlaying && !c.firstFrameRendered) return false;
+    final lag = c.buffered - c.position;
+    if (lag.inSeconds > 14) return false;
+    return c.isPlaying;
+  }
+
+  void _handleGoLiveTap() {
+    _onControlInteraction();
+    HapticFeedback.lightImpact();
+    if (widget.onGoLive != null) {
+      widget.onGoLive!();
+    } else {
+      unawaited(widget.controller.seekToLiveEdge());
+      if (!widget.controller.isPlaying) {
+        unawaited(widget.controller.play());
+      }
+    }
+    _syncFeedbackTimer?.cancel();
+    setState(() => _justSyncedLive = true);
+    _syncFeedbackTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _justSyncedLive = false);
+    });
   }
 
   @override
@@ -276,17 +243,10 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   }
 
   Widget _buildHeader() {
-    final isPlaying = widget.controller.isPlaying ||
-        widget.controller.firstFrameRendered ||
-        widget.controller.isReady;
-
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: widget.isFullScreen ? 10 : 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
             if (widget.isFullScreen && widget.onFullScreenToggle != null) ...[
@@ -304,105 +264,18 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
               const SizedBox(width: 12),
             ],
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.channelName,
-                    style: V5Typography.sans(
-                      fontSize: widget.isFullScreen ? 16.5 : 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                      letterSpacing: -0.3,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7.5,
-                          vertical: 2.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6.5,
-                              height: 6.5,
-                              decoration: BoxDecoration(
-                                color: isPlaying
-                                    ? V5Colors.emerald400
-                                    : AppColors.live,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (isPlaying
-                                            ? V5Colors.emerald400
-                                            : AppColors.live)
-                                        .withValues(alpha: 0.65),
-                                    blurRadius: 6,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 5.5),
-                            Text(
-                              'EN VIVO',
-                              style: V5Typography.mono(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 9.5,
-                                color: Colors.white,
-                                letterSpacing: 0.7,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              child: Text(
+                widget.channelName,
+                style: V5Typography.sans(
+                  fontSize: widget.isFullScreen ? 16.5 : 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  letterSpacing: -0.3,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (widget.totalServers > 1 && widget.onServerSelect != null)
-              _buildGlassButton(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                onTap: () {
-                  _onControlInteraction();
-                  HapticFeedback.selectionClick();
-                  final nextIdx = widget.currentServer % widget.totalServers;
-                  widget.onServerSelect!(nextIdx);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.dns_outlined,
-                      size: 13.5,
-                      color: V5Colors.violet300,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Opción ${widget.currentServer}/${widget.totalServers}',
-                      style: V5Typography.mono(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),
@@ -410,6 +283,9 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   }
 
   Widget _buildBottomControls() {
+    final atLive = _isAtLiveEdge;
+    final dotColor = atLive ? AppColors.live : V5Colors.amber400;
+
     return SafeArea(
       top: false,
       child: Padding(
@@ -435,27 +311,46 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
               ),
             ),
             const Spacer(),
-            if (widget.isFullScreen && widget.onAspectRatioChange != null) ...[
-              _buildGlassButton(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                onTap: () {
-                  _onControlInteraction();
-                  HapticFeedback.selectionClick();
-                  widget.onAspectRatioChange!();
-                },
-                child: Text(
-                  widget.aspectRatioLabel,
-                  style: V5Typography.mono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+            // Botón interactivo EN VIVO: a la izquierda de pantalla completa (en vertical y horizontal)
+            _buildGlassButton(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8.5),
+              borderColor: atLive
+                  ? AppColors.live.withValues(alpha: 0.42)
+                  : Colors.white.withValues(alpha: 0.22),
+              onTap: _handleGoLiveTap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 6.5,
+                    height: 6.5,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: dotColor.withValues(alpha: 0.72),
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'EN VIVO',
+                    style: V5Typography.mono(
+                      fontSize: 10.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.65,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
+            ),
+            if (widget.onFullScreenToggle != null) ...[
               const SizedBox(width: 8),
-            ],
-            if (widget.onFullScreenToggle != null)
               _buildGlassButton(
                 onTap: () {
                   _onControlInteraction();
@@ -474,6 +369,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
                   height: 17.5,
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -484,6 +380,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     required VoidCallback onTap,
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(9.5),
+    Color? borderColor,
   }) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -494,7 +391,7 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: borderColor ?? Colors.white.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
