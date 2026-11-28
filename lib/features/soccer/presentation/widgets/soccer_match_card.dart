@@ -1,163 +1,198 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/presentation/screens/match_detail_screen.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 
+/// Tarjeta limpia de partido para listas generales (Pivote v5.0).
+///
+/// Sin canales de transmisión, sin botón de ver y sin estrella de seguido:
+/// toda la acción de transmisión e incidencias vive en `MatchDetailScreen`.
 class SoccerMatchCard extends StatelessWidget {
   final SoccerMatch match;
-  final SoccerData data;
-  final bool isLast;
+  final SoccerLeague league;
+  final bool showLeagueHeader;
 
   const SoccerMatchCard({
     super.key,
     required this.match,
-    required this.data,
-    this.isLast = false,
+    required this.league,
+    this.showLeagueHeader = false,
   });
-
-  bool get isLive => match.isLive;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = AppTheme.isDark(context);
+    final isLive = match.isLive;
+    final isFinished = match.isFinished;
+    final hasScore = !match.isScheduled;
+    final accent = AppTheme.accent(context);
 
-    final homeTeam = data.teams.firstWhere(
-      (t) => t.id == match.homeTeamId,
-      orElse: () => SoccerTeam(
-        id: match.homeTeamId,
-        name: match.homeTeam,
-        shortName: match.homeTeam,
-      ),
-    );
-    final awayTeam = data.teams.firstWhere(
-      (t) => t.id == match.awayTeamId,
-      orElse: () => SoccerTeam(
-        id: match.awayTeamId,
-        name: match.awayTeam,
-        shortName: match.awayTeam,
-      ),
-    );
-    final homeScorers = match.getScorersSummary(match.homeTeamId);
-    final awayScorers = match.getScorersSummary(match.awayTeamId);
+    final statusLabel = isFinished
+        ? (match.matchStatus.shortLabel.isNotEmpty
+            ? match.matchStatus.shortLabel.toUpperCase()
+            : 'FINAL')
+        : isLive
+            ? (match.time.isNotEmpty
+                ? match.time
+                : (match.matchStatus.shortLabel.isNotEmpty
+                    ? match.matchStatus.shortLabel
+                    : 'VIVO'))
+            : (match.timeLocalAr.isNotEmpty
+                ? match.timeLocalAr
+                : match.formattedTime);
 
-    // Determinar ganador en finalizados
-    int winner = 0; // 0 = empate / no finalizado, 1 = local, 2 = visitante
-    if (match.isFinished && match.score.length >= 2) {
-      final h = int.tryParse(match.score[0].toString()) ?? 0;
-      final a = int.tryParse(match.score[1].toString()) ?? 0;
-      if (h > a) winner = 1;
-      if (a > h) winner = 2;
-    }
-
-    final hasChannels = match.tvChannels.any((c) => c.name.isNotEmpty);
+    final statusColor = isLive
+        ? const Color(0xFFF87171)
+        : isFinished
+            ? AppTheme.textTertiary(context)
+            : accent;
 
     return ApplePressable(
       scaleDownFactor: 0.985,
-      borderRadius: isLast
-          ? const BorderRadius.vertical(bottom: Radius.circular(AppRadius.xl))
-          : BorderRadius.zero,
+      borderRadius: BorderRadius.circular(18),
       onTap: () {
+        unawaited(HapticFeedback.selectionClick());
         Navigator.of(context).push(
-          AppAnimations.createRoute(
-            MatchDetailScreen(match: match),
-          ),
+          AppAnimations.createRoute(MatchDetailScreen(match: match)),
         );
       },
       child: Container(
         decoration: BoxDecoration(
-          color: AppTheme.cardSurface(context),
-          borderRadius: isLast
-              ? const BorderRadius.vertical(
-                  bottom: Radius.circular(AppRadius.xl))
-              : BorderRadius.zero,
-          border: isLast
-              ? null
-              : Border(
-                  bottom: BorderSide(
-                    color: isDark ? AppColors.darkBorder : AppTheme.border(context),
-                    width: 1,
+          color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isLive
+                ? const Color(0xFFEF4444).withValues(alpha: 0.36)
+                : (isDark
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context)),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            if (showLeagueHeader)
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 9),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isDark
+                          ? V5Colors.white.withValues(alpha: 0.07)
+                          : AppTheme.border(context),
+                    ),
                   ),
                 ),
-        ),
-        child: Stack(
-          children: [
-            // Barra vertical izquierda si está en vivo
-            if (isLive)
-              Positioned(
-                left: 0,
-                top: 8,
-                bottom: 8,
-                width: 3.5,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.live,
-                    borderRadius: const BorderRadius.horizontal(
-                      right: Radius.circular(3),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.live.withValues(alpha: 0.5),
-                        blurRadius: 6,
+                child: Row(
+                  children: [
+                    if ((league.logoUrl ?? '').isNotEmpty) ...[
+                      CachedNetworkImage(
+                        imageUrl: league.logoUrl!,
+                        cacheManager: ImageCacheHelper.logoCacheManager,
+                        width: 18,
+                        height: 18,
+                        fit: BoxFit.contain,
+                        errorWidget: (_, __, ___) => const SizedBox.shrink(),
                       ),
+                      const SizedBox(width: 8),
                     ],
-                  ),
+                    Expanded(
+                      child: Text(
+                        league.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFont.primary(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textSecondary(context),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(15, 13, 13, 13),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // Columna 1: Estado / Tiempo
                   SizedBox(
                     width: 60,
-                    child: _buildStatusColumn(context, theme, isDark),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isLive
+                            ? const Color(0xFFEF4444).withValues(alpha: 0.15)
+                            : (isDark
+                                ? const Color(0xFF151520)
+                                : AppTheme.surface2(context)),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFont.mono(
+                          color: statusColor,
+                          fontSize: 10.8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
-
-                  const SizedBox(width: 10),
-
-                  // Columna 2: Equipos, Goles y Marcadores
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildTeamLine(
-                          context: context,
-                          team: homeTeam,
-                          score: match.score.isNotEmpty ? match.score[0] : null,
-                          scorers: homeScorers,
-                          isWinner: winner == 1,
-                          isLoser: winner == 2,
-                          theme: theme,
-                          isDark: isDark,
+                        _CleanTeamRow(
+                          name: match.homeTeamData.name.isNotEmpty
+                              ? match.homeTeamData.name
+                              : match.homeTeam,
+                          logoUrl: match.homeTeamData.logoUrl ?? '',
+                          score: hasScore
+                              ? '${match.homeTeamData.score}'
+                              : null,
+                          highlight: isLive ||
+                              (isFinished &&
+                                  hasScore &&
+                                  match.homeTeamData.score >
+                                      match.awayTeamData.score),
                         ),
-                        const SizedBox(height: 7),
-                        _buildTeamLine(
-                          context: context,
-                          team: awayTeam,
-                          score: match.score.length > 1 ? match.score[1] : null,
-                          scorers: awayScorers,
-                          isWinner: winner == 2,
-                          isLoser: winner == 1,
-                          theme: theme,
-                          isDark: isDark,
+                        const SizedBox(height: 8),
+                        _CleanTeamRow(
+                          name: match.awayTeamData.name.isNotEmpty
+                              ? match.awayTeamData.name
+                              : match.awayTeam,
+                          logoUrl: match.awayTeamData.logoUrl ?? '',
+                          score: hasScore
+                              ? '${match.awayTeamData.score}'
+                              : null,
+                          highlight: isLive ||
+                              (isFinished &&
+                                  hasScore &&
+                                  match.awayTeamData.score >
+                                      match.homeTeamData.score),
                         ),
                       ],
                     ),
                   ),
-
                   const SizedBox(width: 10),
-
-                  // Columna 3: Icono de señal o chevron
-                  _buildTrailingAction(context, hasChannels, theme, isDark),
+                  V5VectorIcon(
+                    kind: V5IconKind.chevronRight,
+                    size: 15,
+                    color: AppTheme.textTertiary(context),
+                  ),
                 ],
               ),
             ),
@@ -166,267 +201,74 @@ class SoccerMatchCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildStatusColumn(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    if (isLive) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: AppColors.live,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  match.timeStatus.isNotEmpty ? match.timeStatus : 'VIVO',
-                  maxLines: 1,
-                  style: AppFont.primary(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.live,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'En vivo',
-            style: AppFont.primary(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: AppColors.live.withValues(alpha: 0.8),
-            ),
-          ),
-        ],
-      );
-    }
+class _CleanTeamRow extends StatelessWidget {
+  final String name;
+  final String logoUrl;
+  final String? score;
+  final bool highlight;
 
-    if (match.isFinished) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Final',
-            style: AppFont.primary(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary(context),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            match.dayLabel,
-            style: AppFont.primary(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSecondary(context),
-            ),
-          ),
-        ],
-      );
-    }
+  const _CleanTeamRow({
+    required this.name,
+    required this.logoUrl,
+    this.score,
+    this.highlight = false,
+  });
 
-    // Programado
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          match.formattedTime,
-          style: AppFont.primary(
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
-            color: AppTheme.accent(context),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          match.dayLabel,
-          style: AppFont.primary(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textSecondary(context),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTeamLine({
-    required BuildContext context,
-    required SoccerTeam team,
-    required dynamic score,
-    required String scorers,
-    required bool isWinner,
-    required bool isLoser,
-    required ThemeData theme,
-    required bool isDark,
-  }) {
-    final teamColor = team.primaryColor ?? AppTheme.border(context);
-    final scoreStr = score != null ? score.toString() : '';
-
-    final nameColor = isLoser
-        ? AppTheme.textSecondary(context)
-        : AppTheme.textPrimary(context);
-
-    final scoreColor = isLive
-        ? AppTheme.accent(context)
-        : isWinner
-            ? AppTheme.textPrimary(context)
-            : AppTheme.textSecondary(context);
-
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        // Escudo del equipo con sutil borde de su color
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isDark ? AppColors.ink2 : Colors.white,
-            border: Border.all(
-              color: teamColor.withValues(alpha: isDark ? 0.35 : 0.2),
-              width: 1,
-            ),
-          ),
-          padding: const EdgeInsets.all(2),
-          child: (team.logoUrl != null && team.logoUrl!.isNotEmpty)
+        SizedBox(
+          width: 22,
+          height: 22,
+          child: logoUrl.isNotEmpty
               ? CachedNetworkImage(
+                  imageUrl: logoUrl,
                   cacheManager: ImageCacheHelper.logoCacheManager,
-                  imageUrl: team.logoUrl!,
                   fit: BoxFit.contain,
-                  memCacheWidth: 80,
-                  memCacheHeight: 80,
-                  errorWidget: (_, __, ___) => FaIcon(
-                    FontAwesomeIcons.shield,
-                    size: 11,
-                    color: teamColor,
+                  errorWidget: (_, __, ___) => V5VectorIcon(
+                    kind: V5IconKind.shield,
+                    size: 15,
+                    color: AppTheme.textTertiary(context),
                   ),
                 )
-              : FaIcon(
-                  FontAwesomeIcons.shield,
-                  size: 11,
-                  color: teamColor,
+              : V5VectorIcon(
+                  kind: V5IconKind.shield,
+                  size: 15,
+                  color: AppTheme.textTertiary(context),
                 ),
         ),
-        const SizedBox(width: 8),
-
-        // Nombre del equipo + goleadores
+        const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                team.shortName.isNotEmpty ? team.shortName : team.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFont.primary(
-                  fontSize: 13,
-                  fontWeight:
-                      isWinner || isLive ? FontWeight.w800 : FontWeight.w600,
-                  color: nameColor,
-                ),
-              ),
-              if (scorers.isNotEmpty)
-                Text(
-                  scorers,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFont.primary(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textSecondary(context),
-                  ),
-                ),
-            ],
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppFont.primary(
+              color: highlight
+                  ? AppTheme.textPrimary(context)
+                  : AppTheme.textSecondary(context),
+              fontSize: 13.8,
+              fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
-
-        // Marcador del equipo
-        if (scoreStr.isNotEmpty) ...[
+        if (score != null) ...[
           const SizedBox(width: 8),
           Text(
-            scoreStr,
-            style: AppFont.score(
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              height: 1.0,
-              color: scoreColor,
+            score!,
+            style: AppFont.mono(
+              color: highlight
+                  ? AppTheme.textPrimary(context)
+                  : AppTheme.textSecondary(context),
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildTrailingAction(
-    BuildContext context,
-    bool hasChannels,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    if (isLive && hasChannels) {
-      return Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: const Color(0x2BD92B43),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: AppColors.live.withValues(alpha: 0.5),
-            width: 1,
-          ),
-        ),
-        child: const Icon(
-          Icons.play_arrow_rounded,
-          size: 17,
-          color: AppColors.liveTint,
-        ),
-      );
-    }
-
-    if (hasChannels) {
-      return Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.accentBg : AppTheme.accent(context).withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: isDark
-                ? AppColors.accent.withValues(alpha: 0.45)
-                : AppTheme.accent(context).withValues(alpha: 0.3),
-            width: 1,
-          ),
-        ),
-        child: Icon(
-          Icons.tv_rounded,
-          size: 15,
-          color: isDark ? AppColors.accentTint : AppTheme.accent(context),
-        ),
-      );
-    }
-
-    return Icon(
-      Icons.chevron_right_rounded,
-      size: 18,
-      color: AppTheme.textSecondary(context),
     );
   }
 }

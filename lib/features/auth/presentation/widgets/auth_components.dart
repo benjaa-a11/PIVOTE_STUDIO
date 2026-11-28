@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
@@ -1791,7 +1792,10 @@ Future<T?> showV5BottomSheet<T>({
       curve: V5Motion.sheetSpring,
       reverseCurve: Curves.easeInCubic,
     ),
-    builder: builder,
+    builder: (sheetCtx) => Theme(
+      data: AppTheme.darkTheme,
+      child: builder(sheetCtx),
+    ),
   );
 }
 

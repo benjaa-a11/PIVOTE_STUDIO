@@ -16,9 +16,13 @@ import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
 import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
+import 'package:pivote/features/preferences/data/services/country_catalog.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 
@@ -299,6 +303,8 @@ void main() {
       expect(find.text('Recuperar contraseña'), findsNothing);
 
       // Cambiar fluidamente a la vista Crear cuenta
+      await tester.ensureVisible(find.text('Crear cuenta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Crear cuenta'));
       await tester.pumpAndSettle();
       expect(find.text('Código de acceso'), findsOneWidget);
@@ -319,9 +325,9 @@ void main() {
       expect(fields, findsNWidgets(5));
 
       // Autoformateo 3-4-4-4 en mayúsculas
-      await tester.enterText(fields.at(0), 'pvtkjar6944kab6');
+      await tester.enterText(fields.at(0), 'pvtabcd1234ef99');
       await tester.pumpAndSettle();
-      expect(find.text('PVT-KJAR-6944-KAB6'), findsOneWidget);
+      expect(find.text('PVT-ABCD-1234-EF99'), findsOneWidget);
       expect(find.bySemanticsLabel('Código válido'), findsOneWidget);
 
       // Medidor de fortaleza de contraseña de 8 caracteres
@@ -359,6 +365,13 @@ void main() {
         ChangeNotifierProvider<UserProvider>(
           create: (_) => UserProvider(),
           child: MaterialApp(
+            locale: const Locale('es', 'AR'),
+            supportedLocales: const [Locale('es', 'AR'), Locale('es')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             theme: AppTheme.darkTheme,
             home: const MediaQuery(
               data: MediaQueryData(
@@ -463,7 +476,7 @@ void main() {
       const argentina = PrefCountry(
         code: 'AR',
         name: 'Argentina',
-        flag: '🇦🇷',
+        flag: 'AR',
       );
 
       const original = SoccerPreferences(
@@ -561,6 +574,61 @@ void main() {
         MatchAlertService.stableId('m_123@pre'),
         equals(MatchAlertService.stableId('m_123@pre')),
       );
+    });
+
+    test('CountryCatalog v5.0 no contiene emojis y clasifica confederaciones', () {
+      final asciiIsoRegex = RegExp(r'^[A-Z]{2,3}$');
+      for (final country in CountryCatalog.all) {
+        expect(
+          asciiIsoRegex.hasMatch(country.flag),
+          isTrue,
+          reason: 'El país ${country.name} no debe contener emojis: ${country.flag}',
+        );
+        expect(country.code, equals(country.flag));
+        expect(CountryCatalog.confederationOf(country.code), isNotEmpty);
+      }
+      expect(CountryCatalog.confederationOf('AR'), 'CONMEBOL');
+      expect(CountryCatalog.confederationOf('ES'), 'UEFA');
+      expect(CountryCatalog.confederationOf('MX'), 'CONCACAF');
+    });
+
+    testWidgets('SoccerPreferencesScreen v5.0 renderiza sin emojis ni desbordes',
+        (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SoccerPreferencesProvider>(
+              create: (_) => SoccerPreferencesProvider(),
+            ),
+            ChangeNotifierProvider<SoccerProvider>(
+              create: (_) => SoccerProvider(),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('es', 'AR'),
+            supportedLocales: const [Locale('es', 'AR'), Locale('es')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.darkTheme,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(360, 800),
+                disableAnimations: true,
+              ),
+              child: SoccerPreferencesScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Preferencias de fútbol'), findsOneWidget);
+      expect(find.text('CLUB PRINCIPAL'), findsOneWidget);
+      expect(find.text('Selección nacional'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

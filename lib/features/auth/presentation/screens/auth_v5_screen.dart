@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
@@ -784,8 +785,10 @@ class _AuthV5ScreenState extends State<AuthV5Screen>
         widget.initialMode == AuthV5Mode.login && _mode == AuthV5Mode.signup;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 20;
 
-    return PopScope(
-      canPop: !canInterceptBackToLogin,
+    return Theme(
+      data: AppTheme.darkTheme,
+      child: PopScope(
+        canPop: !canInterceptBackToLogin,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && canInterceptBackToLogin) {
           _switchMode(AuthV5Mode.login);
@@ -938,6 +941,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen>
             ),
           ),
         ),
+      ),
       ),
     );
   }

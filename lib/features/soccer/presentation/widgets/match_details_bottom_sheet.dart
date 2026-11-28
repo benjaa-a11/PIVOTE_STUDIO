@@ -726,80 +726,104 @@ class _PlayableChannelTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.accent(context);
-    final logo = resolved.channel.logoUrl.isNotEmpty
-        ? resolved.channel.logoUrl.first
-        : (resolved.broadcast.logo ?? '');
+    final logo = resolved.channel.getLogoUrl(isDark).isNotEmpty
+        ? resolved.channel.getLogoUrl(isDark)
+        : (resolved.channel.logoUrl.isNotEmpty
+            ? resolved.channel.logoUrl.first
+            : (resolved.broadcast.logo ?? ''));
 
     return Material(
-      color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
-      borderRadius: BorderRadius.circular(14),
+      color: isDark ? const Color(0xFF13131C) : accent.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: accent.withValues(alpha: 0.45)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.11)
+                  : accent.withValues(alpha: 0.35),
+            ),
           ),
           child: Row(
             children: [
-              if (logo.isNotEmpty) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: CachedNetworkImage(
-                    imageUrl: logo,
-                    cacheManager: ImageCacheHelper.logoCacheManager,
-                    width: 34,
-                    height: 34,
-                    fit: BoxFit.contain,
-                    errorWidget: (_, __, ___) =>
-                        Icon(Icons.tv_rounded, color: accent, size: 22),
+              Container(
+                width: 80,
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1B1B27) : Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : AppTheme.lightBorder,
                   ),
                 ),
-                const SizedBox(width: 10),
-              ],
+                child: logo.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: logo,
+                        cacheManager: ImageCacheHelper.logoCacheManager,
+                        fit: BoxFit.contain,
+                        memCacheWidth: 260,
+                        errorWidget: (_, __, ___) =>
+                            Icon(Icons.live_tv_rounded, color: accent, size: 22),
+                      )
+                    : Icon(Icons.live_tv_rounded, color: accent, size: 22),
+              ),
+              const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       resolved.channel.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFont.primary(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
                         color: isDark ? AppColors.darkText : AppColors.lightText,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      'Tocar para ver transmisión en vivo',
+                      'Ver transmisión en directo',
                       style: AppFont.primary(
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? AppColors.accentTint : accent,
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? AppColors.darkText3 : accent,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                 decoration: BoxDecoration(
-                  color: accent,
+                  color: isDark ? Colors.white : accent,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.play_arrow_rounded,
-                        size: 16, color: Colors.white),
-                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.play_arrow_rounded,
+                      size: 16,
+                      color: isDark ? const Color(0xFF050507) : Colors.white,
+                    ),
+                    const SizedBox(width: 3),
                     Text(
                       'Ver',
                       style: AppFont.primary(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? const Color(0xFF050507) : Colors.white,
                       ),
                     ),
                   ],

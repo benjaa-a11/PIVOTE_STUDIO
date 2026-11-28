@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -9,12 +10,11 @@ import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
-import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/soccer/presentation/widgets/soccer_pitch_painter.dart';
@@ -40,7 +40,8 @@ class MatchDetailScreen extends StatefulWidget {
   State<MatchDetailScreen> createState() => _MatchDetailScreenState();
 }
 
-class _MatchDetailScreenState extends State<MatchDetailScreen> {
+class _MatchDetailScreenState extends State<MatchDetailScreen>
+    with WidgetsBindingObserver {
   final SoccerService _service = SoccerService();
   SoccerMatchDetail? _detail;
   bool _loading = true;
@@ -50,15 +51,34 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
 
   SoccerMatch get _match => _detail?.match ?? widget.match;
 
+  static const List<Color> _fallbackClubPalette = [
+    Color(0xFFA855F7),
+    Color(0xFF3B82F6),
+    Color(0xFF10B981),
+    Color(0xFFF43F5E),
+    Color(0xFF06B6D4),
+    Color(0xFFF59E0B),
+    Color(0xFF6366F1),
+    Color(0xFFEC4899),
+  ];
+
   @override
   void initState() {
     super.initState();
-    unawaited(FollowedMatchesService.ensureLoaded());
+    WidgetsBinding.instance.addObserver(this);
     _loadDetail();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_loadDetail(silent: true));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     super.dispose();
   }
@@ -85,7 +105,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       setState(() {
         _loading = false;
         if (_detail == null) {
-          _error = 'No se pudo cargar el detalle completo del partido.';
+          _error = 'No se pudo sincronizar el detalle completo del encuentro.';
         }
       });
       _syncRefreshTimer(_match);
@@ -93,8 +113,13 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   }
 
   void _syncRefreshTimer(SoccerMatch match) {
-    if (match.isLive) {
-      _refreshTimer ??= Timer.periodic(const Duration(seconds: 15), (_) {
+    // Cargas automáticas e invisibles en segundo plano
+    if (match.isLive || match.isScheduled) {
+      final interval = match.isLive
+          ? const Duration(seconds: 15)
+          : const Duration(seconds: 45);
+      _refreshTimer?.cancel();
+      _refreshTimer = Timer.periodic(interval, (_) {
         if (mounted) unawaited(_loadDetail(silent: true));
       });
     } else {
@@ -103,36 +128,50 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     }
   }
 
-  Future<void> _toggleFollow() async {
-    final nowFollowed = await FollowedMatchesService.toggle(_match.id);
-    if (!mounted) return;
-    if (nowFollowed) {
-      AppNotifications.showSuccess(
-        context,
-        'Siguiendo ${_match.homeTeam} vs ${_match.awayTeam}',
-        title: 'SIGUIENDO',
-      );
+  Color _resolveVibrantTeamColor(
+    Color? rawColor,
+    String seedName, {
+    Color? avoidSimilarTo,
+  }) {
+    Color candidate;
+    if (rawColor != null &&
+        rawColor.computeLuminance() >= 0.035 &&
+        rawColor.computeLuminance() <= 0.90) {
+      final hsl = HSLColor.fromColor(rawColor);
+      candidate = hsl
+          .withSaturation((hsl.saturation * 1.15).clamp(0.42, 0.95))
+          .withLightness(hsl.lightness.clamp(0.42, 0.68))
+          .toColor();
     } else {
-      AppNotifications.showInfo(
-        context,
-        'Partido quitado de Siguiendo',
-      );
+      var hash = 0;
+      for (final unit in seedName.codeUnits) {
+        hash = (hash * 31 + unit) & 0x7FFFFFFF;
+      }
+      candidate = _fallbackClubPalette[hash % _fallbackClubPalette.length];
     }
-  }
 
-  Color _effectiveTeamColor(BuildContext context, Color? color, bool isHome) {
-    if (color == null ||
-        color.computeLuminance() < 0.05 ||
-        color.computeLuminance() > 0.92) {
-      return isHome ? AppTheme.accent(context) : AppTheme.textSecondary(context);
+    if (avoidSimilarTo != null) {
+      final h1 = HSLColor.fromColor(candidate).hue;
+      final h2 = HSLColor.fromColor(avoidSimilarTo).hue;
+      final diff = (h1 - h2).abs();
+      final hueDist = diff > 180 ? 360 - diff : diff;
+      if (hueDist < 28) {
+        final shifted = HSLColor.fromColor(candidate);
+        return shifted
+            .withHue((shifted.hue + 145) % 360)
+            .withSaturation(0.75)
+            .withLightness(0.56)
+            .toColor();
+      }
     }
-    return color;
+    return candidate;
   }
 
   Future<void> _showTeamPreferenceSheet(
     BuildContext context,
     SoccerTeam team,
     String leagueName,
+    Color teamAccent,
   ) async {
     if (team.id.isEmpty && team.name.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
@@ -143,106 +182,208 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final isFollowed =
         prefs.teams.any((t) => t.id == prefTeam.id) && prefTeam.id.isNotEmpty;
 
-    await AppDialogs.showModal<void>(
+    await showModalBottomSheet<void>(
       context: context,
-      child: Builder(
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PivoteSheetHeader(
-                  title: team.name,
-                  subtitle: leagueName.isNotEmpty
-                      ? leagueName
-                      : 'Preferencias y alertas de partido',
-                  icon: Icons.shield_rounded,
-                ),
-                const SizedBox(height: 16),
-                ProfileGroupCard(
-                  children: [
-                    if (prefTeam.id.isNotEmpty)
-                      ProfileGroupRow(
-                        leading: ProfileSettingIconBox(
-                          icon: isMain
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          highlight: true,
-                        ),
-                        title: isMain
-                            ? 'Quitar como mi equipo favorito'
-                            : 'Marcar como mi equipo favorito',
-                        subtitle:
-                            'Prioridad en la agenda y alertas antes de jugar',
-                        onTap: () async {
-                          Navigator.pop(ctx);
-                          await prefsProvider.setMainTeam(
-                            isMain ? null : prefTeam,
-                          );
-                          if (!context.mounted) return;
-                          AppNotifications.showSuccess(
-                            context,
-                            isMain
-                                ? 'Quitado como equipo favorito'
-                                : '${team.name} es ahora tu equipo favorito',
-                            title: 'PREFERENCIA GUARDADA',
-                          );
-                        },
-                      ),
-                    if (prefTeam.id.isNotEmpty && !isMain)
-                      ProfileGroupRow(
-                        leading: ProfileSettingIconBox(
-                          icon: isFollowed
-                              ? Icons.notifications_off_outlined
-                              : Icons.notifications_active_outlined,
-                        ),
-                        title: isFollowed
-                            ? 'Dejar de seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}'
-                            : 'Seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}',
-                        subtitle: isFollowed
-                            ? 'Ya no recibirás avisos de sus partidos'
-                            : 'Recibir avisos reales cuando esté por jugar',
-                        onTap: () async {
-                          Navigator.pop(ctx);
-                          if (isFollowed) {
-                            await prefsProvider.removeTeam(prefTeam.id);
-                          } else {
-                            await prefsProvider
-                                .setTeams([...prefs.teams, prefTeam]);
-                          }
-                          if (!context.mounted) return;
-                          AppNotifications.showSuccess(
-                            context,
-                            isFollowed
-                                ? 'Dejaste de seguir a ${team.name}'
-                                : 'Ahora seguís a ${team.name} y recibirás avisos',
-                            title: isFollowed ? 'ACTUALIZADO' : 'SIGUIENDO',
-                          );
-                        },
-                      ),
-                    ProfileGroupRow(
-                      leading: const ProfileSettingIconBox(
-                        icon: Icons.tune_rounded,
-                      ),
-                      title: 'Administrar todas mis preferencias',
-                      subtitle: 'Equipos, país, ligas y anticipación de avisos',
-                      showChevron: true,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        Navigator.of(context).push(
-                          AppAnimations.createRoute(
-                            const SoccerPreferencesScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ],
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.76),
+      builder: (ctx) => Theme(
+        data: AppTheme.darkTheme,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 540),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0B0B10),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border(
+              top: BorderSide(color: V5Colors.white.withValues(alpha: 0.13)),
             ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned(
+                top: -80,
+                left: 0,
+                right: 0,
+                height: 190,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0, -0.35),
+                        radius: 0.95,
+                        colors: [
+                          teamAccent.withValues(alpha: 0.24),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: V5Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF151520),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: teamAccent.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: (team.logoUrl ?? '').isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: team.logoUrl!,
+                                    cacheManager:
+                                        ImageCacheHelper.logoCacheManager,
+                                    fit: BoxFit.contain,
+                                    errorWidget: (_, __, ___) =>
+                                        const V5VectorIcon(
+                                      kind: V5IconKind.shield,
+                                      size: 22,
+                                      color: V5Colors.violet300,
+                                    ),
+                                  )
+                                : const V5VectorIcon(
+                                    kind: V5IconKind.shield,
+                                    size: 22,
+                                    color: V5Colors.violet300,
+                                  ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  team.name,
+                                  style: V5Typography.sans(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.35,
+                                    color: V5Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  leagueName.isNotEmpty
+                                      ? leagueName
+                                      : 'Preferencias y alertas de club',
+                                  style: V5Typography.sans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: V5Colors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      if (prefTeam.id.isNotEmpty) ...[
+                        _V5ClubSheetOption(
+                          icon: V5IconKind.star,
+                          accent: V5Colors.violet400,
+                          highlighted: isMain,
+                          title: isMain
+                              ? 'Quitar como club principal'
+                              : 'Elegir como mi club principal',
+                          subtitle:
+                              'Máxima prioridad en Fútbol y avisos previos al inicio',
+                          onTap: () async {
+                            Navigator.pop(ctx);
+                            await prefsProvider.setMainTeam(
+                              isMain ? null : prefTeam,
+                            );
+                            if (!context.mounted) return;
+                            AppNotifications.showSuccess(
+                              context,
+                              isMain
+                                  ? '${team.name} dejó de ser tu club principal.'
+                                  : '${team.name} es ahora tu club principal.',
+                            );
+                          },
+                        ),
+                        if (!isMain) ...[
+                          const SizedBox(height: 10),
+                          _V5ClubSheetOption(
+                            icon: isFollowed
+                                ? V5IconKind.bellOff
+                                : V5IconKind.bell,
+                            accent: V5Colors.emerald400,
+                            highlighted: isFollowed,
+                            title: isFollowed
+                                ? 'Dejar de seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}'
+                                : 'Seguir a ${team.shortName.isNotEmpty ? team.shortName : team.name}',
+                            subtitle: isFollowed
+                                ? 'Desactivar alertas automáticas para este club'
+                                : 'Destacar sus partidos y recibir alertas en tu dispositivo',
+                            onTap: () async {
+                              Navigator.pop(ctx);
+                              if (isFollowed) {
+                                await prefsProvider.removeTeam(prefTeam.id);
+                              } else {
+                                await prefsProvider.setTeams([
+                                  ...prefs.teams,
+                                  prefTeam,
+                                ]);
+                              }
+                              if (!context.mounted) return;
+                              AppNotifications.showSuccess(
+                                context,
+                                isFollowed
+                                    ? 'Dejaste de seguir a ${team.name}.'
+                                    : 'Ahora seguís a ${team.name}.',
+                              );
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                      ],
+                      _V5ClubSheetOption(
+                        icon: V5IconKind.sliders,
+                        accent: V5Colors.violet300,
+                        title: 'Gestionar todas mis preferencias',
+                        subtitle:
+                            'Clubes, selección nacional, ligas y anticipación',
+                        showChevron: true,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          Navigator.of(context).push(
+                            AppAnimations.createRoute(
+                              const SoccerPreferencesScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -255,231 +396,269 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final channelProvider = context.watch<ChannelProvider>();
     final soccerProvider = context.watch<SoccerProvider>();
     final soccerPrefs = context.watch<SoccerPreferencesProvider>().prefs;
+    final isDark = AppTheme.isDark(context);
     final hPad = AppResponsive.screenHorizontalPadding(context);
-    final accent = AppTheme.accent(context);
 
     final resolvedChannels = match.isWatchable
         ? soccerProvider.resolveChannelsForMatch(match, channelProvider)
         : const <Channel>[];
 
-    final homeColor =
-        _effectiveTeamColor(context, match.homeTeamData.primaryColor, true);
-    final awayColor =
-        _effectiveTeamColor(context, match.awayTeamData.primaryColor, false);
+    final homeSeed = match.homeTeamData.name.isNotEmpty
+        ? match.homeTeamData.name
+        : match.homeTeam;
+    final awaySeed = match.awayTeamData.name.isNotEmpty
+        ? match.awayTeamData.name
+        : match.awayTeam;
+
+    final homeColor = _resolveVibrantTeamColor(
+      match.homeTeamData.primaryColor,
+      homeSeed,
+    );
+    final awayColor = _resolveVibrantTeamColor(
+      match.awayTeamData.primaryColor,
+      awaySeed,
+      avoidSimilarTo: homeColor,
+    );
+
+    final hasMetadata = match.tvChannels.isNotEmpty ||
+        (_detail?.gameInfo.isNotEmpty ?? false) ||
+        match.venue != null ||
+        (_detail?.referee.isNotEmpty ?? false) ||
+        (_detail?.attendance.isNotEmpty ?? false);
 
     return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      body: PivoteAmbientBackdrop(
-        accentColor: match.isLive ? AppTheme.danger(context) : accent,
+      backgroundColor: isDark ? V5Colors.canvas : AppTheme.bg(context),
+      body: _V5DualTeamScreenBackdrop(
+        homeColor: homeColor,
+        awayColor: awayColor,
+        isDark: isDark,
         child: SafeArea(
           bottom: false,
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 840),
-              child: RefreshIndicator(
-                color: accent,
-                backgroundColor: AppTheme.surface1(context),
-                onRefresh: () async {
-                  unawaited(HapticFeedback.lightImpact());
-                  await _loadDetail(silent: true);
-                },
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: ClampingScrollPhysics(),
-                  ),
-                  slivers: [
-                    // Top bar unificada con seguimiento de partido
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding:
-                            hPad.add(const EdgeInsets.only(top: 8, bottom: 8)),
-                        child: Row(
-                          children: [
-                            PivoteIconButton(
-                              icon: Icons.arrow_back_ios_new_rounded,
-                              iconSize: 17,
-                              onTap: () => Navigator.of(context).pop(),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
+                slivers: [
+                  // ── 1. Cabecera Limpia (Sin botón reload: cargas automáticas e invisibles) ──
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding:
+                          hPad.add(const EdgeInsets.only(top: 10, bottom: 10)),
+                      child: Row(
+                        children: [
+                          ApplePressable(
+                            scaleDownFactor: 0.93,
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xCC12121A)
+                                    : AppTheme.surface1(context),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isDark
+                                      ? V5Colors.white.withValues(alpha: 0.12)
+                                      : AppTheme.border(context),
+                                ),
+                              ),
+                              child: V5VectorIcon(
+                                kind: V5IconKind.chevronLeft,
+                                size: 18,
+                                color: AppTheme.textPrimary(context),
+                              ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                          ),
+                          const SizedBox(width: 12),
+                          if ((match.leagueData.logoUrl ?? '').isNotEmpty) ...[
+                            Container(
+                              width: 32,
+                              height: 32,
+                              padding: const EdgeInsets.all(4.5),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xCC14141E)
+                                    : AppTheme.surface1(context),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: isDark
+                                      ? V5Colors.white.withValues(alpha: 0.10)
+                                      : AppTheme.border(context),
+                                ),
+                              ),
+                              child: CachedNetworkImage(
+                                imageUrl: match.leagueData.logoUrl!,
+                                cacheManager: ImageCacheHelper.logoCacheManager,
+                                fit: BoxFit.contain,
+                                errorWidget: (_, __, ___) => V5VectorIcon(
+                                  kind: V5IconKind.trophy,
+                                  size: 15,
+                                  color: AppTheme.textTertiary(context),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  match.leagueData.name.isNotEmpty
+                                      ? match.leagueData.name
+                                      : 'Encuentro',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFont.primary(
+                                    color: AppTheme.textPrimary(context),
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                if (match.stageRound.isNotEmpty ||
+                                    match.leagueData.country.isNotEmpty)
                                   Text(
-                                    match.leagueData.name.isNotEmpty
-                                        ? match.leagueData.name
-                                        : 'Fútbol',
+                                    [
+                                      if (match.leagueData.country.isNotEmpty)
+                                        match.leagueData.country,
+                                      if (match.stageRound.isNotEmpty)
+                                        match.stageRound,
+                                    ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppFont.primary(
-                                      color: AppTheme.textPrimary(context),
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.25,
+                                      color: AppTheme.textTertiary(context),
+                                      fontSize: 11.8,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  if (match.stageRound.isNotEmpty ||
-                                      match.leagueData.country.isNotEmpty)
-                                    Text(
-                                      [
-                                        if (match.leagueData.country.isNotEmpty)
-                                          match.leagueData.country,
-                                        if (match.stageRound.isNotEmpty)
-                                          match.stageRound,
-                                      ].join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppFont.primary(
-                                        color: AppTheme.textTertiary(context),
-                                        fontSize: 11.8,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                ],
-                              ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            ValueListenableBuilder<Set<String>>(
-                              valueListenable:
-                                  FollowedMatchesService.followedIds,
-                              builder: (context, followed, _) {
-                                final isFollowed = followed.contains(match.id);
-                                return PivoteIconButton(
-                                  icon: isFollowed
-                                      ? Icons.star_rounded
-                                      : Icons.star_border_rounded,
-                                  size: 38,
-                                  iconSize: 19,
-                                  active: isFollowed,
-                                  tooltip: isFollowed
-                                      ? 'Dejar de seguir'
-                                      : 'Seguir partido',
-                                  onTap: _toggleFollow,
-                                );
-                              },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // ── 2. Hero Scoreboard Bicolor (Mezclando colores de ambos equipos) ──
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding:
+                          hPad.add(const EdgeInsets.only(top: 4, bottom: 16)),
+                      child: _ScoreboardCard(
+                        match: match,
+                        homeColor: homeColor,
+                        awayColor: awayColor,
+                        stageScores: _detail?.stageScores ?? const [],
+                        soccerPrefs: soccerPrefs,
+                        onTapHomeTeam: () => _showTeamPreferenceSheet(
+                          context,
+                          match.homeTeamData,
+                          match.leagueData.name,
+                          homeColor,
+                        ),
+                        onTapAwayTeam: () => _showTeamPreferenceSheet(
+                          context,
+                          match.awayTeamData,
+                          match.leagueData.name,
+                          awayColor,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // ── 3. Pestañas de Análisis ──
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: _DetailTabs(
+                        selectedIndex: _selectedTab,
+                        onSelect: (i) {
+                          unawaited(HapticFeedback.selectionClick());
+                          setState(() => _selectedTab = i);
+                        },
+                      ),
+                    ),
+                  ),
+
+                  // ── 4. Contenido de Pestaña o Skeleton Multicapa v5.0 ──
+                  if (_loading && _detail == null)
+                    SliverPadding(
+                      padding: hPad.add(const EdgeInsets.only(bottom: 16)),
+                      sliver: const SliverToBoxAdapter(
+                        child: PivoteMatchDetailSkeleton(),
+                      ),
+                    )
+                  else if (_error != null && _detail == null)
+                    SliverPadding(
+                      padding: hPad.add(const EdgeInsets.only(bottom: 16)),
+                      sliver: SliverToBoxAdapter(
+                        child: AppStateView.error(
+                          icon: Icons.wifi_off_rounded,
+                          title: 'Detalle temporalmente no disponible',
+                          subtitle: _error!,
+                          actionLabel: 'Reintentar',
+                          onAction: _loadDetail,
+                          compact: true,
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: hPad.add(const EdgeInsets.only(bottom: 16)),
+                      sliver: SliverToBoxAdapter(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 240),
+                          switchInCurve: V5Motion.springOut,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: KeyedSubtree(
+                            key: ValueKey<int>(_selectedTab),
+                            child: _buildTabContent(
+                              match,
+                              homeColor: homeColor,
+                              awayColor: awayColor,
                             ),
-                            const SizedBox(width: 8),
-                            PivoteIconButton(
-                              icon: Icons.refresh_rounded,
-                              size: 38,
-                              iconSize: 18,
-                              tooltip: 'Actualizar partido',
-                              onTap: () {
-                                unawaited(HapticFeedback.lightImpact());
-                                unawaited(_loadDetail(silent: true));
-                              },
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
 
-                    // Scoreboard Hero con goleadores y progreso en vivo
+                  // ── 5. Ficha Técnica del Encuentro (Estadio, Árbitro, TV Oficial) ──
+                  if (hasMetadata)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding:
-                            hPad.add(const EdgeInsets.only(top: 6, bottom: 14)),
-                        child: _ScoreboardCard(
+                        padding: hPad.add(const EdgeInsets.only(bottom: 16)),
+                        child: _MatchMetadataCard(
                           match: match,
-                          homeColor: homeColor,
-                          awayColor: awayColor,
-                          stageScores: _detail?.stageScores ?? const [],
-                          soccerPrefs: soccerPrefs,
-                          onTapHomeTeam: () => _showTeamPreferenceSheet(
-                            context,
-                            match.homeTeamData,
-                            match.leagueData.name,
-                          ),
-                          onTapAwayTeam: () => _showTeamPreferenceSheet(
-                            context,
-                            match.awayTeamData,
-                            match.leagueData.name,
-                          ),
+                          gameInfo: _detail?.gameInfo ?? const [],
+                          attendance: _detail?.attendance ?? '',
+                          referee: _detail?.referee ?? '',
                         ),
                       ),
                     ),
 
-                    // Canales para ver en Pivote
-                    if (resolvedChannels.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: hPad.add(const EdgeInsets.only(bottom: 14)),
-                          child: _WatchChannelsSection(
-                            channels: resolvedChannels,
-                          ),
-                        ),
-                      ),
-
-                    // Metadatos del encuentro
-                    if (match.tvChannels.isNotEmpty ||
-                        (_detail?.gameInfo.isNotEmpty ?? false) ||
-                        match.venue != null)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: hPad.add(const EdgeInsets.only(bottom: 14)),
-                          child: _MatchMetadataCard(
-                            match: match,
-                            gameInfo: _detail?.gameInfo ?? const [],
-                            attendance: _detail?.attendance ?? '',
-                            referee: _detail?.referee ?? '',
-                          ),
-                        ),
-                      ),
-
-                    // Pestañas modernas con PivoteFilterPill
+                  // ── 6. "Ver en Pivote" — UBICADO AL FINAL COMO ÚLTIMA SECCIÓN ──
+                  if (resolvedChannels.isNotEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 2, bottom: 14),
-                        child: _DetailTabs(
-                          selectedIndex: _selectedTab,
-                          onSelect: (i) {
-                            unawaited(HapticFeedback.selectionClick());
-                            setState(() => _selectedTab = i);
-                          },
+                        padding: hPad.add(const EdgeInsets.only(bottom: 16)),
+                        child: _WatchChannelsSection(
+                          channels: resolvedChannels,
+                          isLive: match.isLive,
                         ),
                       ),
                     ),
 
-                    // Cuerpo de la pestaña con Skeleton + Shimmer
-                    if (_loading && _detail == null)
-                      SliverPadding(
-                        padding: hPad.add(const EdgeInsets.only(bottom: 40)),
-                        sliver: const SliverToBoxAdapter(
-                          child: PivoteMatchDetailSkeleton(),
-                        ),
-                      )
-                    else if (_error != null && _detail == null)
-                      SliverPadding(
-                        padding: hPad.add(const EdgeInsets.only(bottom: 40)),
-                        sliver: SliverToBoxAdapter(
-                          child: AppStateView.error(
-                            icon: Icons.wifi_off_rounded,
-                            title: 'Detalle no disponible',
-                            subtitle: _error!,
-                            actionLabel: 'Reintentar',
-                            onAction: _loadDetail,
-                            compact: true,
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: hPad.add(const EdgeInsets.only(bottom: 44)),
-                        sliver: SliverToBoxAdapter(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 230),
-                            switchInCurve: AppAnimations.appleSpringEase,
-                            switchOutCurve: Curves.easeInCubic,
-                            child: KeyedSubtree(
-                              key: ValueKey<int>(_selectedTab),
-                              child: _buildTabContent(match),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 36)),
+                ],
               ),
             ),
           ),
@@ -488,7 +667,11 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     );
   }
 
-  Widget _buildTabContent(SoccerMatch match) {
+  Widget _buildTabContent(
+    SoccerMatch match, {
+    required Color homeColor,
+    required Color awayColor,
+  }) {
     final detail = _detail;
     switch (_selectedTab) {
       case 0:
@@ -496,29 +679,231 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           match: match,
           events: detail?.events ?? const [],
           recentForm: detail?.recentForm,
+          homeColor: homeColor,
+          awayColor: awayColor,
         );
       case 1:
         return _StatsTab(
           match: match,
           statistics: detail?.statistics ?? const [],
+          homeColor: homeColor,
+          awayColor: awayColor,
         );
       case 2:
         return _LineupsTab(
           match: match,
           homeLineup: detail?.homeLineup,
           awayLineup: detail?.awayLineup,
+          homeColor: homeColor,
+          awayColor: awayColor,
         );
       case 3:
         return _HistoryTab(
           match: match,
           headToHead: detail?.headToHead,
           news: detail?.news ?? const [],
+          homeColor: homeColor,
+          awayColor: awayColor,
         );
       default:
         return const SizedBox.shrink();
     }
   }
 }
+
+class _V5ClubSheetOption extends StatelessWidget {
+  final V5IconKind icon;
+  final Color accent;
+  final String title;
+  final String subtitle;
+  final bool highlighted;
+  final bool showChevron;
+  final VoidCallback onTap;
+
+  const _V5ClubSheetOption({
+    required this.icon,
+    required this.accent,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+    this.showChevron = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: highlighted
+          ? accent.withValues(alpha: 0.12)
+          : const Color(0xFF13131C),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: highlighted
+                  ? accent.withValues(alpha: 0.42)
+                  : V5Colors.white.withValues(alpha: 0.09),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: V5VectorIcon(kind: icon, size: 17, color: accent),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: V5Typography.sans(
+                        fontSize: 14.2,
+                        fontWeight: FontWeight.w600,
+                        color: V5Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: V5Typography.sans(
+                        fontSize: 11.8,
+                        fontWeight: FontWeight.w400,
+                        color: V5Colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (showChevron)
+                const V5VectorIcon(
+                  kind: V5IconKind.chevronRight,
+                  size: 16,
+                  color: V5Colors.textMuted,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Atmósfera Superior Bicolor de Pantalla Completa ───────────────────────────
+
+class _V5DualTeamScreenBackdrop extends StatelessWidget {
+  final Color homeColor;
+  final Color awayColor;
+  final bool isDark;
+  final Widget child;
+
+  const _V5DualTeamScreenBackdrop({
+    required this.homeColor,
+    required this.awayColor,
+    required this.isDark,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isDark) {
+      return PivoteAmbientBackdrop(child: child);
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _V5DualAtmospherePainter(
+              homeColor: homeColor,
+              awayColor: awayColor,
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _V5DualAtmospherePainter extends CustomPainter {
+  final Color homeColor;
+  final Color awayColor;
+
+  const _V5DualAtmospherePainter({
+    required this.homeColor,
+    required this.awayColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(rect, Paint()..color = V5Colors.canvas);
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final maxReach = size.height * 0.52;
+
+    // Halo atmosférico izquierdo (Equipo Local)
+    final leftShader = ui.Gradient.radial(
+      Offset(size.width * 0.14, size.height * 0.04),
+      maxReach,
+      [
+        homeColor.withValues(alpha: 0.42),
+        homeColor.withValues(alpha: 0.16),
+        const Color(0x00000000),
+      ],
+      const [0.0, 0.48, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = leftShader);
+
+    // Halo atmosférico derecho (Equipo Visitante)
+    final rightShader = ui.Gradient.radial(
+      Offset(size.width * 0.86, size.height * 0.04),
+      maxReach,
+      [
+        awayColor.withValues(alpha: 0.42),
+        awayColor.withValues(alpha: 0.16),
+        const Color(0x00000000),
+      ],
+      const [0.0, 0.48, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = rightShader);
+
+    // Puente atmosférico central sutil para fundir ambos colores con armonía
+    final bridgeColor = Color.lerp(homeColor, awayColor, 0.5) ?? V5Colors.violet500;
+    final centerShader = ui.Gradient.radial(
+      Offset(size.width * 0.50, -size.height * 0.02),
+      size.width * 0.65,
+      [
+        bridgeColor.withValues(alpha: 0.24),
+        V5Colors.violet700.withValues(alpha: 0.10),
+        const Color(0x00000000),
+      ],
+      const [0.0, 0.52, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = centerShader);
+  }
+
+  @override
+  bool shouldRepaint(covariant _V5DualAtmospherePainter oldDelegate) {
+    return oldDelegate.homeColor != homeColor ||
+        oldDelegate.awayColor != awayColor;
+  }
+}
+
+// ── Tarjeta Scoreboard Hero Bicolor Moderna (VS / Marcador) ───────────────────
 
 class _ScoreboardCard extends StatelessWidget {
   final SoccerMatch match;
@@ -541,7 +926,7 @@ class _ScoreboardCard extends StatelessWidget {
 
   String? _teamBadge(SoccerTeam team, String fallbackName) {
     if (team.id.isNotEmpty) {
-      if (soccerPrefs.mainTeam?.id == team.id) return 'MI EQUIPO';
+      if (soccerPrefs.mainTeam?.id == team.id) return 'MI CLUB';
       if (soccerPrefs.teamIds.contains(team.id)) return 'SEGUIDO';
     }
     final name = team.name.isNotEmpty ? team.name : fallbackName;
@@ -549,7 +934,7 @@ class _ScoreboardCard extends StatelessWidget {
         name.isNotEmpty &&
         soccerPrefs.country!.normalizedNames
             .contains(normalizeSoccerText(name))) {
-      return 'MI PAÍS';
+      return 'MI SELECCIÓN';
     }
     return null;
   }
@@ -569,11 +954,12 @@ class _ScoreboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final hasScore = !match.isScheduled;
     final statusText = match.isFinished
         ? (match.matchStatus.shortLabel.isNotEmpty
             ? match.matchStatus.shortLabel.toUpperCase()
-            : 'FINAL')
+            : 'FINALIZADO')
         : match.isLive
             ? (match.time.isNotEmpty
                 ? 'EN VIVO · ${match.time}'
@@ -584,278 +970,489 @@ class _ScoreboardCard extends StatelessWidget {
                 ? '${match.dayLabel} · ${match.timeLocalAr}'
                 : match.formattedTime);
 
-    final statusColor = match.isLive
-        ? AppTheme.danger(context)
-        : match.isFinished
-            ? AppTheme.textTertiary(context)
-            : AppTheme.accent(context);
-
     final countdown = _upcomingCountdown();
 
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.hero,
-      glowColor: homeColor,
-      secondaryGlowColor: awayColor,
-      glowAlignment: const Alignment(-0.88, -0.05),
-      secondaryGlowAlignment: const Alignment(0.88, -0.05),
-      glowOpacity: 1.5,
-      highlighted: match.isLive,
-      borderColor: match.isLive
-          ? AppTheme.danger(context).withValues(alpha: 0.45)
-          : null,
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-      child: Column(
-        children: [
-          // Pill de estado
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(
-                color: statusColor.withValues(alpha: 0.34),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (match.isLive) ...[
-                  Container(
-                    width: 6.5,
-                    height: 6.5,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  statusText,
-                  style: AppFont.mono(
-                    color: statusColor,
-                    fontSize: 11.2,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          if (countdown != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              countdown,
-              style: AppFont.mono(
-                fontSize: 10.8,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.accent(context),
-              ),
-            ),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            homeColor.withValues(alpha: isDark ? 0.52 : 0.32),
+            isDark
+                ? V5Colors.white.withValues(alpha: 0.16)
+                : AppTheme.border(context),
+            awayColor.withValues(alpha: isDark ? 0.52 : 0.32),
           ],
-
-          const SizedBox(height: 16),
-
-          // Equipos y marcador
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: _TeamColumn(
-                  name: match.homeTeamData.name.isNotEmpty
-                      ? match.homeTeamData.name
-                      : match.homeTeam,
-                  logoUrl: match.homeTeamData.logoUrl ?? '',
-                  redCards: match.homeTeamData.redCards,
-                  preferenceBadge:
-                      _teamBadge(match.homeTeamData, match.homeTeam),
-                  onTap: onTapHomeTeam,
+          stops: const [0.0, 0.50, 1.0],
+        ),
+        boxShadow: isDark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  blurRadius: 32,
+                  offset: const Offset(0, 14),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: hasScore
-                    ? Column(
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${match.homeTeamData.score}',
-                                style: AppFont.score(
-                                  color: match.isLive
-                                      ? AppTheme.accent(context)
-                                      : AppTheme.textPrimary(context),
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.0,
-                                ),
-                              ),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                child: Container(
-                                  width: 10,
-                                  height: 3.5,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.textTertiary(context)
-                                        .withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${match.awayTeamData.score}',
-                                style: AppFont.score(
-                                  color: match.isLive
-                                      ? AppTheme.accent(context)
-                                      : AppTheme.textPrimary(context),
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.0,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (match.matchStatus.state.toUpperCase() == 'PEN')
-                            Padding(
-                              padding: const EdgeInsets.only(top: 5),
-                              child: Text(
-                                'POR PENALES',
-                                style: AppFont.mono(
-                                  color: AppTheme.accent(context),
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                        ],
-                      )
-                    : Text(
-                        'VS',
-                        style: AppFont.score(
-                          color: AppTheme.textTertiary(context),
-                          fontSize: 32,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.4,
-                        ),
-                      ),
-              ),
-              Expanded(
-                child: _TeamColumn(
-                  name: match.awayTeamData.name.isNotEmpty
-                      ? match.awayTeamData.name
-                      : match.awayTeam,
-                  logoUrl: match.awayTeamData.logoUrl ?? '',
-                  redCards: match.awayTeamData.redCards,
-                  preferenceBadge:
-                      _teamBadge(match.awayTeamData, match.awayTeam),
-                  onTap: onTapAwayTeam,
-                ),
-              ),
-            ],
-          ),
-
-          // Barra de tiempo transcurrido en vivo (0' · 45' · 90')
-          if (match.isLive) ...[
-            const SizedBox(height: 15),
-            Column(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: LinearProgressIndicator(
-                    value: match.elapsedPercent.clamp(0.05, 1.0),
-                    minHeight: 4.5,
-                    backgroundColor: AppTheme.surface2(context),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      AppTheme.danger(context),
-                    ),
+              ]
+            : null,
+      ),
+      padding: const EdgeInsets.all(1.2),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24.8),
+        child: Stack(
+          children: [
+            // Malla cromática bicolor de alta precisión mezclando Local + Visitante
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _V5HeroSplitMeshPainter(
+                    homeColor: homeColor,
+                    awayColor: awayColor,
+                    isDark: isDark,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "0'",
-                      style: AppFont.mono(
-                        fontSize: 9.5,
-                        color: AppTheme.textTertiary(context),
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+              child: Column(
+                children: [
+                  // Pill superior de estado / horario
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: match.isLive
+                          ? const Color(0xFFEF4444).withValues(alpha: 0.22)
+                          : (isDark
+                              ? Colors.black.withValues(alpha: 0.42)
+                              : Colors.white.withValues(alpha: 0.85)),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                        color: match.isLive
+                            ? const Color(0xFFF87171).withValues(alpha: 0.48)
+                            : (isDark
+                                ? V5Colors.white.withValues(alpha: 0.14)
+                                : AppTheme.border(context)),
                       ),
                     ),
-                    Text(
-                      "45'",
-                      style: AppFont.mono(
-                        fontSize: 9.5,
-                        color: AppTheme.textTertiary(context),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (match.isLive) ...[
+                          Container(
+                            width: 6.5,
+                            height: 6.5,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF87171),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          statusText,
+                          style: AppFont.mono(
+                            color: match.isLive
+                                ? const Color(0xFFFCA5A5)
+                                : AppTheme.textPrimary(context),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+
+                  if (countdown != null) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      "90'",
+                      countdown,
                       style: AppFont.mono(
-                        fontSize: 9.5,
-                        color: AppTheme.textTertiary(context),
+                        fontSize: 10.8,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? V5Colors.violet200
+                            : AppTheme.accent(context),
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ],
 
-          if (stageScores.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.surface2(context),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                border: Border.all(color: AppTheme.border(context)),
-              ),
-              child: Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: stageScores
-                    .map(
-                      (s) => Text(
-                        '${s.stage}: ${s.homeScore}-${s.awayScore}',
-                        style: AppFont.mono(
-                          color: AppTheme.textSecondary(context),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                  const SizedBox(height: 20),
+
+                  // Escudos, Marcador / Medallón VS
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _TeamColumn(
+                          name: match.homeTeamData.name.isNotEmpty
+                              ? match.homeTeamData.name
+                              : match.homeTeam,
+                          logoUrl: match.homeTeamData.logoUrl ?? '',
+                          teamColor: homeColor,
+                          redCards: match.homeTeamData.redCards,
+                          preferenceBadge:
+                              _teamBadge(match.homeTeamData, match.homeTeam),
+                          onTap: onTapHomeTeam,
                         ),
                       ),
-                    )
-                    .toList(),
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: 10,
+                          right: 10,
+                          top: 8,
+                        ),
+                        child: hasScore
+                            ? Column(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? Colors.black.withValues(alpha: 0.36)
+                                          : Colors.white.withValues(alpha: 0.8),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? V5Colors.white
+                                                .withValues(alpha: 0.12)
+                                            : AppTheme.border(context),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${match.homeTeamData.score}',
+                                          style: AppFont.score(
+                                            color: AppTheme.textPrimary(context),
+                                            fontSize: 48,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.0,
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          child: Container(
+                                            width: 9,
+                                            height: 3,
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [homeColor, awayColor],
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${match.awayTeamData.score}',
+                                          style: AppFont.score(
+                                            color: AppTheme.textPrimary(context),
+                                            fontSize: 48,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.0,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (match.matchStatus.state.toUpperCase() ==
+                                      'PEN')
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        'POR PENALES',
+                                        style: AppFont.mono(
+                                          color: V5Colors.violet200,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              )
+                            : Container(
+                                width: 52,
+                                height: 52,
+                                padding: const EdgeInsets.all(1.3),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: [
+                                      homeColor.withValues(alpha: 0.78),
+                                      awayColor.withValues(alpha: 0.78),
+                                    ],
+                                  ),
+                                ),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isDark
+                                        ? const Color(0xFF0B0B11)
+                                        : Colors.white,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'VS',
+                                      style: AppFont.score(
+                                        color: AppTheme.textPrimary(context),
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
+                      Expanded(
+                        child: _TeamColumn(
+                          name: match.awayTeamData.name.isNotEmpty
+                              ? match.awayTeamData.name
+                              : match.awayTeam,
+                          logoUrl: match.awayTeamData.logoUrl ?? '',
+                          teamColor: awayColor,
+                          redCards: match.awayTeamData.redCards,
+                          preferenceBadge:
+                              _teamBadge(match.awayTeamData, match.awayTeam),
+                          onTap: onTapAwayTeam,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // Barra de progreso en directo con degradado bicolor
+                  if (match.isLive) ...[
+                    const SizedBox(height: 18),
+                    Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          child: Container(
+                            height: 4.5,
+                            width: double.infinity,
+                            color: isDark
+                                ? V5Colors.white.withValues(alpha: 0.10)
+                                : AppTheme.surface2(context),
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor:
+                                  match.elapsedPercent.clamp(0.06, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      homeColor,
+                                      const Color(0xFFEF4444),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "0'",
+                              style: AppFont.mono(
+                                fontSize: 9.5,
+                                color: AppTheme.textTertiary(context),
+                              ),
+                            ),
+                            Text(
+                              "45'",
+                              style: AppFont.mono(
+                                fontSize: 9.5,
+                                color: AppTheme.textTertiary(context),
+                              ),
+                            ),
+                            Text(
+                              "90'",
+                              style: AppFont.mono(
+                                fontSize: 9.5,
+                                color: AppTheme.textTertiary(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+
+                  if (stageScores.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.34)
+                            : AppTheme.surface2(context),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark
+                              ? V5Colors.white.withValues(alpha: 0.09)
+                              : AppTheme.border(context),
+                        ),
+                      ),
+                      child: Wrap(
+                        spacing: 14,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: stageScores
+                            .map(
+                              (s) => Text(
+                                '${s.stage}: ${s.homeScore}-${s.awayScore}',
+                                style: AppFont.mono(
+                                  color: AppTheme.textSecondary(context),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                  ],
+
+                  // Goleadores integrados en el Hero
+                  if (match.goals.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: isDark
+                          ? V5Colors.white.withValues(alpha: 0.10)
+                          : AppTheme.border(context),
+                    ),
+                    const SizedBox(height: 11),
+                    _ScoreboardGoalsStrip(match: match),
+                  ],
+
+                  if (match.note.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      match.note.trim(),
+                      textAlign: TextAlign.center,
+                      style: AppFont.primary(
+                        color: AppTheme.textSecondary(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
-
-          // Goleadores integrados EXCLUSIVAMENTE dentro del detalle del partido
-          if (match.goals.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Divider(height: 1, thickness: 1, color: AppTheme.border(context)),
-            const SizedBox(height: 11),
-            _ScoreboardGoalsStrip(match: match),
-          ],
-
-          if (match.note.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              match.note.trim(),
-              textAlign: TextAlign.center,
-              style: AppFont.primary(
-                color: AppTheme.textSecondary(context),
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
+  }
+}
+
+class _V5HeroSplitMeshPainter extends CustomPainter {
+  final Color homeColor;
+  final Color awayColor;
+  final bool isDark;
+
+  const _V5HeroSplitMeshPainter({
+    required this.homeColor,
+    required this.awayColor,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = isDark ? const Color(0xFF0A0A10) : const Color(0xFFF8FAFC),
+    );
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final leftAlpha = isDark ? 0.38 : 0.16;
+    final rightAlpha = isDark ? 0.38 : 0.16;
+
+    // Resplandor envolvente izquierdo del equipo local
+    final homeGlow = ui.Gradient.radial(
+      Offset(size.width * 0.12, size.height * 0.34),
+      size.width * 0.72,
+      [
+        homeColor.withValues(alpha: leftAlpha),
+        homeColor.withValues(alpha: leftAlpha * 0.42),
+        const Color(0x00000000),
+      ],
+      const [0.0, 0.48, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = homeGlow);
+
+    // Resplandor envolvente derecho del equipo visitante
+    final awayGlow = ui.Gradient.radial(
+      Offset(size.width * 0.88, size.height * 0.34),
+      size.width * 0.72,
+      [
+        awayColor.withValues(alpha: rightAlpha),
+        awayColor.withValues(alpha: rightAlpha * 0.42),
+        const Color(0x00000000),
+      ],
+      const [0.0, 0.48, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = awayGlow);
+
+    // Fusión horizontal diagonal suave en la franja superior
+    final topBlend = ui.Gradient.linear(
+      Offset.zero,
+      Offset(size.width, size.height * 0.55),
+      [
+        homeColor.withValues(alpha: isDark ? 0.16 : 0.08),
+        (Color.lerp(homeColor, awayColor, 0.5) ?? V5Colors.violet500)
+            .withValues(alpha: isDark ? 0.10 : 0.05),
+        awayColor.withValues(alpha: isDark ? 0.16 : 0.08),
+      ],
+      const [0.0, 0.5, 1.0],
+    );
+    canvas.drawRect(rect, Paint()..shader = topBlend);
+
+    // Sombra inferior obsidiana para contraste cristalino de textos y goleadores
+    if (isDark) {
+      final bottomVignette = ui.Gradient.linear(
+        Offset(0, size.height * 0.38),
+        Offset(0, size.height),
+        [
+          const Color(0x0009090F),
+          const Color(0xCC08080D),
+        ],
+      );
+      canvas.drawRect(rect, Paint()..shader = bottomVignette);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _V5HeroSplitMeshPainter oldDelegate) {
+    return oldDelegate.homeColor != homeColor ||
+        oldDelegate.awayColor != awayColor ||
+        oldDelegate.isDark != isDark;
   }
 }
 
@@ -904,7 +1501,7 @@ class _ScoreboardGoalsStrip extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppFont.primary(
                         fontSize: 11.8,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.textSecondary(context),
                       ),
                     ),
@@ -914,11 +1511,11 @@ class _ScoreboardGoalsStrip extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          child: Icon(
-            Icons.sports_soccer_rounded,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          child: V5VectorIcon(
+            kind: V5IconKind.soccerBall,
             size: 14,
-            color: AppTheme.accent(context),
+            color: AppTheme.textTertiary(context),
           ),
         ),
         Expanded(
@@ -935,7 +1532,7 @@ class _ScoreboardGoalsStrip extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppFont.primary(
                         fontSize: 11.8,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.textSecondary(context),
                       ),
                     ),
@@ -952,6 +1549,7 @@ class _ScoreboardGoalsStrip extends StatelessWidget {
 class _TeamColumn extends StatelessWidget {
   final String name;
   final String logoUrl;
+  final Color teamColor;
   final int redCards;
   final String? preferenceBadge;
   final VoidCallback? onTap;
@@ -959,6 +1557,7 @@ class _TeamColumn extends StatelessWidget {
   const _TeamColumn({
     required this.name,
     required this.logoUrl,
+    required this.teamColor,
     this.redCards = 0,
     this.preferenceBadge,
     this.onTap,
@@ -966,8 +1565,7 @@ class _TeamColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final isFav = preferenceBadge != null;
+    final isDark = AppTheme.isDark(context);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -979,32 +1577,40 @@ class _TeamColumn extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 58,
-                height: 58,
-                padding: const EdgeInsets.all(8),
+                width: 66,
+                height: 66,
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppTheme.surface2(context).withValues(alpha: 0.72),
+                  color: isDark
+                      ? Colors.black.withValues(alpha: 0.44)
+                      : Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isFav
-                        ? accent.withValues(alpha: 0.6)
-                        : AppTheme.border(context),
-                    width: isFav ? 1.5 : 1.0,
+                    color: teamColor.withValues(alpha: 0.65),
+                    width: 1.6,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: teamColor.withValues(alpha: isDark ? 0.28 : 0.14),
+                      blurRadius: 18,
+                      spreadRadius: -2,
+                    ),
+                  ],
                 ),
                 child: logoUrl.isNotEmpty
                     ? CachedNetworkImage(
                         imageUrl: logoUrl,
                         cacheManager: ImageCacheHelper.logoCacheManager,
                         fit: BoxFit.contain,
-                        errorWidget: (_, __, ___) => Icon(
-                          Icons.shield_outlined,
+                        memCacheWidth: 160,
+                        errorWidget: (_, __, ___) => V5VectorIcon(
+                          kind: V5IconKind.shield,
                           color: AppTheme.textTertiary(context),
                           size: 26,
                         ),
                       )
-                    : Icon(
-                        Icons.shield_outlined,
+                    : V5VectorIcon(
+                        kind: V5IconKind.shield,
                         color: AppTheme.textTertiary(context),
                         size: 26,
                       ),
@@ -1015,14 +1621,14 @@ class _TeamColumn extends StatelessWidget {
                   bottom: -2,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
+                      horizontal: 5.5,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.danger(context),
+                      color: const Color(0xFFEF4444),
                       borderRadius: BorderRadius.circular(5),
                       border: Border.all(
-                        color: AppTheme.surface1(context),
+                        color: const Color(0xFF0A0A10),
                         width: 1.5,
                       ),
                     ),
@@ -1038,7 +1644,7 @@ class _TeamColumn extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           Text(
             name,
             textAlign: TextAlign.center,
@@ -1046,27 +1652,29 @@ class _TeamColumn extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppFont.primary(
               color: AppTheme.textPrimary(context),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.25,
               height: 1.2,
             ),
           ),
           if (preferenceBadge != null) ...[
-            const SizedBox(height: 5),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2),
               decoration: BoxDecoration(
-                color: AppTheme.accentDim(context),
+                color: V5Colors.violet500.withValues(alpha: 0.20),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(color: accent.withValues(alpha: 0.36)),
+                border: Border.all(
+                  color: V5Colors.violet300.withValues(alpha: 0.42),
+                ),
               ),
               child: Text(
                 preferenceBadge!,
                 style: AppFont.mono(
-                  fontSize: 8.8,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
+                  fontSize: 8.6,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? V5Colors.violet200 : AppTheme.accent(context),
                 ),
               ),
             ),
@@ -1077,81 +1685,278 @@ class _TeamColumn extends StatelessWidget {
   }
 }
 
+// ── Sección "Ver en Pivote" (Ubicada al final, logos amplios sin achicarse) ──
+
 class _WatchChannelsSection extends StatelessWidget {
   final List<Channel> channels;
+  final bool isLive;
 
-  const _WatchChannelsSection({required this.channels});
+  const _WatchChannelsSection({
+    required this.channels,
+    required this.isLive,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
+    final isDark = AppTheme.isDark(context);
+    final accentColor = isLive ? const Color(0xFFEF4444) : V5Colors.violet500;
 
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.card,
-      glowColor: accent,
-      glowAlignment: const Alignment(-0.85, -0.7),
-      glowOpacity: 1.25,
-      highlighted: true,
-      padding: const EdgeInsets.all(15),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.34),
+        ),
+        gradient: isDark
+            ? RadialGradient(
+                center: const Alignment(-0.85, -0.8),
+                radius: 1.5,
+                colors: [
+                  accentColor.withValues(alpha: 0.14),
+                  const Color(0xFF0C0C12),
+                ],
+              )
+            : null,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.play_circle_fill_rounded, color: accent, size: 19),
-              const SizedBox(width: 8),
-              Text(
-                'Ver en Pivote',
-                style: AppFont.primary(
-                  color: AppTheme.textPrimary(context),
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: 0.34),
+                  ),
+                ),
+                child: V5VectorIcon(
+                  kind: V5IconKind.tv,
+                  size: 16,
+                  color: isLive
+                      ? const Color(0xFFF87171)
+                      : V5Colors.violet300,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ver en Pivote',
+                      style: AppFont.primary(
+                        color: AppTheme.textPrimary(context),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.25,
+                      ),
+                    ),
+                    Text(
+                      channels.length == 1
+                          ? '1 señal disponible para reproducir'
+                          : '${channels.length} señales disponibles para reproducir',
+                      style: AppFont.primary(
+                        color: AppTheme.textTertiary(context),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 11),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: channels.map((ch) {
-              return ApplePressable(
-                scaleDownFactor: 0.95,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                onTap: () {
-                  unawaited(HapticFeedback.lightImpact());
-                  Navigator.of(context).push(
-                    AppAnimations.createRoute(PlayerScreen(channel: ch)),
-                  );
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.play_arrow_rounded, color: onAccent, size: 18),
-                      const SizedBox(width: 5),
-                      Text(
-                        ch.name,
-                        style: AppFont.primary(
-                          color: onAccent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+          const SizedBox(height: 14),
+          Column(
+            children: [
+              for (int i = 0; i < channels.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _WatchChannelTile(
+                  channel: channels[i],
+                  isLive: isLive,
                 ),
-              );
-            }).toList(),
+              ],
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WatchChannelTile extends StatelessWidget {
+  final Channel channel;
+  final bool isLive;
+
+  const _WatchChannelTile({
+    required this.channel,
+    required this.isLive,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final logo = channel.getLogoUrl(isDark).isNotEmpty
+        ? channel.getLogoUrl(isDark)
+        : (channel.logoUrl.isNotEmpty ? channel.logoUrl.first : '');
+    final quality = (channel.quality ?? '').trim();
+
+    return Material(
+      color: isDark ? const Color(0xFF13131C) : AppTheme.surface2(context),
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: () {
+          unawaited(HapticFeedback.lightImpact());
+          Navigator.of(context).push(
+            AppAnimations.createRoute(PlayerScreen(channel: channel)),
+          );
+        },
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(
+              color: isDark
+                  ? V5Colors.white.withValues(alpha: 0.10)
+                  : AppTheme.border(context),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 82,
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1B1B28) : Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: isDark
+                        ? V5Colors.white.withValues(alpha: 0.12)
+                        : AppTheme.border(context),
+                  ),
+                ),
+                child: logo.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: logo,
+                        cacheManager: ImageCacheHelper.logoCacheManager,
+                        fit: BoxFit.contain,
+                        memCacheWidth: 260,
+                        errorWidget: (_, __, ___) => const V5VectorIcon(
+                          kind: V5IconKind.tv,
+                          size: 20,
+                          color: V5Colors.violet300,
+                        ),
+                      )
+                    : const V5VectorIcon(
+                        kind: V5IconKind.tv,
+                        size: 20,
+                        color: V5Colors.violet300,
+                      ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      channel.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.primary(
+                        color: AppTheme.textPrimary(context),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (quality.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5.5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: V5Colors.violet500.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              quality.toUpperCase(),
+                              style: AppFont.mono(
+                                fontSize: 9.2,
+                                fontWeight: FontWeight.w700,
+                                color: V5Colors.violet200,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            channel.category.isNotEmpty
+                                ? channel.category
+                                : 'Señal en directo',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFont.primary(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppTheme.textTertiary(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isLive
+                      ? const Color(0xFFEF4444)
+                      : (isDark ? V5Colors.white : AppTheme.accent(context)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.play_arrow_rounded,
+                      size: 16,
+                      color: isLive
+                          ? Colors.white
+                          : (isDark ? V5Colors.ctaText : Colors.white),
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      'Ver',
+                      style: AppFont.primary(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: isLive
+                            ? Colors.white
+                            : (isDark ? V5Colors.ctaText : Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1172,6 +1977,7 @@ class _MatchMetadataCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final infoItems = <SoccerGameInfoItem>[...gameInfo];
     if (infoItems.isEmpty &&
         match.venue != null &&
@@ -1188,17 +1994,19 @@ class _MatchMetadataCard extends StatelessWidget {
       infoItems.add(SoccerGameInfoItem(label: 'Asistencia', value: attendance));
     }
 
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.card,
-      glowOpacity: 0.5,
-      padding: const EdgeInsets.all(15),
+    if (infoItems.isEmpty && match.tvChannels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return _SectionCard(
+      title: 'Ficha del encuentro',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (infoItems.isNotEmpty)
             Wrap(
-              spacing: 18,
-              runSpacing: 10,
+              spacing: 20,
+              runSpacing: 12,
               children: infoItems.map((item) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1208,18 +2016,18 @@ class _MatchMetadataCard extends StatelessWidget {
                       item.label.toUpperCase(),
                       style: AppFont.mono(
                         color: AppTheme.textTertiary(context),
-                        fontSize: 9.8,
+                        fontSize: 9.6,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.6,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 2.5),
                     Text(
                       item.value,
                       style: AppFont.primary(
                         color: AppTheme.textPrimary(context),
                         fontSize: 13.2,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -1228,15 +2036,21 @@ class _MatchMetadataCard extends StatelessWidget {
             ),
           if (match.tvChannels.isNotEmpty) ...[
             if (infoItems.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Divider(height: 1, thickness: 1, color: AppTheme.border(context)),
+              const SizedBox(height: 13),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: isDark
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context),
+              ),
               const SizedBox(height: 12),
             ],
             Text(
               'TRANSMISIÓN OFICIAL',
               style: AppFont.mono(
                 color: AppTheme.textTertiary(context),
-                fontSize: 9.8,
+                fontSize: 9.6,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
               ),
@@ -1253,16 +2067,22 @@ class _MatchMetadataCard extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.surface2(context),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        border: Border.all(color: AppTheme.border(context)),
+                        color: isDark
+                            ? const Color(0xFF14141D)
+                            : AppTheme.surface2(context),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isDark
+                              ? V5Colors.white.withValues(alpha: 0.08)
+                              : AppTheme.border(context),
+                        ),
                       ),
                       child: Text(
                         tv.name,
                         style: AppFont.primary(
                           color: AppTheme.textSecondary(context),
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -1310,11 +2130,15 @@ class _SummaryTab extends StatefulWidget {
   final SoccerMatch match;
   final List<SoccerMatchEvent> events;
   final SoccerRecentForm? recentForm;
+  final Color homeColor;
+  final Color awayColor;
 
   const _SummaryTab({
     required this.match,
     required this.events,
     required this.recentForm,
+    required this.homeColor,
+    required this.awayColor,
   });
 
   @override
@@ -1355,9 +2179,11 @@ class _SummaryTabState extends State<_SummaryTab> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final source = _allEffectiveEvents;
     final goalsCount = source.where((e) => e.isGoal).length;
-    final cardsCount = source.where((e) => e.isYellowCard || e.isRedCard).length;
+    final cardsCount =
+        source.where((e) => e.isYellowCard || e.isRedCard).length;
     final subsCount = source.where((e) => e.isSubstitution).length;
     final filtered = _filteredEvents(source);
 
@@ -1366,7 +2192,7 @@ class _SummaryTabState extends State<_SummaryTab> {
       children: [
         if (source.isNotEmpty)
           _SectionCard(
-            title: 'Línea de tiempo',
+            title: 'Cronología del partido',
             trailing: Text(
               '${source.length} eventos',
               style: AppFont.mono(
@@ -1429,7 +2255,6 @@ class _SummaryTabState extends State<_SummaryTab> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                // Encabezado Local / Visita de la línea de tiempo
                 Row(
                   children: [
                     Expanded(
@@ -1441,8 +2266,8 @@ class _SummaryTabState extends State<_SummaryTab> {
                         overflow: TextOverflow.ellipsis,
                         style: AppFont.mono(
                           fontSize: 9.8,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.accent(context),
+                          fontWeight: FontWeight.w700,
+                          color: widget.homeColor,
                         ),
                       ),
                     ),
@@ -1457,17 +2282,28 @@ class _SummaryTabState extends State<_SummaryTab> {
                         overflow: TextOverflow.ellipsis,
                         style: AppFont.mono(
                           fontSize: 9.8,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textTertiary(context),
+                          fontWeight: FontWeight.w700,
+                          color: widget.awayColor,
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                Divider(height: 1, color: AppTheme.border(context)),
+                Divider(
+                  height: 1,
+                  color: isDark
+                      ? V5Colors.white.withValues(alpha: 0.08)
+                      : AppTheme.border(context),
+                ),
                 const SizedBox(height: 4),
-                ...filtered.map((ev) => _BroadcastEventRow(event: ev)),
+                ...filtered.map(
+                  (ev) => _BroadcastEventRow(
+                    event: ev,
+                    homeColor: widget.homeColor,
+                    awayColor: widget.awayColor,
+                  ),
+                ),
               ],
             ),
           )
@@ -1476,11 +2312,10 @@ class _SummaryTabState extends State<_SummaryTab> {
             icon: Icons.sports_soccer_rounded,
             title: 'Sin incidencias registradas',
             subtitle:
-                'Los goles, tarjetas y sustituciones aparecerán aquí en cuanto comiencen.',
+                'Los goles, tarjetas y sustituciones aparecerán automáticamente en vivo.',
             compact: true,
           ),
 
-        // Forma reciente interactiva (con detalle de los últimos 5 partidos)
         if (widget.recentForm != null &&
             (widget.recentForm!.home.isNotEmpty ||
                 widget.recentForm!.away.isNotEmpty)) ...[
@@ -1491,10 +2326,14 @@ class _SummaryTabState extends State<_SummaryTab> {
           ),
         ],
 
-        // Probabilidades implícitas + cuotas
         if (widget.match.odds != null && widget.match.odds!.hasValues) ...[
           const SizedBox(height: 14),
-          _OddsProbabilityCard(match: widget.match, odds: widget.match.odds!),
+          _OddsProbabilityCard(
+            match: widget.match,
+            odds: widget.match.odds!,
+            homeColor: widget.homeColor,
+            awayColor: widget.awayColor,
+          ),
         ],
       ],
     );
@@ -1516,21 +2355,29 @@ class _MiniFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
-    final onAccent = AppTheme.onAccent(context);
     return GestureDetector(
       onTap: () {
         unawaited(HapticFeedback.selectionClick());
         onTap();
       },
       child: AnimatedContainer(
-        duration: AppMotion.fast,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        duration: V5Motion.hover,
+        padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 5.5),
         decoration: BoxDecoration(
-          color: selected ? accent : AppTheme.surface2(context),
+          color: selected
+              ? (isDark ? V5Colors.white : accent)
+              : (isDark
+                  ? const Color(0xFF151520)
+                  : AppTheme.surface2(context)),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(
-            color: selected ? accent : AppTheme.border(context),
+            color: selected
+                ? (isDark ? V5Colors.white : accent)
+                : (isDark
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context)),
           ),
         ),
         child: Row(
@@ -1540,18 +2387,22 @@ class _MiniFilterChip extends StatelessWidget {
               label,
               style: AppFont.primary(
                 fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: selected ? onAccent : AppTheme.textSecondary(context),
+                fontWeight: FontWeight.w600,
+                color: selected
+                    ? (isDark ? V5Colors.ctaText : Colors.white)
+                    : AppTheme.textSecondary(context),
               ),
             ),
             const SizedBox(width: 5),
             Text(
               '$count',
               style: AppFont.mono(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
+                fontSize: 10.2,
+                fontWeight: FontWeight.w700,
                 color: selected
-                    ? onAccent.withValues(alpha: 0.85)
+                    ? (isDark
+                        ? V5Colors.ctaText.withValues(alpha: 0.72)
+                        : Colors.white.withValues(alpha: 0.85))
                     : AppTheme.textTertiary(context),
               ),
             ),
@@ -1564,29 +2415,54 @@ class _MiniFilterChip extends StatelessWidget {
 
 class _BroadcastEventRow extends StatelessWidget {
   final SoccerMatchEvent event;
+  final Color homeColor;
+  final Color awayColor;
 
-  const _BroadcastEventRow({required this.event});
+  const _BroadcastEventRow({
+    required this.event,
+    required this.homeColor,
+    required this.awayColor,
+  });
 
   @override
   Widget build(BuildContext context) {
-    IconData icon = Icons.circle_outlined;
-    Color iconColor = AppTheme.textTertiary(context);
+    final isDark = AppTheme.isDark(context);
+    final isHome = event.isHome;
+    final sideColor = isHome ? homeColor : awayColor;
 
+    Widget eventIcon;
     if (event.isGoal) {
-      icon = Icons.sports_soccer_rounded;
-      iconColor = AppTheme.accent(context);
+      eventIcon = V5VectorIcon(
+        kind: V5IconKind.soccerBall,
+        size: 14.5,
+        color: sideColor,
+      );
     } else if (event.isYellowCard) {
-      icon = Icons.style_rounded;
-      iconColor = AppTheme.warning(context);
+      eventIcon = Container(
+        width: 9,
+        height: 12.5,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFACC15),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      );
     } else if (event.isRedCard) {
-      icon = Icons.style_rounded;
-      iconColor = AppTheme.danger(context);
-    } else if (event.isSubstitution) {
-      icon = Icons.swap_horiz_rounded;
-      iconColor = AppTheme.textSecondary(context);
+      eventIcon = Container(
+        width: 9,
+        height: 12.5,
+        decoration: BoxDecoration(
+          color: const Color(0xFFEF4444),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      );
+    } else {
+      eventIcon = Icon(
+        Icons.swap_horiz_rounded,
+        size: 15,
+        color: AppTheme.textSecondary(context),
+      );
     }
 
-    final isHome = event.isHome;
     final secondaryText = event.secondaryPlayerName != null &&
             event.secondaryPlayerName!.isNotEmpty
         ? (event.isSubstitution
@@ -1605,8 +2481,8 @@ class _BroadcastEventRow extends StatelessWidget {
                 alignRight ? MainAxisAlignment.end : MainAxisAlignment.start,
             children: [
               if (!alignRight) ...[
-                Icon(icon, color: iconColor, size: 15),
-                const SizedBox(width: 6),
+                eventIcon,
+                const SizedBox(width: 7),
               ],
               Flexible(
                 child: Text(
@@ -1618,13 +2494,13 @@ class _BroadcastEventRow extends StatelessWidget {
                     color: AppTheme.textPrimary(context),
                     fontSize: 13,
                     fontWeight:
-                        event.isGoal ? FontWeight.w800 : FontWeight.w700,
+                        event.isGoal ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ),
               if (alignRight) ...[
-                const SizedBox(width: 6),
-                Icon(icon, color: iconColor, size: 15),
+                const SizedBox(width: 7),
+                eventIcon,
               ],
             ],
           ),
@@ -1658,29 +2534,33 @@ class _BroadcastEventRow extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
           Container(
-            width: 44,
+            width: 46,
             margin: const EdgeInsets.symmetric(horizontal: 6),
             padding: const EdgeInsets.symmetric(vertical: 3.5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: event.isGoal
-                  ? AppTheme.accentDim(context)
-                  : AppTheme.surface2(context),
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+                  ? sideColor.withValues(alpha: 0.16)
+                  : (isDark
+                      ? const Color(0xFF151520)
+                      : AppTheme.surface2(context)),
+              borderRadius: BorderRadius.circular(7),
               border: Border.all(
                 color: event.isGoal
-                    ? AppTheme.accent(context).withValues(alpha: 0.35)
-                    : AppTheme.border(context),
+                    ? sideColor.withValues(alpha: 0.42)
+                    : (isDark
+                        ? V5Colors.white.withValues(alpha: 0.08)
+                        : AppTheme.border(context)),
               ),
             ),
             child: Text(
               event.minuteDisplay.isNotEmpty ? event.minuteDisplay : '-',
               style: AppFont.mono(
                 color: event.isGoal
-                    ? AppTheme.accent(context)
+                    ? sideColor
                     : AppTheme.textSecondary(context),
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+                fontSize: 10.8,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -1711,7 +2591,7 @@ class _InteractiveRecentFormCard extends StatefulWidget {
 
 class _InteractiveRecentFormCardState
     extends State<_InteractiveRecentFormCard> {
-  int? _expandedTeam; // 0 = home, 1 = away
+  int? _expandedTeam;
 
   @override
   Widget build(BuildContext context) {
@@ -1726,7 +2606,7 @@ class _InteractiveRecentFormCardState
               'Tocá para detallar',
               style: AppFont.primary(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: AppTheme.textTertiary(context),
               ),
             )
@@ -1751,7 +2631,12 @@ class _InteractiveRecentFormCardState
           if (rf.home.isNotEmpty && rf.away.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, color: AppTheme.border(context)),
+              child: Divider(
+                height: 1,
+                color: AppTheme.isDark(context)
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context),
+              ),
             ),
           if (rf.away.isNotEmpty)
             _FormTeamBlock(
@@ -1791,8 +2676,8 @@ class _FormTeamBlock extends StatelessWidget {
 
   Color _resultColor(BuildContext context, String raw) {
     final u = raw.toUpperCase();
-    if (u == 'W' || u == 'G') return AppTheme.accent(context);
-    if (u == 'L' || u == 'P') return AppTheme.danger(context);
+    if (u == 'W' || u == 'G') return V5Colors.emerald400;
+    if (u == 'L' || u == 'P') return const Color(0xFFF87171);
     return AppTheme.textTertiary(context);
   }
 
@@ -1829,18 +2714,18 @@ class _FormTeamBlock extends StatelessWidget {
                         style: AppFont.primary(
                           color: AppTheme.textPrimary(context),
                           fontSize: 13.2,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                     if (onToggle != null) ...[
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       AnimatedRotation(
                         turns: expanded ? 0.5 : 0.0,
                         duration: const Duration(milliseconds: 200),
-                        child: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 16,
+                        child: V5VectorIcon(
+                          kind: V5IconKind.chevronDown,
+                          size: 14,
                           color: AppTheme.textTertiary(context),
                         ),
                       ),
@@ -1867,8 +2752,8 @@ class _FormTeamBlock extends StatelessWidget {
                       _localizeResult(r),
                       style: AppFont.mono(
                         color: color,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 10.8,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   );
@@ -1903,7 +2788,7 @@ class _FormTeamBlock extends StatelessWidget {
                           _localizeResult(rm.result),
                           style: AppFont.mono(
                             fontSize: 10,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: c,
                           ),
                         ),
@@ -1930,7 +2815,7 @@ class _FormTeamBlock extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppFont.primary(
                             fontSize: 12.2,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: AppTheme.textSecondary(context),
                           ),
                         ),
@@ -1940,7 +2825,7 @@ class _FormTeamBlock extends StatelessWidget {
                         '${rm.scoreFor} - ${rm.scoreAgainst}',
                         style: AppFont.mono(
                           fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: AppTheme.textPrimary(context),
                         ),
                       ),
@@ -1959,10 +2844,14 @@ class _FormTeamBlock extends StatelessWidget {
 class _OddsProbabilityCard extends StatelessWidget {
   final SoccerMatch match;
   final SoccerOdds odds;
+  final Color homeColor;
+  final Color awayColor;
 
   const _OddsProbabilityCard({
     required this.match,
     required this.odds,
+    required this.homeColor,
+    required this.awayColor,
   });
 
   @override
@@ -1980,7 +2869,6 @@ class _OddsProbabilityCard extends StatelessWidget {
     final pctD = total > 0 ? ((invD / total) * 100).round() : 33;
     final pctA = (100 - pctH - pctD).clamp(1, 98);
 
-    final accent = AppTheme.accent(context);
     final homeLabel = match.homeTeamData.shortName.isNotEmpty
         ? match.homeTeamData.shortName
         : 'Local';
@@ -1989,7 +2877,7 @@ class _OddsProbabilityCard extends StatelessWidget {
         : 'Visita';
 
     return _SectionCard(
-      title: 'Probabilidades de encuentro',
+      title: 'Probabilidades del encuentro',
       trailing: odds.provider.isNotEmpty
           ? Text(
               odds.provider,
@@ -2002,32 +2890,28 @@ class _OddsProbabilityCard extends StatelessWidget {
           : null,
       child: Column(
         children: [
-          // Barra visual de probabilidades implícitas
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.pill),
             child: SizedBox(
-              height: 7,
+              height: 6.5,
               child: Row(
                 children: [
                   Expanded(
                     flex: pctH.clamp(5, 90),
-                    child: Container(color: accent),
+                    child: ColoredBox(color: homeColor),
                   ),
                   const SizedBox(width: 2.5),
                   Expanded(
                     flex: pctD.clamp(5, 90),
-                    child: Container(
+                    child: ColoredBox(
                       color: AppTheme.textTertiary(context)
-                          .withValues(alpha: 0.45),
+                          .withValues(alpha: 0.42),
                     ),
                   ),
                   const SizedBox(width: 2.5),
                   Expanded(
                     flex: pctA.clamp(5, 90),
-                    child: Container(
-                      color: AppTheme.textPrimary(context)
-                          .withValues(alpha: 0.72),
-                    ),
+                    child: ColoredBox(color: awayColor),
                   ),
                 ],
               ),
@@ -2039,7 +2923,7 @@ class _OddsProbabilityCard extends StatelessWidget {
               _H2HStatBox(
                 label: '$homeLabel · $pctH%',
                 value: h.toStringAsFixed(2),
-                color: accent,
+                color: homeColor,
               ),
               const SizedBox(width: 8),
               _H2HStatBox(
@@ -2051,7 +2935,7 @@ class _OddsProbabilityCard extends StatelessWidget {
               _H2HStatBox(
                 label: '$awayLabel · $pctA%',
                 value: a.toStringAsFixed(2),
-                color: AppTheme.textPrimary(context),
+                color: awayColor,
               ),
             ],
           ),
@@ -2064,35 +2948,41 @@ class _OddsProbabilityCard extends StatelessWidget {
 class _StatsTab extends StatelessWidget {
   final SoccerMatch match;
   final List<SoccerStat> statistics;
+  final Color homeColor;
+  final Color awayColor;
 
-  const _StatsTab({required this.match, required this.statistics});
+  const _StatsTab({
+    required this.match,
+    required this.statistics,
+    required this.homeColor,
+    required this.awayColor,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (statistics.isEmpty) {
       return const AppStateView.empty(
         icon: Icons.bar_chart_rounded,
-        title: 'Estadísticas no disponibles',
+        title: 'Estadísticas aún no disponibles',
         subtitle:
-            'Las métricas de posesión, remates y faltas aparecerán cuando haya datos del partido.',
+            'Las métricas comparativas de posesión, remates y faltas se actualizarán automáticamente.',
         compact: true,
       );
     }
-
-    final accent = AppTheme.accent(context);
-    final awayBar = AppTheme.textTertiary(context);
 
     return _SectionCard(
       title: 'Estadísticas comparativas',
       child: Column(
         children: [
-          // Leyenda de equipos
           Row(
             children: [
               Container(
                 width: 8,
                 height: 8,
-                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: homeColor,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -2103,8 +2993,8 @@ class _StatsTab extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppFont.primary(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary(context),
                   ),
                 ),
@@ -2118,9 +3008,9 @@ class _StatsTab extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppFont.primary(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textSecondary(context),
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary(context),
                   ),
                 ),
               ),
@@ -2129,14 +3019,19 @@ class _StatsTab extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: awayBar.withValues(alpha: 0.6),
+                  color: awayColor,
                   shape: BoxShape.circle,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Divider(height: 1, color: AppTheme.border(context)),
+          Divider(
+            height: 1,
+            color: AppTheme.isDark(context)
+                ? V5Colors.white.withValues(alpha: 0.08)
+                : AppTheme.border(context),
+          ),
           const SizedBox(height: 6),
           ...statistics.map((st) {
             final homeFrac = (st.homePct / 100).clamp(0.0, 1.0);
@@ -2150,10 +3045,10 @@ class _StatsTab extends StatelessWidget {
                         st.homeValue,
                         style: AppFont.mono(
                           color: st.homeNumeric >= st.awayNumeric
-                              ? accent
-                              : AppTheme.textPrimary(context),
+                              ? homeColor
+                              : AppTheme.textSecondary(context),
                           fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Expanded(
@@ -2162,8 +3057,8 @@ class _StatsTab extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: AppFont.primary(
                             color: AppTheme.textSecondary(context),
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 12.2,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
@@ -2171,10 +3066,10 @@ class _StatsTab extends StatelessWidget {
                         st.awayValue,
                         style: AppFont.mono(
                           color: st.awayNumeric >= st.homeNumeric
-                              ? AppTheme.textPrimary(context)
-                              : AppTheme.textTertiary(context),
+                              ? awayColor
+                              : AppTheme.textSecondary(context),
                           fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -2191,19 +3086,17 @@ class _StatsTab extends StatelessWidget {
                         final rightFlex =
                             ((1 - animFrac) * 100).round().clamp(1, 99);
                         return SizedBox(
-                          height: 6.5,
+                          height: 6,
                           child: Row(
                             children: [
                               Expanded(
                                 flex: leftFlex,
-                                child: Container(color: accent),
+                                child: ColoredBox(color: homeColor),
                               ),
                               const SizedBox(width: 2.5),
                               Expanded(
                                 flex: rightFlex,
-                                child: Container(
-                                  color: awayBar.withValues(alpha: 0.42),
-                                ),
+                                child: ColoredBox(color: awayColor),
                               ),
                             ],
                           ),
@@ -2225,11 +3118,15 @@ class _LineupsTab extends StatefulWidget {
   final SoccerMatch match;
   final SoccerLineup? homeLineup;
   final SoccerLineup? awayLineup;
+  final Color homeColor;
+  final Color awayColor;
 
   const _LineupsTab({
     required this.match,
     required this.homeLineup,
     required this.awayLineup,
+    required this.homeColor,
+    required this.awayColor,
   });
 
   @override
@@ -2243,10 +3140,9 @@ class _LineupsTabState extends State<_LineupsTab> {
     BuildContext context,
     SoccerLineupPlayer player,
     String teamName,
+    Color teamColor,
   ) {
     unawaited(HapticFeedback.selectionClick());
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
 
     AppDialogs.showModal<void>(
       context: context,
@@ -2265,10 +3161,10 @@ class _LineupsTabState extends State<_LineupsTab> {
                     height: 48,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppTheme.accentDim(context),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      color: teamColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: accent.withValues(alpha: 0.36),
+                        color: teamColor.withValues(alpha: 0.42),
                       ),
                     ),
                     child: Text(
@@ -2277,8 +3173,8 @@ class _LineupsTabState extends State<_LineupsTab> {
                           : '—',
                       style: AppFont.mono(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: accent,
+                        fontWeight: FontWeight.w700,
+                        color: teamColor,
                       ),
                     ),
                   ),
@@ -2291,7 +3187,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                           '${player.name}${player.isCaptain ? ' (C)' : ''}',
                           style: AppFont.primary(
                             fontSize: 17,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: AppTheme.textPrimary(context),
                           ),
                         ),
@@ -2307,7 +3203,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                           ].join(' · '),
                           style: AppFont.primary(
                             fontSize: 12.2,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: AppTheme.textTertiary(context),
                           ),
                         ),
@@ -2323,7 +3219,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                     label: 'Goles',
                     value: '${player.goals}',
                     color: player.goals > 0
-                        ? accent
+                        ? teamColor
                         : AppTheme.textPrimary(context),
                   ),
                   const SizedBox(width: 8),
@@ -2331,7 +3227,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                     label: 'Asist.',
                     value: '${player.assists}',
                     color: player.assists > 0
-                        ? accent
+                        ? teamColor
                         : AppTheme.textPrimary(context),
                   ),
                   const SizedBox(width: 8),
@@ -2339,7 +3235,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                     label: 'Amarillas',
                     value: '${player.yellowCards}',
                     color: player.yellowCards > 0
-                        ? AppTheme.warning(context)
+                        ? const Color(0xFFFACC15)
                         : AppTheme.textSecondary(context),
                   ),
                   const SizedBox(width: 8),
@@ -2347,48 +3243,11 @@ class _LineupsTabState extends State<_LineupsTab> {
                     label: 'Rojas',
                     value: '${player.redCards}',
                     color: player.redCards > 0
-                        ? danger
+                        ? const Color(0xFFEF4444)
                         : AppTheme.textSecondary(context),
                   ),
                 ],
               ),
-              if (player.subbedIn || player.subbedOut) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface2(context),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(color: AppTheme.border(context)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        player.subbedIn
-                            ? Icons.arrow_upward_rounded
-                            : Icons.arrow_downward_rounded,
-                        size: 16,
-                        color: player.subbedIn ? accent : danger,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        player.subbedIn
-                            ? 'Ingresó desde el banco durante el partido'
-                            : 'Fue reemplazado durante el partido',
-                        style: AppFont.primary(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textSecondary(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -2403,17 +3262,19 @@ class _LineupsTabState extends State<_LineupsTab> {
     if (home == null && away == null) {
       return const AppStateView.empty(
         icon: Icons.groups_rounded,
-        title: 'Alineaciones no confirmadas',
+        title: 'Alineaciones aún no confirmadas',
         subtitle:
-            'Los titulares, suplentes y formación táctica estarán disponibles cerca del inicio.',
+            'Los titulares, suplentes y disposición táctica se publicarán antes del comienzo.',
         compact: true,
       );
     }
 
-    final current = _teamIndex == 0 ? (home ?? away!) : (away ?? home!);
+    final useHome = _teamIndex == 0 ? home != null : away == null;
+    final current = useHome ? home! : away!;
+    final activeColor = useHome ? widget.homeColor : widget.awayColor;
     final teamDisplayName = current.teamName.isNotEmpty
         ? current.teamName
-        : (_teamIndex == 0 ? widget.match.homeTeam : widget.match.awayTeam);
+        : (useHome ? widget.match.homeTeam : widget.match.awayTeam);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2427,6 +3288,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                       ? home.teamName
                       : widget.match.homeTeam,
                   formation: home.formation,
+                  accent: widget.homeColor,
                   selected: _teamIndex == 0,
                   onTap: () => setState(() => _teamIndex = 0),
                 ),
@@ -2438,6 +3300,7 @@ class _LineupsTabState extends State<_LineupsTab> {
                       ? away.teamName
                       : widget.match.awayTeam,
                   formation: away.formation,
+                  accent: widget.awayColor,
                   selected: _teamIndex == 1,
                   onTap: () => setState(() => _teamIndex = 1),
                 ),
@@ -2448,14 +3311,14 @@ class _LineupsTabState extends State<_LineupsTab> {
         ],
         _SectionCard(
           title:
-              'Cancha táctica${current.formation.isNotEmpty ? ' · ${current.formation}' : ''}',
+              'Pizarra táctica${current.formation.isNotEmpty ? ' · ${current.formation}' : ''}',
           trailing: current.coach != null && current.coach!.name.isNotEmpty
               ? Text(
                   'DT: ${current.coach!.name}',
                   style: AppFont.primary(
                     color: AppTheme.textTertiary(context),
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 )
               : null,
@@ -2465,15 +3328,20 @@ class _LineupsTabState extends State<_LineupsTab> {
                 _TacticalPitchBoard(
                   starters: current.starters,
                   formation: current.formation,
-                  onPlayerTap: (p) =>
-                      _showPlayerInspector(context, p, teamDisplayName),
+                  teamColor: activeColor,
+                  onPlayerTap: (p) => _showPlayerInspector(
+                    context,
+                    p,
+                    teamDisplayName,
+                    activeColor,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Tocá cualquier jugador para ver su ficha y rendimiento',
+                  'Tocá cualquier dorsal para ver rendimiento individual',
                   style: AppFont.primary(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.textTertiary(context),
                   ),
                 ),
@@ -2481,15 +3349,22 @@ class _LineupsTabState extends State<_LineupsTab> {
                 Divider(
                   height: 1,
                   thickness: 1,
-                  color: AppTheme.border(context),
+                  color: AppTheme.isDark(context)
+                      ? V5Colors.white.withValues(alpha: 0.08)
+                      : AppTheme.border(context),
                 ),
                 const SizedBox(height: 8),
               ],
               ...current.starters.map(
                 (p) => _PlayerRow(
                   player: p,
-                  onTap: () =>
-                      _showPlayerInspector(context, p, teamDisplayName),
+                  teamColor: activeColor,
+                  onTap: () => _showPlayerInspector(
+                    context,
+                    p,
+                    teamDisplayName,
+                    activeColor,
+                  ),
                 ),
               ),
             ],
@@ -2498,14 +3373,19 @@ class _LineupsTabState extends State<_LineupsTab> {
         if (current.bench.isNotEmpty) ...[
           const SizedBox(height: 14),
           _SectionCard(
-            title: 'Suplentes',
+            title: 'Banco de suplentes',
             child: Column(
               children: current.bench
                   .map(
                     (p) => _PlayerRow(
                       player: p,
-                      onTap: () =>
-                          _showPlayerInspector(context, p, teamDisplayName),
+                      teamColor: activeColor,
+                      onTap: () => _showPlayerInspector(
+                        context,
+                        p,
+                        teamDisplayName,
+                        activeColor,
+                      ),
                     ),
                   )
                   .toList(),
@@ -2520,11 +3400,13 @@ class _LineupsTabState extends State<_LineupsTab> {
 class _TacticalPitchBoard extends StatelessWidget {
   final List<SoccerLineupPlayer> starters;
   final String formation;
+  final Color teamColor;
   final ValueChanged<SoccerLineupPlayer> onPlayerTap;
 
   const _TacticalPitchBoard({
     required this.starters,
     required this.formation,
+    required this.teamColor,
     required this.onPlayerTap,
   });
 
@@ -2583,22 +3465,25 @@ class _TacticalPitchBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final columns = _buildFormationColumns();
     final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
 
     return Container(
-      height: 232,
+      height: 236,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkBg2 : AppColors.lightBg2,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppTheme.border(context)),
+        color: isDark ? const Color(0xFF101018) : AppColors.lightBg2,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.09)
+              : AppTheme.border(context),
+        ),
       ),
       child: Stack(
         children: [
           Positioned.fill(
             child: CustomPaint(
               painter: SoccerPitchPainter(
-                lineColor: accent.withValues(alpha: isDark ? 0.22 : 0.24),
+                lineColor: teamColor.withValues(alpha: isDark ? 0.24 : 0.28),
                 strokeWidth: 1.25,
               ),
             ),
@@ -2618,57 +3503,40 @@ class _TacticalPitchBoard extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: accent,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: isDark ? 0.45 : 0.14,
-                                        ),
-                                        blurRadius: 6,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Text(
-                                    player.jerseyNumber != null
-                                        ? '${player.jerseyNumber}'
-                                        : '•',
-                                    style: AppFont.mono(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppTheme.onAccent(context),
-                                    ),
-                                  ),
+                            Container(
+                              width: 29,
+                              height: 29,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: teamColor,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  width: 1.2,
                                 ),
-                                if (player.goals > 0)
-                                  Positioned(
-                                    right: -4,
-                                    top: -4,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(1.5),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.surface1(context),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.sports_soccer_rounded,
-                                        size: 10,
-                                        color: accent,
-                                      ),
-                                    ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black
+                                        .withValues(alpha: isDark ? 0.5 : 0.16),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
                                   ),
-                              ],
+                                ],
+                              ),
+                              child: Text(
+                                player.jerseyNumber != null
+                                    ? '${player.jerseyNumber}'
+                                    : '•',
+                                style: AppFont.mono(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: teamColor.computeLuminance() > 0.58
+                                      ? V5Colors.ctaText
+                                      : Colors.white,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 2.5),
+                            const SizedBox(height: 3),
                             Text(
                               _shortName(player.name),
                               maxLines: 1,
@@ -2676,7 +3544,7 @@ class _TacticalPitchBoard extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: AppFont.primary(
                                 fontSize: 9.8,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 color: AppTheme.textPrimary(context),
                                 height: 1.05,
                               ),
@@ -2699,35 +3567,41 @@ class _TacticalPitchBoard extends StatelessWidget {
 class _TeamSwitchPill extends StatelessWidget {
   final String label;
   final String formation;
+  final Color accent;
   final bool selected;
   final VoidCallback onTap;
 
   const _TeamSwitchPill({
     required this.label,
     required this.formation,
+    required this.accent,
     required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
+    final isDark = AppTheme.isDark(context);
     return ApplePressable(
       scaleDownFactor: 0.96,
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: AnimatedContainer(
-        duration: AppMotion.fast,
+        duration: V5Motion.hover,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.accentDim(context)
-              : AppTheme.surface1(context),
-          borderRadius: BorderRadius.circular(AppRadius.md),
+              ? accent.withValues(alpha: 0.16)
+              : (isDark
+                  ? const Color(0xFF0C0C12)
+                  : AppTheme.surface1(context)),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? accent.withValues(alpha: 0.5)
-                : AppTheme.border(context),
+                ? accent.withValues(alpha: 0.52)
+                : (isDark
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context)),
           ),
         ),
         child: Column(
@@ -2740,7 +3614,7 @@ class _TeamSwitchPill extends StatelessWidget {
               style: AppFont.primary(
                 color: selected ? accent : AppTheme.textPrimary(context),
                 fontSize: 13.2,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             if (formation.isNotEmpty)
@@ -2761,17 +3635,18 @@ class _TeamSwitchPill extends StatelessWidget {
 
 class _PlayerRow extends StatelessWidget {
   final SoccerLineupPlayer player;
+  final Color teamColor;
   final VoidCallback onTap;
 
   const _PlayerRow({
     required this.player,
+    required this.teamColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
+    final isDark = AppTheme.isDark(context);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -2785,16 +3660,22 @@ class _PlayerRow extends StatelessWidget {
               height: 30,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppTheme.surface2(context),
-                borderRadius: BorderRadius.circular(AppRadius.xs),
-                border: Border.all(color: AppTheme.border(context)),
+                color: isDark
+                    ? const Color(0xFF151520)
+                    : AppTheme.surface2(context),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isDark
+                      ? V5Colors.white.withValues(alpha: 0.08)
+                      : AppTheme.border(context),
+                ),
               ),
               child: Text(
                 player.jerseyNumber != null ? '${player.jerseyNumber}' : '-',
                 style: AppFont.mono(
-                  color: accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  color: teamColor,
+                  fontSize: 11.8,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -2808,7 +3689,7 @@ class _PlayerRow extends StatelessWidget {
                     style: AppFont.primary(
                       color: AppTheme.textPrimary(context),
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (player.formationPosition.isNotEmpty ||
@@ -2826,38 +3707,54 @@ class _PlayerRow extends StatelessWidget {
               ),
             ),
             if (player.subbedIn)
-              Padding(
-                padding: const EdgeInsets.only(left: 5),
-                child: Icon(Icons.arrow_upward_rounded, color: accent, size: 15),
+              const Padding(
+                padding: EdgeInsets.only(left: 5),
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  color: V5Colors.emerald400,
+                  size: 15,
+                ),
               ),
             if (player.subbedOut)
-              Padding(
-                padding: const EdgeInsets.only(left: 5),
-                child:
-                    Icon(Icons.arrow_downward_rounded, color: danger, size: 15),
+              const Padding(
+                padding: EdgeInsets.only(left: 5),
+                child: Icon(
+                  Icons.arrow_downward_rounded,
+                  color: Color(0xFFF87171),
+                  size: 15,
+                ),
               ),
             if (player.goals > 0)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child:
-                    Icon(Icons.sports_soccer_rounded, color: accent, size: 15),
+                child: V5VectorIcon(
+                  kind: V5IconKind.soccerBall,
+                  color: teamColor,
+                  size: 14,
+                ),
               ),
             if (player.yellowCards > 0)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child: Icon(
-                  Icons.style_rounded,
-                  color: AppTheme.warning(context),
-                  size: 15,
+                child: Container(
+                  width: 8,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFACC15),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
             if (player.redCards > 0)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child: Icon(
-                  Icons.style_rounded,
-                  color: danger,
-                  size: 15,
+                child: Container(
+                  width: 8,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
           ],
@@ -2871,11 +3768,15 @@ class _HistoryTab extends StatelessWidget {
   final SoccerMatch match;
   final SoccerH2H? headToHead;
   final List<SoccerNewsItem> news;
+  final Color homeColor;
+  final Color awayColor;
 
   const _HistoryTab({
     required this.match,
     required this.headToHead,
     required this.news,
+    required this.homeColor,
+    required this.awayColor,
   });
 
   Future<void> _openNewsUrl(BuildContext context, String rawUrl) async {
@@ -2890,17 +3791,17 @@ class _HistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     if (headToHead == null && news.isEmpty) {
       return const AppStateView.empty(
         icon: Icons.history_rounded,
-        title: 'Sin historial disponible',
+        title: 'Sin historial previo',
         subtitle:
-            'No hay enfrentamientos previos ni noticias registradas para este cruce.',
+            'No se registran enfrentamientos recientes ni notas asociadas para este cruce.',
         compact: true,
       );
     }
 
-    final accent = AppTheme.accent(context);
     final h2hTotal = headToHead != null
         ? (headToHead!.homeWins + headToHead!.draws + headToHead!.awayWins)
         : 0;
@@ -2927,13 +3828,13 @@ class _HistoryTab extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     child: SizedBox(
-                      height: 7,
+                      height: 6.5,
                       child: Row(
                         children: [
                           if (headToHead!.homeWins > 0)
                             Expanded(
                               flex: headToHead!.homeWins,
-                              child: Container(color: accent),
+                              child: ColoredBox(color: homeColor),
                             ),
                           if (headToHead!.homeWins > 0 &&
                               (headToHead!.draws > 0 ||
@@ -2942,9 +3843,9 @@ class _HistoryTab extends StatelessWidget {
                           if (headToHead!.draws > 0)
                             Expanded(
                               flex: headToHead!.draws,
-                              child: Container(
+                              child: ColoredBox(
                                 color: AppTheme.textTertiary(context)
-                                    .withValues(alpha: 0.45),
+                                    .withValues(alpha: 0.42),
                               ),
                             ),
                           if (headToHead!.draws > 0 && headToHead!.awayWins > 0)
@@ -2952,10 +3853,7 @@ class _HistoryTab extends StatelessWidget {
                           if (headToHead!.awayWins > 0)
                             Expanded(
                               flex: headToHead!.awayWins,
-                              child: Container(
-                                color: AppTheme.textPrimary(context)
-                                    .withValues(alpha: 0.72),
-                              ),
+                              child: ColoredBox(color: awayColor),
                             ),
                         ],
                       ),
@@ -2970,7 +3868,7 @@ class _HistoryTab extends StatelessWidget {
                           ? match.homeTeamData.shortName
                           : 'Local',
                       value: '${headToHead!.homeWins}',
-                      color: accent,
+                      color: homeColor,
                     ),
                     const SizedBox(width: 8),
                     _H2HStatBox(
@@ -2984,13 +3882,18 @@ class _HistoryTab extends StatelessWidget {
                           ? match.awayTeamData.shortName
                           : 'Visita',
                       value: '${headToHead!.awayWins}',
-                      color: AppTheme.textPrimary(context),
+                      color: awayColor,
                     ),
                   ],
                 ),
                 if (headToHead!.recentMatches.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Divider(height: 1, color: AppTheme.border(context)),
+                  Divider(
+                    height: 1,
+                    color: isDark
+                        ? V5Colors.white.withValues(alpha: 0.08)
+                        : AppTheme.border(context),
+                  ),
                   const SizedBox(height: 6),
                   ...headToHead!.recentMatches.take(6).map((m) {
                     return Padding(
@@ -3008,7 +3911,7 @@ class _HistoryTab extends StatelessWidget {
                                   style: AppFont.primary(
                                     color: AppTheme.textPrimary(context),
                                     fontSize: 12.8,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 if (m.leagueName.isNotEmpty ||
@@ -3036,10 +3939,15 @@ class _HistoryTab extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.surface2(context),
-                              borderRadius: BorderRadius.circular(AppRadius.xs),
-                              border:
-                                  Border.all(color: AppTheme.border(context)),
+                              color: isDark
+                                  ? const Color(0xFF151520)
+                                  : AppTheme.surface2(context),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: isDark
+                                    ? V5Colors.white.withValues(alpha: 0.08)
+                                    : AppTheme.border(context),
+                              ),
                             ),
                             child: Text(
                               '${m.homeScore} - ${m.awayScore}',
@@ -3062,7 +3970,7 @@ class _HistoryTab extends StatelessWidget {
         ],
         if (news.isNotEmpty)
           _SectionCard(
-            title: 'Noticias relacionadas',
+            title: 'Cobertura editorial',
             child: Column(
               children: news.take(4).map((n) {
                 final hasUrl = n.url.trim().isNotEmpty;
@@ -3076,7 +3984,7 @@ class _HistoryTab extends StatelessWidget {
                       children: [
                         if (n.image.trim().isNotEmpty) ...[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(10),
                             child: CachedNetworkImage(
                               imageUrl: n.image,
                               width: 64,
@@ -3109,7 +4017,7 @@ class _HistoryTab extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: AppFont.primary(
                                     color: AppTheme.textSecondary(context),
-                                    fontSize: 12.2,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ],
@@ -3119,18 +4027,18 @@ class _HistoryTab extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'Leer nota completa',
+                                      'Leer artículo',
                                       style: AppFont.primary(
                                         fontSize: 11.2,
-                                        fontWeight: FontWeight.w700,
-                                        color: accent,
+                                        fontWeight: FontWeight.w600,
+                                        color: V5Colors.violet300,
                                       ),
                                     ),
-                                    const SizedBox(width: 3),
-                                    Icon(
-                                      Icons.open_in_new_rounded,
-                                      size: 12,
-                                      color: accent,
+                                    const SizedBox(width: 4),
+                                    const V5VectorIcon(
+                                      kind: V5IconKind.arrowRight,
+                                      size: 11,
+                                      color: V5Colors.violet300,
                                     ),
                                   ],
                                 ),
@@ -3163,13 +4071,18 @@ class _H2HStatBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
         decoration: BoxDecoration(
-          color: AppTheme.surface2(context),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(color: AppTheme.border(context)),
+          color: isDark ? const Color(0xFF14141D) : AppTheme.surface2(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark
+                ? V5Colors.white.withValues(alpha: 0.08)
+                : AppTheme.border(context),
+          ),
         ),
         child: Column(
           children: [
@@ -3177,8 +4090,8 @@ class _H2HStatBox extends StatelessWidget {
               value,
               style: AppFont.mono(
                 color: color,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 2),
@@ -3189,7 +4102,7 @@ class _H2HStatBox extends StatelessWidget {
               style: AppFont.primary(
                 color: AppTheme.textTertiary(context),
                 fontSize: 10.8,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -3212,10 +4125,18 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.lg,
-      glowOpacity: 0.6,
+    final isDark = AppTheme.isDark(context);
+    return Container(
       padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.085)
+              : AppTheme.border(context),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3227,15 +4148,15 @@ class _SectionCard extends StatelessWidget {
                   style: AppFont.primary(
                     color: AppTheme.textPrimary(context),
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
                   ),
                 ),
               ),
               if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           child,
         ],
       ),

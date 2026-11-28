@@ -438,7 +438,7 @@ class PivoteMatchesHeroSkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton fiel a las tarjetas de ligas y filas de partidos en `FutbolScreen`.
+/// Skeleton fiel a las tarjetas de ligas y filas limpias de partidos en `FutbolScreen` (Pivote v5.0).
 class PivoteFutbolSkeleton extends StatelessWidget {
   final int leagueCount;
 
@@ -446,8 +446,11 @@ class PivoteFutbolSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final hPad = AppResponsive.screenHorizontalPadding(context);
+
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+      padding: hPad.add(const EdgeInsets.only(bottom: 120)),
       sliver: SliverList.separated(
         itemCount: leagueCount,
         separatorBuilder: (_, __) => const SizedBox(height: 14),
@@ -455,118 +458,173 @@ class PivoteFutbolSkeleton extends StatelessWidget {
           final rows = idx == 0 ? 3 : 2;
           return Container(
             decoration: BoxDecoration(
-              color: AppTheme.surface1(context),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: AppTheme.border(context)),
+              color: isDark
+                  ? const Color(0xFF0C0C12)
+                  : AppTheme.surface1(context),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isDark
+                    ? V5Colors.white.withValues(alpha: 0.08)
+                    : AppTheme.border(context),
+              ),
             ),
-            child: PivoteShimmer(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                    child: Row(
-                      children: [
-                        const PivoteShimmerBone(
-                          width: 24,
-                          height: 24,
-                          borderRadius: 7,
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                if (isDark && idx == 0)
+                  Positioned(
+                    top: -40,
+                    left: -40,
+                    width: 180,
+                    height: 120,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [
+                              V5Colors.violet500.withValues(alpha: 0.10),
+                              Colors.transparent,
+                            ],
+                          ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              PivoteShimmerBone(
-                                width: idx == 0 ? 150 : 120,
-                                height: 13,
-                                borderRadius: 6,
+                      ),
+                    ),
+                  ),
+                PivoteShimmer(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 13, 14, 12),
+                        child: Row(
+                          children: [
+                            const PivoteShimmerBone(
+                              width: 34,
+                              height: 34,
+                              borderRadius: 10,
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  PivoteShimmerBone(
+                                    width: idx == 0 ? 156 : 124,
+                                    height: 13.5,
+                                    borderRadius: 5,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  const PivoteShimmerBone(
+                                    width: 76,
+                                    height: 10,
+                                    borderRadius: 4,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 5),
+                            ),
+                            const PivoteShimmerBone(
+                              width: 30,
+                              height: 22,
+                              borderRadius: AppRadius.pill,
+                            ),
+                            const SizedBox(width: 8),
+                            const PivoteShimmerBone(
+                              width: 16,
+                              height: 16,
+                              borderRadius: 5,
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (int r = 0; r < rows; r++) ...[
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: isDark
+                              ? V5Colors.white.withValues(alpha: 0.07)
+                              : AppTheme.border(context),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+                          child: Row(
+                            children: [
+                              const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  PivoteShimmerBone(
+                                    width: 48,
+                                    height: 20,
+                                    borderRadius: 6,
+                                  ),
+                                  SizedBox(height: 5),
+                                  PivoteShimmerBone(
+                                    width: 38,
+                                    height: 9,
+                                    borderRadius: 4,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const PivoteShimmerBone(
+                                          height: 22,
+                                          isCircle: true,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        PivoteShimmerBone(
+                                          width: r.isEven ? 124 : 104,
+                                          height: 12.5,
+                                          borderRadius: 5,
+                                        ),
+                                        const Spacer(),
+                                        const PivoteShimmerBone(
+                                          width: 16,
+                                          height: 15,
+                                          borderRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 9),
+                                    Row(
+                                      children: [
+                                        const PivoteShimmerBone(
+                                          height: 22,
+                                          isCircle: true,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        PivoteShimmerBone(
+                                          width: r.isEven ? 98 : 118,
+                                          height: 12.5,
+                                          borderRadius: 5,
+                                        ),
+                                        const Spacer(),
+                                        const PivoteShimmerBone(
+                                          width: 16,
+                                          height: 15,
+                                          borderRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
                               const PivoteShimmerBone(
-                                width: 78,
-                                height: 10,
-                                borderRadius: 5,
+                                width: 12,
+                                height: 14,
+                                borderRadius: 4,
                               ),
                             ],
                           ),
                         ),
-                        const PivoteShimmerBone(
-                          width: 28,
-                          height: 22,
-                          borderRadius: 7,
-                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  for (int r = 0; r < rows; r++) ...[
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppTheme.border(context),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
-                      child: Row(
-                        children: [
-                          PivoteShimmerBone(
-                            width: 44,
-                            height: 14,
-                            borderRadius: 6,
-                          ),
-                          SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    PivoteShimmerBone(
-                                      height: 20,
-                                      isCircle: true,
-                                    ),
-                                    SizedBox(width: 10),
-                                    PivoteShimmerBone(
-                                      width: 118,
-                                      height: 12,
-                                      borderRadius: 6,
-                                    ),
-                                    Spacer(),
-                                    PivoteShimmerBone(
-                                      width: 18,
-                                      height: 14,
-                                      borderRadius: 5,
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    PivoteShimmerBone(
-                                      height: 20,
-                                      isCircle: true,
-                                    ),
-                                    SizedBox(width: 10),
-                                    PivoteShimmerBone(
-                                      width: 96,
-                                      height: 12,
-                                      borderRadius: 6,
-                                    ),
-                                    Spacer(),
-                                    PivoteShimmerBone(
-                                      width: 18,
-                                      height: 14,
-                                      borderRadius: 5,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },
@@ -575,56 +633,221 @@ class PivoteFutbolSkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton para el cuerpo de pestañas en `MatchDetailScreen`.
+/// Skeleton anatómico multicapa para `MatchDetailScreen` (Pivote v5.0).
 class PivoteMatchDetailSkeleton extends StatelessWidget {
   const PivoteMatchDetailSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppTheme.border(context)),
-      ),
-      child: PivoteShimmer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const PivoteShimmerBone(width: 156, height: 14, borderRadius: 6),
-            const SizedBox(height: 16),
-            for (int i = 0; i < 4; i++) ...[
-              if (i > 0) const SizedBox(height: 14),
-              Row(
-                children: [
-                  const PivoteShimmerBone(width: 34, height: 14, borderRadius: 6),
-                  const SizedBox(width: 12),
-                  const PivoteShimmerBone(height: 20, isCircle: true),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PivoteShimmerBone(
-                          width: i.isEven ? 140 : 112,
-                          height: 13,
-                          borderRadius: 6,
-                        ),
-                        const SizedBox(height: 5),
-                        const PivoteShimmerBone(
-                          width: 82,
-                          height: 10,
-                          borderRadius: 5,
-                        ),
-                      ],
+    final isDark = AppTheme.isDark(context);
+    final surface = isDark
+        ? const Color(0xFF0C0C12)
+        : AppTheme.surface1(context);
+    final border = isDark
+        ? V5Colors.white.withValues(alpha: 0.08)
+        : AppTheme.border(context);
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
+          ),
+          child: PivoteShimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    PivoteShimmerBone(width: 148, height: 14, borderRadius: 5),
+                    Spacer(),
+                    PivoteShimmerBone(
+                      width: 62,
+                      height: 20,
+                      borderRadius: AppRadius.pill,
                     ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Row(
+                  children: [
+                    PivoteShimmerBone(
+                      width: 64,
+                      height: 26,
+                      borderRadius: AppRadius.pill,
+                    ),
+                    SizedBox(width: 8),
+                    PivoteShimmerBone(
+                      width: 72,
+                      height: 26,
+                      borderRadius: AppRadius.pill,
+                    ),
+                    SizedBox(width: 8),
+                    PivoteShimmerBone(
+                      width: 78,
+                      height: 26,
+                      borderRadius: AppRadius.pill,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                for (int i = 0; i < 4; i++) ...[
+                  if (i > 0) const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: i.isEven
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  PivoteShimmerBone(
+                                    width: i == 0 ? 116 : 96,
+                                    height: 12.5,
+                                    borderRadius: 5,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  const PivoteShimmerBone(
+                                    width: 68,
+                                    height: 9.5,
+                                    borderRadius: 4,
+                                  ),
+                                ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10),
+                        child: PivoteShimmerBone(
+                          width: 44,
+                          height: 24,
+                          borderRadius: 7,
+                        ),
+                      ),
+                      Expanded(
+                        child: i.isOdd
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  PivoteShimmerBone(
+                                    width: i == 1 ? 108 : 92,
+                                    height: 12.5,
+                                    borderRadius: 5,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  const PivoteShimmerBone(
+                                    width: 64,
+                                    height: 9.5,
+                                    borderRadius: 4,
+                                  ),
+                                ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
-                  const PivoteShimmerBone(width: 36, height: 22, borderRadius: 7),
                 ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
+          ),
+          child: const PivoteShimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PivoteShimmerBone(width: 132, height: 14, borderRadius: 5),
+                SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: PivoteShimmerBone(height: 58, borderRadius: 12),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: PivoteShimmerBone(height: 58, borderRadius: 12),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: PivoteShimmerBone(height: 58, borderRadius: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Skeleton anatómico para el selector de clubes, ligas y países en `PreferencePickerScreen`.
+class PivotePreferencePickerSkeleton extends StatelessWidget {
+  final int itemCount;
+
+  const PivotePreferencePickerSkeleton({super.key, this.itemCount = 8});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final hPad = AppResponsive.horizontalPadding(context);
+
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 24),
+      itemCount: itemCount,
+      separatorBuilder: (_, __) => const SizedBox(height: 9),
+      itemBuilder: (context, index) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0D0D14) : AppTheme.surface1(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDark
+                ? V5Colors.white.withValues(alpha: 0.08)
+                : AppTheme.border(context),
+          ),
+        ),
+        child: PivoteShimmer(
+          child: Row(
+            children: [
+              const PivoteShimmerBone(
+                width: 44,
+                height: 44,
+                borderRadius: 12,
               ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PivoteShimmerBone(
+                      width: index.isEven ? 148 : 118,
+                      height: 14,
+                      borderRadius: 5,
+                    ),
+                    const SizedBox(height: 6),
+                    PivoteShimmerBone(
+                      width: index.isEven ? 88 : 104,
+                      height: 10.5,
+                      borderRadius: 4,
+                    ),
+                  ],
+                ),
+              ),
+              const PivoteShimmerBone(height: 22, isCircle: true),
             ],
-          ],
+          ),
         ),
       ),
     );

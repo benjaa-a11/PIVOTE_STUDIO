@@ -405,6 +405,22 @@ enum V5IconKind {
   shield,
   fileText,
   arrowRight,
+  trophy,
+  soccerBall,
+  bell,
+  bellOff,
+  globe,
+  star,
+  sliders,
+  search,
+  calendar,
+  tv,
+  play,
+  plus,
+  trash,
+  chevronRight,
+  chevronLeft,
+  chevronDown,
 }
 
 /// Iconos vectoriales dibujados por trazado geométrico limpio (`stroke-linecap: round`,
@@ -694,6 +710,211 @@ class _V5VectorIconPainter extends CustomPainter {
           ..lineTo(19 * s, 12 * s)
           ..lineTo(13 * s, 18 * s);
         canvas.drawPath(head, p);
+
+      case V5IconKind.trophy:
+        final cup = Path()
+          ..moveTo(7 * s, 4 * s)
+          ..lineTo(17 * s, 4 * s)
+          ..lineTo(17 * s, 9.5 * s)
+          ..cubicTo(17 * s, 13 * s, 14.8 * s, 15 * s, 12 * s, 15 * s)
+          ..cubicTo(9.2 * s, 15 * s, 7 * s, 13 * s, 7 * s, 9.5 * s)
+          ..close();
+        canvas.drawPath(cup, p);
+        final leftEar = Path()
+          ..moveTo(7 * s, 6 * s)
+          ..lineTo(4.5 * s, 6 * s)
+          ..cubicTo(3.5 * s, 6 * s, 3.5 * s, 10.5 * s, 7 * s, 11 * s);
+        canvas.drawPath(leftEar, p);
+        final rightEar = Path()
+          ..moveTo(17 * s, 6 * s)
+          ..lineTo(19.5 * s, 6 * s)
+          ..cubicTo(20.5 * s, 6 * s, 20.5 * s, 10.5 * s, 17 * s, 11 * s);
+        canvas.drawPath(rightEar, p);
+        canvas.drawLine(Offset(12 * s, 15 * s), Offset(12 * s, 19.5 * s), p);
+        canvas.drawLine(Offset(8.2 * s, 19.5 * s), Offset(15.8 * s, 19.5 * s), p);
+
+      case V5IconKind.soccerBall:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 9.4 * s, p);
+        final pent = Path();
+        for (int i = 0; i < 5; i++) {
+          final a = -math.pi / 2 + (i * 2 * math.pi / 5);
+          final pt = Offset(
+            (12 + 3.6 * math.cos(a)) * s,
+            (12 + 3.6 * math.sin(a)) * s,
+          );
+          if (i == 0) {
+            pent.moveTo(pt.dx, pt.dy);
+          } else {
+            pent.lineTo(pt.dx, pt.dy);
+          }
+          final outer = Offset(
+            (12 + 9.1 * math.cos(a)) * s,
+            (12 + 9.1 * math.sin(a)) * s,
+          );
+          canvas.drawLine(pt, outer, p);
+        }
+        pent.close();
+        canvas.drawPath(pent, p);
+
+      case V5IconKind.bell:
+        final body = Path()
+          ..moveTo(6 * s, 9.5 * s)
+          ..cubicTo(6 * s, 6 * s, 8.7 * s, 3.5 * s, 12 * s, 3.5 * s)
+          ..cubicTo(15.3 * s, 3.5 * s, 18 * s, 6 * s, 18 * s, 9.5 * s)
+          ..cubicTo(18 * s, 14.5 * s, 20 * s, 16.5 * s, 20 * s, 16.5 * s)
+          ..lineTo(4 * s, 16.5 * s)
+          ..cubicTo(4 * s, 16.5 * s, 6 * s, 14.5 * s, 6 * s, 9.5 * s);
+        canvas.drawPath(body, p);
+        final clapper = Path()
+          ..moveTo(10 * s, 19.2 * s)
+          ..cubicTo(10.6 * s, 20.6 * s, 13.4 * s, 20.6 * s, 14 * s, 19.2 * s);
+        canvas.drawPath(clapper, p);
+
+      case V5IconKind.bellOff:
+        final body = Path()
+          ..moveTo(8.5 * s, 4.3 * s)
+          ..cubicTo(9.5 * s, 3.8 * s, 10.7 * s, 3.5 * s, 12 * s, 3.5 * s)
+          ..cubicTo(15.3 * s, 3.5 * s, 18 * s, 6 * s, 18 * s, 9.5 * s)
+          ..cubicTo(18 * s, 11.8 * s, 18.6 * s, 13.6 * s, 19.2 * s, 14.8 * s);
+        canvas.drawPath(body, p);
+        final lower = Path()
+          ..moveTo(6 * s, 9.5 * s)
+          ..cubicTo(6 * s, 14.5 * s, 4 * s, 16.5 * s, 4 * s, 16.5 * s)
+          ..lineTo(16.5 * s, 16.5 * s);
+        canvas.drawPath(lower, p);
+        final clapper = Path()
+          ..moveTo(10 * s, 19.2 * s)
+          ..cubicTo(10.6 * s, 20.6 * s, 13.4 * s, 20.6 * s, 14 * s, 19.2 * s);
+        canvas.drawPath(clapper, p);
+        canvas.drawLine(Offset(3 * s, 3 * s), Offset(21 * s, 21 * s), p);
+
+      case V5IconKind.globe:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 9.4 * s, p);
+        canvas.drawLine(Offset(2.8 * s, 12 * s), Offset(21.2 * s, 12 * s), p);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(12 * s, 12 * s),
+            width: 8.6 * s,
+            height: 18.8 * s,
+          ),
+          p,
+        );
+
+      case V5IconKind.star:
+        final star = Path();
+        for (int i = 0; i < 10; i++) {
+          final r = i.isEven ? 9.4 : 4.2;
+          final a = -math.pi / 2 + (i * math.pi / 5);
+          final pt = Offset(
+            (12 + r * math.cos(a)) * s,
+            (12 + r * math.sin(a)) * s,
+          );
+          if (i == 0) {
+            star.moveTo(pt.dx, pt.dy);
+          } else {
+            star.lineTo(pt.dx, pt.dy);
+          }
+        }
+        star.close();
+        canvas.drawPath(star, p);
+
+      case V5IconKind.sliders:
+        canvas.drawLine(Offset(4 * s, 6.5 * s), Offset(10 * s, 6.5 * s), p);
+        canvas.drawLine(Offset(14 * s, 6.5 * s), Offset(20 * s, 6.5 * s), p);
+        canvas.drawCircle(Offset(12 * s, 6.5 * s), 2.1 * s, p);
+
+        canvas.drawLine(Offset(4 * s, 12 * s), Offset(13 * s, 12 * s), p);
+        canvas.drawLine(Offset(17 * s, 12 * s), Offset(20 * s, 12 * s), p);
+        canvas.drawCircle(Offset(15 * s, 12 * s), 2.1 * s, p);
+
+        canvas.drawLine(Offset(4 * s, 17.5 * s), Offset(7 * s, 17.5 * s), p);
+        canvas.drawLine(Offset(11 * s, 17.5 * s), Offset(20 * s, 17.5 * s), p);
+        canvas.drawCircle(Offset(9 * s, 17.5 * s), 2.1 * s, p);
+
+      case V5IconKind.search:
+        canvas.drawCircle(Offset(11 * s, 11 * s), 7.2 * s, p);
+        canvas.drawLine(Offset(16.3 * s, 16.3 * s), Offset(20.6 * s, 20.6 * s), p);
+
+      case V5IconKind.calendar:
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(3.5 * s, 5 * s, 17 * s, 15.5 * s),
+          Radius.circular(2.8 * s),
+        );
+        canvas.drawRRect(rect, p);
+        canvas.drawLine(Offset(8 * s, 3 * s), Offset(8 * s, 6.8 * s), p);
+        canvas.drawLine(Offset(16 * s, 3 * s), Offset(16 * s, 6.8 * s), p);
+        canvas.drawLine(Offset(3.5 * s, 9.8 * s), Offset(20.5 * s, 9.8 * s), p);
+
+      case V5IconKind.tv:
+        final screen = RRect.fromRectAndRadius(
+          Rect.fromLTWH(3 * s, 5 * s, 18 * s, 12.5 * s),
+          Radius.circular(2.6 * s),
+        );
+        canvas.drawRRect(screen, p);
+        canvas.drawLine(Offset(8.5 * s, 20.5 * s), Offset(15.5 * s, 20.5 * s), p);
+        canvas.drawLine(Offset(12 * s, 17.5 * s), Offset(12 * s, 20.5 * s), p);
+
+      case V5IconKind.play:
+        final tri = Path()
+          ..moveTo(7.5 * s, 5.2 * s)
+          ..lineTo(18.8 * s, 12 * s)
+          ..lineTo(7.5 * s, 18.8 * s)
+          ..close();
+        canvas.drawPath(tri, p);
+
+      case V5IconKind.plus:
+        canvas.drawLine(Offset(12 * s, 5 * s), Offset(12 * s, 19 * s), p);
+        canvas.drawLine(Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), p);
+
+      case V5IconKind.trash:
+        canvas.drawLine(Offset(4 * s, 6.5 * s), Offset(20 * s, 6.5 * s), p);
+        final handle = Path()
+          ..moveTo(9 * s, 6.5 * s)
+          ..lineTo(9 * s, 4.2 * s)
+          ..arcToPoint(Offset(10.5 * s, 3 * s), radius: Radius.circular(1.3 * s))
+          ..lineTo(13.5 * s, 3 * s)
+          ..arcToPoint(Offset(15 * s, 4.2 * s), radius: Radius.circular(1.3 * s))
+          ..lineTo(15 * s, 6.5 * s);
+        canvas.drawPath(handle, p);
+        final bin = Path()
+          ..moveTo(6.2 * s, 6.5 * s)
+          ..lineTo(7.2 * s, 19.2 * s)
+          ..arcToPoint(
+            Offset(9.2 * s, 21 * s),
+            radius: Radius.circular(2 * s),
+            clockwise: false,
+          )
+          ..lineTo(14.8 * s, 21 * s)
+          ..arcToPoint(
+            Offset(16.8 * s, 19.2 * s),
+            radius: Radius.circular(2 * s),
+            clockwise: false,
+          )
+          ..lineTo(17.8 * s, 6.5 * s);
+        canvas.drawPath(bin, p);
+        canvas.drawLine(Offset(10.2 * s, 10.5 * s), Offset(10.2 * s, 16.8 * s), p);
+        canvas.drawLine(Offset(13.8 * s, 10.5 * s), Offset(13.8 * s, 16.8 * s), p);
+
+      case V5IconKind.chevronRight:
+        final chev = Path()
+          ..moveTo(9 * s, 6 * s)
+          ..lineTo(15 * s, 12 * s)
+          ..lineTo(9 * s, 18 * s);
+        canvas.drawPath(chev, p);
+
+      case V5IconKind.chevronLeft:
+        final chev = Path()
+          ..moveTo(15 * s, 6 * s)
+          ..lineTo(9 * s, 12 * s)
+          ..lineTo(15 * s, 18 * s);
+        canvas.drawPath(chev, p);
+
+      case V5IconKind.chevronDown:
+        final chev = Path()
+          ..moveTo(6 * s, 9 * s)
+          ..lineTo(12 * s, 15 * s)
+          ..lineTo(18 * s, 9 * s);
+        canvas.drawPath(chev, p);
     }
   }
 
@@ -702,6 +923,149 @@ class _V5VectorIconPainter extends CustomPainter {
     return oldDelegate.kind != kind ||
         oldDelegate.color != color ||
         oldDelegate.strokeWidth != strokeWidth;
+  }
+}
+
+/// Emblema vectorial ejecutivo de país / selección nacional (CERO emojis).
+///
+/// Renderiza una insignia geométrica obsidiana con franja cromática oficial de 3
+/// segmentos y código ISO en `JetBrains Mono` nítido e idéntico en iOS, Android,
+/// Windows y Web.
+class V5CountryBadge extends StatelessWidget {
+  final String? code;
+  final double size;
+  final bool highlighted;
+
+  const V5CountryBadge({
+    super.key,
+    required this.code,
+    this.size = 38,
+    this.highlighted = false,
+  });
+
+  static List<Color> _nationalPalette(String iso) {
+    switch (iso.toUpperCase()) {
+      case 'AR':
+        return const [Color(0xFF74ACDF), Color(0xFFFFFFFF), Color(0xFF74ACDF)];
+      case 'BR':
+        return const [Color(0xFF009B3A), Color(0xFFFEDF00), Color(0xFF002776)];
+      case 'UY':
+        return const [Color(0xFF0038A8), Color(0xFFFFFFFF), Color(0xFFFCD116)];
+      case 'CL':
+        return const [Color(0xFF0039A6), Color(0xFFFFFFFF), Color(0xFFD52B1E)];
+      case 'CO':
+      case 'EC':
+      case 'VE':
+        return const [Color(0xFFFCD116), Color(0xFF003893), Color(0xFFCE1126)];
+      case 'PY':
+        return const [Color(0xFFD52B1E), Color(0xFFFFFFFF), Color(0xFF0038A8)];
+      case 'PE':
+      case 'CA':
+      case 'AT':
+        return const [Color(0xFFD91023), Color(0xFFFFFFFF), Color(0xFFD91023)];
+      case 'BO':
+      case 'GH':
+      case 'SN':
+      case 'CM':
+        return const [Color(0xFFD52B1E), Color(0xFFF9E300), Color(0xFF007934)];
+      case 'MX':
+      case 'IT':
+        return const [Color(0xFF006847), Color(0xFFFFFFFF), Color(0xFFCE1126)];
+      case 'US':
+      case 'FR':
+      case 'NL':
+      case 'HR':
+      case 'GB':
+      case 'CR':
+      case 'PA':
+        return const [Color(0xFF002654), Color(0xFFFFFFFF), Color(0xFFED2939)];
+      case 'ES':
+        return const [Color(0xFFAA151B), Color(0xFFF1BF00), Color(0xFFAA151B)];
+      case 'PT':
+        return const [Color(0xFF006600), Color(0xFFFF0000), Color(0xFFFFCC00)];
+      case 'DE':
+      case 'BE':
+        return const [Color(0xFF27272A), Color(0xFFDD0000), Color(0xFFFFCE00)];
+      case 'ENG':
+        return const [Color(0xFFFFFFFF), Color(0xFFCE1124), Color(0xFFFFFFFF)];
+      case 'SCT':
+        return const [Color(0xFF005EB8), Color(0xFFFFFFFF), Color(0xFF005EB8)];
+      case 'WLS':
+        return const [Color(0xFFFFFFFF), Color(0xFFD30731), Color(0xFF00AB39)];
+      case 'JP':
+        return const [Color(0xFFFFFFFF), Color(0xFFBC002D), Color(0xFFFFFFFF)];
+      case 'MA':
+      case 'TR':
+      case 'CH':
+      case 'DK':
+        return const [Color(0xFFC1272D), Color(0xFFFFFFFF), Color(0xFFC1272D)];
+      case 'SE':
+      case 'UA':
+        return const [Color(0xFF006AA7), Color(0xFFFECC02), Color(0xFF006AA7)];
+      default:
+        return const [Color(0xFFA855F7), Color(0xFFE9D5FF), Color(0xFF7E22CE)];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = (code ?? '').trim().toUpperCase();
+    final hasCode = clean.isNotEmpty;
+    final radius = (size * 0.28).clamp(7.0, 13.0);
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFF14141D),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: highlighted
+              ? V5Colors.violet400.withValues(alpha: 0.60)
+              : V5Colors.white.withValues(alpha: 0.12),
+          width: highlighted ? 1.2 : 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasCode
+          ? Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: (size * 0.12).clamp(3.0, 5.0),
+                  child: Row(
+                    children: _nationalPalette(clean)
+                        .map((c) => Expanded(child: ColoredBox(color: c)))
+                        .toList(),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(top: size * 0.08),
+                  child: Text(
+                    clean.length > 3 ? clean.substring(0, 3) : clean,
+                    style: V5Typography.mono(
+                      fontSize: clean.length >= 3 ? size * 0.28 : size * 0.32,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                      color: highlighted
+                          ? V5Colors.violet200
+                          : V5Colors.white.withValues(alpha: 0.94),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Center(
+              child: V5VectorIcon(
+                kind: V5IconKind.globe,
+                size: size * 0.48,
+                color: highlighted ? V5Colors.violet300 : V5Colors.textMuted,
+              ),
+            ),
+    );
   }
 }
 
@@ -817,12 +1181,13 @@ class _V5SpinnerPainter extends CustomPainter {
   }
 }
 
-// ─── Sistema de Notificaciones Toast Flotantes (Pivote v5.0) ─────────────────
+// ─── Sistema de Notificaciones Toast Flotantes (Pivote v5.0 — Limpio y Centrado) ─
 
-enum V5ToastType { success, error, info }
+enum V5ToastType { success, error, warning, info }
 
-/// Toast flotante con cristal oscuro (`#141419/95` + `blur`), centrado arriba
-/// en móvil y alineado arriba a la derecha en pantallas anchas (`>= 640px`).
+/// Toast flotante minimalista con cristal oscuro (`#13131A/95` + `blur`),
+/// centrado ópticamente al milímetro, sin barra de tiempo ni botón de cierre,
+/// descartable con toque o deslizamiento hacia arriba.
 class V5Toast {
   V5Toast._();
 
@@ -832,7 +1197,7 @@ class V5Toast {
     BuildContext context,
     String message, {
     V5ToastType type = V5ToastType.info,
-    Duration duration = const Duration(milliseconds: 3800),
+    Duration duration = const Duration(milliseconds: 3000),
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) {
@@ -850,6 +1215,8 @@ class V5Toast {
         unawaited(HapticFeedback.lightImpact());
       case V5ToastType.error:
         unawaited(HapticFeedback.heavyImpact());
+      case V5ToastType.warning:
+        unawaited(HapticFeedback.mediumImpact());
       case V5ToastType.info:
         unawaited(HapticFeedback.selectionClick());
     }
@@ -905,6 +1272,7 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
     with TickerProviderStateMixin {
   late final AnimationController _anim;
   late final AnimationController _lifeCtrl;
+  double _dragY = 0.0;
   bool _closing = false;
 
   @override
@@ -913,7 +1281,7 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
     _anim = AnimationController(
       vsync: this,
       duration: V5Motion.toastIn,
-      reverseDuration: const Duration(milliseconds: 170),
+      reverseDuration: const Duration(milliseconds: 180),
     )..forward();
 
     _lifeCtrl = AnimationController(
@@ -945,13 +1313,13 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final isWide = media.size.width >= 640;
     final topInset = media.padding.top;
 
     final (V5IconKind iconKind, Color iconColor) = switch (widget.type) {
       V5ToastType.success => (V5IconKind.check, V5Colors.emerald400),
       V5ToastType.error => (V5IconKind.alertCircle, V5Colors.error400),
-      V5ToastType.info => (V5IconKind.infoCircle, V5Colors.violet400),
+      V5ToastType.warning => (V5IconKind.alertCircle, V5Colors.amber400),
+      V5ToastType.info => (V5IconKind.infoCircle, V5Colors.violet300),
     };
 
     final curved = CurvedAnimation(
@@ -961,92 +1329,125 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
     );
 
     return Positioned(
-      top: topInset + (isWide ? 24 : 14),
-      left: isWide ? null : 16,
-      right: isWide ? 24 : 16,
+      top: topInset + 14,
+      left: 16,
+      right: 16,
       child: Align(
-        alignment: isWide ? Alignment.topRight : Alignment.topCenter,
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 388),
+          constraints: const BoxConstraints(maxWidth: 380),
           child: AnimatedBuilder(
             animation: curved,
             builder: (context, child) {
-              final t = curved.value;
+              final t = curved.value.clamp(0.0, 1.0);
               return Opacity(
-                opacity: t.clamp(0.0, 1.0),
+                opacity: t,
                 child: Transform.translate(
-                  offset: Offset(0, -12.0 * (1.0 - t)),
+                  offset: Offset(0, (-12.0 * (1.0 - t)) + _dragY),
                   child: Transform.scale(
-                    scale: 0.96 + (0.04 * t),
+                    scale: 0.95 + (0.05 * t),
                     child: child,
                   ),
                 ),
               );
             },
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _closeGracefully,
+              onVerticalDragUpdate: (details) {
+                setState(() {
+                  _dragY = (_dragY + details.delta.dy).clamp(-48.0, 8.0);
+                });
+              },
               onVerticalDragEnd: (details) {
-                if ((details.primaryVelocity ?? 0) < -120) {
+                if (_dragY < -14 || (details.primaryVelocity ?? 0) < -140) {
                   unawaited(_closeGracefully());
+                } else {
+                  setState(() => _dragY = 0.0);
                 }
               },
               child: Material(
                 color: Colors.transparent,
                 child: Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      const BoxShadow(
+                        color: Color(0xB8000000),
+                        blurRadius: 36,
+                        spreadRadius: -4,
+                        offset: Offset(0, 14),
+                      ),
                       BoxShadow(
-                        color: Color(0xAD000000),
-                        blurRadius: 44,
-                        offset: Offset(0, 18),
+                        color: iconColor.withValues(alpha: 0.14),
+                        blurRadius: 20,
+                        spreadRadius: -4,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(22),
                     child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 13.5,
+                          horizontal: 16,
+                          vertical: 11.5,
                         ),
                         decoration: BoxDecoration(
-                          color: V5Colors.toastBg,
-                          borderRadius: BorderRadius.circular(16),
+                          color: const Color(0xF2121218),
+                          borderRadius: BorderRadius.circular(22),
                           border: Border.all(
-                            color: V5Colors.modalBorder,
+                            color: V5Colors.white.withValues(alpha: 0.13),
                             width: 1,
                           ),
                         ),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1.5),
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: iconColor.withValues(alpha: 0.16),
+                                border: Border.all(
+                                  color: iconColor.withValues(alpha: 0.32),
+                                  width: 1,
+                                ),
+                              ),
+                              alignment: Alignment.center,
                               child: V5VectorIcon(
                                 kind: iconKind,
-                                size: 17,
+                                size: 13.5,
                                 color: iconColor,
-                                strokeWidth: widget.type == V5ToastType.success
-                                    ? 2.5
-                                    : 2.2,
+                                strokeWidth:
+                                    widget.type == V5ToastType.success ? 2.7 : 2.2,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
+                            const SizedBox(width: 10),
+                            Flexible(
                               child: Text(
                                 widget.message,
+                                textAlign: TextAlign.center,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                textHeightBehavior: const TextHeightBehavior(
+                                  applyHeightToFirstAscent: false,
+                                  applyHeightToLastDescent: false,
+                                ),
                                 style: V5Typography.sans(
-                                  fontSize: 13.5,
+                                  fontSize: 13.3,
                                   fontWeight: FontWeight.w500,
-                                  height: 1.38,
-                                  color: V5Colors.textLabel,
+                                  height: 1.32,
+                                  letterSpacing: -0.1,
+                                  color: V5Colors.white,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            _V5ToastCloseButton(onTap: _closeGracefully),
                           ],
                         ),
                       ),
@@ -1055,52 +1456,6 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _V5ToastCloseButton extends StatefulWidget {
-  final VoidCallback onTap;
-
-  const _V5ToastCloseButton({required this.onTap});
-
-  @override
-  State<_V5ToastCloseButton> createState() => _V5ToastCloseButtonState();
-}
-
-class _V5ToastCloseButtonState extends State<_V5ToastCloseButton> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: _hovered
-                ? V5Colors.white.withValues(alpha: 0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          alignment: Alignment.center,
-          child: V5VectorIcon(
-            kind: V5IconKind.close,
-            size: 14,
-            strokeWidth: 2.2,
-            color: _hovered
-                ? V5Colors.white
-                : V5Colors.white.withValues(alpha: 0.50),
           ),
         ),
       ),

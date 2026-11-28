@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
@@ -82,7 +83,9 @@ class AccountStatusScreen extends StatelessWidget {
           'Esta cuenta aún no dispone de un perfil activo asignado en Pivote.\n\nContacta al administrador para completar la habilitación.';
     }
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return Theme(
+      data: AppTheme.darkTheme,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
@@ -240,6 +243,7 @@ class AccountStatusScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

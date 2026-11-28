@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -718,8 +719,6 @@ class MatchCard extends StatelessWidget {
       context,
       listen: false,
     );
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     final availableChannels = <String, dynamic>{};
     for (var soccerChannel in match.tvChannels) {
@@ -736,338 +735,476 @@ class MatchCard extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.76),
       showDragHandle: false,
       useSafeArea: true,
-      builder: (context) => Container(
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.ink1 : AppTheme.lightBg1,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
-          ),
-          border: Border(
-            top: BorderSide(
-              color: isDark ? AppColors.ink3 : AppTheme.lightBorder,
-              width: 1,
+      builder: (sheetCtx) {
+        final accentColor =
+            isLive ? const Color(0xFFEF4444) : const Color(0xFFA855F7);
+        return Theme(
+          data: AppTheme.darkTheme,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 560),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B0B10),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.13),
+                  width: 1,
+                ),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  blurRadius: 36,
+                  offset: const Offset(0, -10),
+                ),
+              ],
             ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.6 : 0.15),
-              blurRadius: 24,
-              offset: const Offset(0, -6),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
               children: [
-                const SizedBox(height: 12),
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black)
-                          .withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: (isLive
-                                  ? AppColors.live
-                                  : (isDark
-                                      ? AppTheme.darkAccent
-                                      : theme.colorScheme.primary))
-                              .withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Icon(
-                          Icons.live_tv_rounded,
-                          size: 20,
-                          color: isLive
-                              ? AppColors.live
-                              : (isDark
-                                  ? AppTheme.darkAccent
-                                  : theme.colorScheme.primary),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Señales disponibles',
-                              style: AppFont.primary(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
-                            Text(
-                              '${match.homeTeam} vs ${match.awayTeam}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: theme.hintColor,
-                              ),
-                            ),
+                Positioned(
+                  top: -90,
+                  left: 0,
+                  right: 0,
+                  height: 210,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, -0.35),
+                          radius: 0.95,
+                          colors: [
+                            accentColor.withValues(alpha: 0.22),
+                            accentColor.withValues(alpha: 0.06),
+                            Colors.transparent,
                           ],
+                          stops: const [0.0, 0.55, 1.0],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.ink2
-                              : Colors.black.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.ink3
-                                : Colors.black.withValues(alpha: 0.06),
-                          ),
-                        ),
-                        child: Text(
-                          '${channelList.length} opciones',
-                          style: AppFont.primary(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? AppColors.slate400 : theme.hintColor,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isDark
-                      ? AppColors.ink3
-                      : AppTheme.lightBorder.withValues(alpha: 0.6),
-                ),
-                const SizedBox(height: 8),
-                if (channelList.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        'No hay señales activas en este momento',
-                        style: AppFont.primary(
-                          fontSize: 13,
-                          color: theme.hintColor,
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 12),
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.45,
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      physics: const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      itemCount: channelList.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final channel = channelList[index];
-                        final logo = channel.logoUrl.isNotEmpty
-                            ? channel.logoUrl.first
-                            : '';
-
-                        return Material(
-                          color: isDark ? AppColors.ink2 : AppTheme.lightBg2,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
-                                AppAnimations.createFadeRoute(
-                                  PlayerScreen(channel: channel),
+                        const SizedBox(height: 18),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                    color: accentColor.withValues(alpha: 0.34),
+                                  ),
                                 ),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                                border: Border.all(
-                                  color: isDark
-                                      ? AppColors.ink3
-                                      : AppTheme.lightBorder,
-                                  width: 1,
+                                child: Icon(
+                                  Icons.live_tv_rounded,
+                                  size: 20,
+                                  color: isLive
+                                      ? const Color(0xFFF87171)
+                                      : const Color(0xFFD8B4FE),
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.ink1
-                                          : AppTheme.lightBg1,
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.sm),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? AppColors.ink3
-                                            : AppTheme.lightBorder,
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Señales disponibles',
+                                      style: AppFont.primary(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.35,
+                                        color: Colors.white,
                                       ),
                                     ),
-                                    child: logo.isNotEmpty
-                                        ? CachedNetworkImage(
-                                            cacheManager: ImageCacheHelper
-                                                .logoCacheManager,
-                                            imageUrl: logo,
-                                            fit: BoxFit.contain,
-                                            memCacheWidth: 140,
-                                            memCacheHeight: 140,
-                                            errorWidget: (_, __, ___) => Icon(
-                                              Icons.live_tv_rounded,
-                                              size: 22,
-                                              color: isDark
-                                                  ? AppTheme.darkAccent
-                                                  : theme.colorScheme.primary,
-                                            ),
-                                          )
-                                        : Icon(
-                                            Icons.live_tv_rounded,
-                                            size: 22,
-                                            color: isDark
-                                                ? AppTheme.darkAccent
-                                                : theme.colorScheme.primary,
-                                          ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          channel.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppFont.primary(
-                                            color: theme.colorScheme.onSurface,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14.5,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Row(
-                                          children: [
-                                            if (isLive) ...[
-                                              Container(
-                                                width: 6,
-                                                height: 6,
-                                                decoration: const BoxDecoration(
-                                                  color: AppColors.live,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                'En vivo',
-                                                style: AppFont.primary(
-                                                  color: AppColors.live,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                '·',
-                                                style: TextStyle(
-                                                  color: theme.hintColor,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                            ],
-                                            Text(
-                                              channel.category.isNotEmpty
-                                                  ? channel.category
-                                                  : 'Señal deportiva',
-                                              style: AppFont.primary(
-                                                color: isDark
-                                                    ? AppColors.slate
-                                                    : theme.hintColor,
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${match.homeTeam} vs ${match.awayTeam}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppFont.primary(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: const Color(0xFFA1A1AA),
+                                      ),
                                     ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF15151E),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.10),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: (isLive
-                                              ? AppColors.live
-                                              : (isDark
-                                                  ? AppTheme.darkAccent
-                                                  : theme.colorScheme.primary))
-                                          .withValues(alpha: isDark ? 0.18 : 0.12),
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.sm),
-                                    ),
-                                    child: Icon(
-                                      Icons.play_arrow_rounded,
-                                      color: isLive
-                                          ? AppColors.live
-                                          : (isDark
-                                              ? AppTheme.darkAccent
-                                              : theme.colorScheme.primary),
-                                      size: 20,
-                                    ),
+                                ),
+                                child: Text(
+                                  channelList.length == 1
+                                      ? '1 SEÑAL'
+                                      : '${channelList.length} SEÑALES',
+                                  style: AppFont.mono(
+                                    fontSize: 10.2,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.5,
+                                    color: const Color(0xFFD4D4D8),
                                   ),
-                                ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
+                        const SizedBox(height: 12),
+                        if (channelList.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 28,
+                            ),
+                            child: Center(
+                              child: Text(
+                                'No hay señales activas en este momento.',
+                                style: AppFont.primary(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: const Color(0xFF8E8E98),
+                                ),
                               ),
                             ),
+                          )
+                        else
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight:
+                                  MediaQuery.of(sheetCtx).size.height * 0.54,
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              physics: const ClampingScrollPhysics(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 4,
+                              ),
+                              itemCount: channelList.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (itemCtx, index) {
+                                final channel = channelList[index];
+                                final String logo =
+                                    channel.getLogoUrl(true).isNotEmpty
+                                        ? channel.getLogoUrl(true)
+                                        : (channel.logoUrl.isNotEmpty
+                                            ? channel.logoUrl.first
+                                            : '');
+                                final String quality =
+                                    (channel.quality as String? ?? '').trim();
+                                final String category =
+                                    (channel.category as String? ?? '').trim();
+
+                                return Material(
+                                  color: const Color(0xFF12121A),
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: InkWell(
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      Navigator.pop(sheetCtx);
+                                      Navigator.push(
+                                        context,
+                                        AppAnimations.createRoute(
+                                          PlayerScreen(channel: channel),
+                                        ),
+                                      );
+                                    },
+                                    borderRadius: BorderRadius.circular(16),
+                                    highlightColor:
+                                        Colors.white.withValues(alpha: 0.04),
+                                    splashColor:
+                                        accentColor.withValues(alpha: 0.12),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: 12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.10),
+                                          width: 1,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          // Escenario horizontal amplio para que los logos de TV nunca se achiquen
+                                          Container(
+                                            width: 84,
+                                            height: 50,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 7,
+                                            ),
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              gradient: const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  Color(0xFF1D1D29),
+                                                  Color(0xFF14141D),
+                                                ],
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.12),
+                                              ),
+                                            ),
+                                            child: logo.isNotEmpty
+                                                ? CachedNetworkImage(
+                                                    cacheManager:
+                                                        ImageCacheHelper
+                                                            .logoCacheManager,
+                                                    imageUrl: logo,
+                                                    fit: BoxFit.contain,
+                                                    memCacheWidth: 280,
+                                                    filterQuality:
+                                                        FilterQuality.medium,
+                                                    errorWidget: (_, __, ___) =>
+                                                        const Icon(
+                                                      Icons.live_tv_rounded,
+                                                      size: 22,
+                                                      color: Color(0xFFC084FC),
+                                                    ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.live_tv_rounded,
+                                                    size: 22,
+                                                    color: Color(0xFFC084FC),
+                                                  ),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  channel.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppFont.primary(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 15,
+                                                    letterSpacing: -0.2,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 5),
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
+                                                  children: [
+                                                    if (isLive)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 6.5,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: const Color(
+                                                                  0xFFEF4444)
+                                                              .withValues(
+                                                                  alpha: 0.16),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                          border: Border.all(
+                                                            color: const Color(
+                                                                    0xFFEF4444)
+                                                                .withValues(
+                                                                    alpha:
+                                                                        0.35),
+                                                          ),
+                                                        ),
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Container(
+                                                              width: 5,
+                                                              height: 5,
+                                                              decoration:
+                                                                  const BoxDecoration(
+                                                                color: Color(
+                                                                    0xFFF87171),
+                                                                shape: BoxShape
+                                                                    .circle,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                                width: 4.5),
+                                                            Text(
+                                                              'EN VIVO',
+                                                              style:
+                                                                  AppFont.mono(
+                                                                color: const Color(
+                                                                    0xFFFCA5A5),
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                fontSize: 9.5,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    if (quality.isNotEmpty)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                                  alpha: 0.07),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(5),
+                                                        ),
+                                                        child: Text(
+                                                          quality.toUpperCase(),
+                                                          style: AppFont.mono(
+                                                            color: const Color(
+                                                                0xFFD8B4FE),
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 9.5,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    Text(
+                                                      category.isNotEmpty
+                                                          ? category
+                                                          : 'Señal deportiva',
+                                                      style: AppFont.primary(
+                                                        color: const Color(
+                                                            0xFF8E8E98),
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                        fontSize: 11.5,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 13,
+                                              vertical: 9,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isLive
+                                                  ? const Color(0xFFEF4444)
+                                                  : Colors.white,
+                                              borderRadius:
+                                                  BorderRadius.circular(11),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.play_arrow_rounded,
+                                                  color: isLive
+                                                      ? Colors.white
+                                                      : const Color(0xFF050507),
+                                                  size: 17,
+                                                ),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  'Ver',
+                                                  style: AppFont.primary(
+                                                    color: isLive
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF050507),
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
-                        );
-                      },
+                      ],
                     ),
                   ),
+                ),
               ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

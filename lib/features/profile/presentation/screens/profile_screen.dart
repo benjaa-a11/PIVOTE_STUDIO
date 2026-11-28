@@ -452,12 +452,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     ] else if (soccerPrefs
                                                             .country !=
                                                         null) ...[
-                                                      Text(
-                                                        soccerPrefs
-                                                            .country!.flag,
-                                                        style: const TextStyle(
-                                                          fontSize: 11.5,
-                                                        ),
+                                                      Icon(
+                                                        Icons.public_rounded,
+                                                        size: 13,
+                                                        color: accent,
                                                       ),
                                                       const SizedBox(width: 4),
                                                     ],
@@ -648,7 +646,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       if (soccerPrefs.mainTeam != null)
                                         soccerPrefs.mainTeam!.displayName,
                                       if (soccerPrefs.country != null)
-                                        '${soccerPrefs.country!.flag} ${soccerPrefs.country!.name}',
+                                        '${soccerPrefs.country!.name} (${soccerPrefs.country!.code.toUpperCase()})',
                                       if (soccerPrefs.teams.isNotEmpty)
                                         '${soccerPrefs.teams.length} seguido${soccerPrefs.teams.length == 1 ? '' : 's'}',
                                     ].join(' · '),

@@ -1,29 +1,45 @@
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
 
-/// Catálogo estático de países (nombres en español) con bandera emoji.
+/// Catálogo oficial de países y selecciones nacionales en español (Pivote v5.0).
+///
+/// Libre 100% de emojis: utiliza códigos ISO normalizados para renderizar
+/// insignias vectoriales ejecutivas (`V5CountryBadge`) consistentes en todas las plataformas.
 class CountryCatalog {
   CountryCatalog._();
 
-  static String _flag(String code) {
-    switch (code) {
-      case 'ENG':
-        return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
-      case 'SCT':
-        return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}';
-      case 'WLS':
-        return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}';
-    }
-    if (code.length != 2) return '🏳️';
-    return String.fromCharCodes(
-      code.toUpperCase().codeUnits.map((c) => 0x1F1E6 + c - 65),
-    );
+  static const Set<String> _conmebol = {
+    'AR', 'BR', 'UY', 'CL', 'PY', 'BO', 'PE', 'CO', 'EC', 'VE',
+  };
+  static const Set<String> _concacaf = {
+    'MX', 'US', 'CA', 'CR', 'PA', 'HN', 'GT', 'SV', 'CU', 'DO', 'JM',
+  };
+  static const Set<String> _caf = {
+    'MA', 'SN', 'NG', 'GH', 'CM', 'EG', 'DZ', 'TN', 'CI', 'ZA',
+  };
+  static const Set<String> _afc = {
+    'JP', 'KR', 'CN', 'AU', 'SA', 'IR', 'QA', 'AE',
+  };
+
+  /// Confederación futbolística asociada al código ISO del país.
+  static String confederationOf(String code) {
+    final iso = code.trim().toUpperCase();
+    if (_conmebol.contains(iso)) return 'CONMEBOL';
+    if (_concacaf.contains(iso)) return 'CONCACAF';
+    if (_caf.contains(iso)) return 'CAF';
+    if (_afc.contains(iso)) return 'AFC';
+    return 'UEFA';
   }
 
-  static PrefCountry _c(String code, String name, [List<String> aliases = const []]) {
+  static PrefCountry _c(
+    String code,
+    String name, [
+    List<String> aliases = const [],
+  ]) {
+    final cleanCode = code.toUpperCase();
     return PrefCountry(
-      code: code,
+      code: cleanCode,
       name: name,
-      flag: _flag(code),
+      flag: cleanCode,
       aliases: aliases,
     );
   }

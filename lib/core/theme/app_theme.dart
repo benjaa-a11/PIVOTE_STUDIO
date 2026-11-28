@@ -67,9 +67,9 @@ class AppTheme {
   static const Color lightWarning = AppColors.lightWarning;
   static const Color lightWarningDim = Color(0x1AB86E00);
   static const Color lightSuccess = AppColors.lightSuccess;
-  static const Color lightSuccessDim = Color(0x1A1B9A62);
+  static const Color lightSuccessDim = Color(0x1A059669);
   static const Color lightInfo = AppColors.lightInfo;
-  static const Color lightInfoDim = Color(0x1A3F6B0C);
+  static const Color lightInfoDim = Color(0x1A7E22CE);
 
   // Textos modo claro
   static const Color lightText = AppColors.lightText;
@@ -458,12 +458,12 @@ class AppTheme {
       ),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       side: const BorderSide(color: darkBorder2, width: 1.4),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? darkAccent : null,
       ),
-      checkColor: const WidgetStatePropertyAll<Color?>(darkBg),
+      checkColor: const WidgetStatePropertyAll<Color?>(Colors.white),
     ),
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith(
@@ -496,9 +496,9 @@ class AppTheme {
       textStyle: AppFont.primary(fontSize: 12, color: darkText, fontWeight: FontWeight.w500),
     ),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: darkAccent,
-      selectionColor: Color(0x47A855F7),
-      selectionHandleColor: darkAccent,
+      cursorColor: Color(0xFFA855F7),
+      selectionColor: Color(0x4DA855F7), // purple-500 @ 30%
+      selectionHandleColor: Color(0xFFA855F7),
     ),
     pageTransitionsTheme: _pageTransitionsTheme,
   );
@@ -855,9 +855,9 @@ class AppTheme {
       textStyle: AppFont.primary(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w500),
     ),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: lightAccent,
-      selectionColor: Color(0x334D7C0F),
-      selectionHandleColor: lightAccent,
+      cursorColor: Color(0xFF7E22CE),
+      selectionColor: Color(0x389333EA),
+      selectionHandleColor: Color(0xFF9333EA),
     ),
     pageTransitionsTheme: _pageTransitionsTheme,
   );
