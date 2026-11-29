@@ -120,7 +120,7 @@ class UserProvider with ChangeNotifier {
 
           if (cached != null &&
               cached.hasValidAccess &&
-              cached.isDeviceAuthorized(identity.id)) {
+              identity.isAuthorizedIn(cached.effectiveDevices)) {
             _user = cached;
             _blockInfo = null;
             _authStatus = AuthGateStatus.authenticatedActive;
@@ -348,10 +348,10 @@ class UserProvider with ChangeNotifier {
 
         // Control de dispositivos en tiempo real (ETAPA 3):
         // Si el admin reseteó `deviceId` o removió este dispositivo, cerrar sesión al instante.
-        final myDeviceId = _currentDevice?.id;
-        if (myDeviceId != null &&
+        final currentIdentity = _currentDevice;
+        if (currentIdentity != null &&
             !snapshot.metadata.isFromCache &&
-            !updated.isDeviceAuthorized(myDeviceId)) {
+            !currentIdentity.isAuthorizedIn(updated.effectiveDevices)) {
           debugPrint('🚨 UserProvider: Dispositivo revocado/reseteado desde panel -> expulsión');
           await _handleRealtimeRevocation(
             AccountBlockInfo(

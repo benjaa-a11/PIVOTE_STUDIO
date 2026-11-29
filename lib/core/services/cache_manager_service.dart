@@ -167,6 +167,12 @@ class CacheManagerService {
       final prefs = await SharedPreferences.getInstance();
       final keysToKeep = <String>[];
 
+      // Preservar siempre los tokens de identidad de dispositivo para no alterar su ID
+      keysToKeep.addAll([
+        'pivote_device_install_salt_v1',
+        'pivote_device_stable_fallback_v1',
+      ]);
+
       // Preserve important settings if requested
       if (keepTheme) {
         keysToKeep.add('isDarkMode');
