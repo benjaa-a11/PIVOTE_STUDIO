@@ -8,14 +8,18 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/notification_service.dart';
+import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
+import 'package:pivote/features/favorites/data/services/viewing_history_service.dart';
 import 'package:pivote/features/home/presentation/screens/home_screen.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/profile_screen.dart';
 import 'package:pivote/features/radio/presentation/screens/radios_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
@@ -114,9 +118,27 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       try {
         context.read<SoccerProvider>().fetchData(silent: true);
-        unawaited(context.read<SoccerPreferencesProvider>().syncAlerts());
+        final soccerPrefs = context.read<SoccerPreferencesProvider>();
+        unawaited(soccerPrefs.syncAlerts());
+        unawaited(soccerPrefs.retryPendingSyncIfNeeded());
+        unawaited(ViewingHistoryService.flushPendingSync());
+        unawaited(FollowedMatchesService.flushPendingSync());
       } catch (e) {
         debugPrint('⚠️ Error al refrescar datos de fútbol: $e');
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      try {
+        unawaited(
+          context.read<SoccerPreferencesProvider>().flushPendingSync(),
+        );
+        unawaited(ViewingHistoryService.flushPendingSync());
+        unawaited(FollowedMatchesService.flushPendingSync());
+        unawaited(context.read<ThemeProvider>().flushPendingSync());
+        unawaited(UserPreferencesSyncService.flushNotificationSettings());
+      } catch (e) {
+        debugPrint('⚠️ Error haciendo flush de preferencias: $e');
       }
     }
   }

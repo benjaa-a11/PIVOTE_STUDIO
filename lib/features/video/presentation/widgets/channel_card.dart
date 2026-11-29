@@ -7,7 +7,6 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
-import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
@@ -40,9 +39,6 @@ class ChannelCard extends StatelessWidget {
           glowOpacity: isEvent ? 1.45 : 0.72,
           highlighted: isEvent,
           onTap: () {
-            Provider.of<ChannelProvider>(context, listen: false)
-                .recordView(channel);
-
             if (onTap != null) {
               onTap!();
             } else {

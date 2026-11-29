@@ -68,7 +68,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
     if (ok != true) return;
     await HapticFeedback.mediumImpact();
+    // ignore: use_build_context_synchronously
+    final channelProvider = context.read<ChannelProvider>();
     await ViewingHistoryService.clearHistory();
+    await channelProvider.refreshViewCounts();
     if (!mounted) return;
     await _load();
     if (!mounted) return;

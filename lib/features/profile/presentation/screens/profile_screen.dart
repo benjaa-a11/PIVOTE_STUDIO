@@ -10,6 +10,8 @@ import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/services/notification_service.dart';
+import 'package:pivote/core/services/user_preferences_sync_service.dart';
+import 'package:pivote/core/services/wakelock_service.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
@@ -32,6 +34,7 @@ import 'package:pivote/features/profile/presentation/screens/storage_manager_scr
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
+import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
@@ -139,6 +142,18 @@ class _ProfileScreenState extends State<ProfileScreen>
       final soccerPrefsProvider = context.read<SoccerPreferencesProvider>();
       final favProvider = context.read<FavoritesProvider>();
       final activityService = context.read<AppActivityService>();
+      final themeProvider = context.read<ThemeProvider>();
+      final wakelockService = context.read<WakelockService>();
+      final prevUid = AuthService.currentUserId;
+
+      // Subir cualquier preferencia pendiente ANTES de cerrar sesión (mientras el token sigue activo)
+      await Future.wait<void>([
+        soccerPrefsProvider.flushPendingSync(),
+        ViewingHistoryService.flushPendingSync(),
+        FollowedMatchesService.flushPendingSync(),
+        themeProvider.flushPendingSync(),
+        UserPreferencesSyncService.flushNotificationSettings(),
+      ]).timeout(const Duration(seconds: 3), onTimeout: () => const <void>[]);
 
       await AuthService.logout();
       AppRemoteConfigService.clear();
@@ -148,7 +163,11 @@ class _ProfileScreenState extends State<ProfileScreen>
       soccerProvider.clearOnLogout();
       await soccerPrefsProvider.clearOnLogout();
       favProvider.clearLocalFavorites();
-      await ViewingHistoryService.clearLocalCache();
+      themeProvider.clearUserBinding();
+      wakelockService.clearUserBinding();
+      await FollowedMatchesService.clearOnLogout();
+      await ViewingHistoryService.clearLocalCache(uid: prevUid);
+      await UserPreferencesSyncService.clearLocalNotificationSyncState(prevUid);
       await activityService.onUserLogout();
       await userProvider.clearUser();
 

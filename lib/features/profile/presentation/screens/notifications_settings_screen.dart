@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/notification_service.dart';
+import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
@@ -63,6 +64,14 @@ class _NotificationsSettingsScreenState
       if (key == 'notif_continue_watching') _continueWatching = value;
       if (key == 'notif_news_releases') _newsAndReleases = value;
     });
+    unawaited(
+      UserPreferencesSyncService.saveNotificationSettings(
+        newVideos: key == 'notif_new_videos' ? value : null,
+        liveNow: key == 'notif_live_now' ? value : null,
+        continueWatching: key == 'notif_continue_watching' ? value : null,
+        newsReleases: key == 'notif_news_releases' ? value : null,
+      ),
+    );
     if (key == 'notif_live_now') {
       unawaited(
         context.read<SoccerPreferencesProvider>().syncAlerts(force: true),
@@ -120,6 +129,9 @@ class _NotificationsSettingsScreenState
     if (chosen != null && mounted) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('notif_quiet_hours', chosen);
+      unawaited(
+        UserPreferencesSyncService.saveNotificationSettings(quietHours: chosen),
+      );
       if (mounted) {
         setState(() => _quietHours = chosen);
         unawaited(

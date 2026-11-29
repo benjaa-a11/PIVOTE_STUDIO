@@ -69,6 +69,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         );
 
         try {
+          unawaited(
+            Provider.of<ChannelProvider>(context, listen: false)
+                .recordView(_currentChannel),
+          );
           Provider.of<AppActivityService>(context, listen: false)
               .trackChannelWatch();
         } catch (e) {
@@ -103,6 +107,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _switchChannel(Channel channel) {
     if (_currentChannel.id == channel.id) return;
     HapticFeedback.mediumImpact();
+    try {
+      unawaited(
+        Provider.of<ChannelProvider>(context, listen: false)
+            .recordView(channel),
+      );
+      unawaited(
+        Provider.of<AppActivityService>(context, listen: false)
+            .trackChannelWatch(),
+      );
+    } catch (e) {
+      debugPrint('Error tracking channel switch: $e');
+    }
     setState(() {
       _currentChannel = channel;
       _selectedCameraId = -1;
