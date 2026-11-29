@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Sistema de Diseño Escalable — **Pivote v5.0**.
@@ -320,7 +321,7 @@ class _V5AtmospherePainter extends CustomPainter {
   }
 }
 
-/// Logotipo minimalista de **Pivote v5.0** con halo violeta difuso.
+/// Logotipo minimalista de **Pivote v5.0** con el emblema sin fondo y halo sutil.
 class V5BrandHeader extends StatelessWidget {
   const V5BrandHeader({super.key});
 
@@ -333,19 +334,21 @@ class V5BrandHeader extends StatelessWidget {
         Container(
           width: 28,
           height: 28,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: const [
               BoxShadow(
-                color: Color(0x85A855F7),
-                blurRadius: 18,
-                spreadRadius: 1,
+                color: Color(0x667DD3FA),
+                blurRadius: 16,
+                spreadRadius: 0,
               ),
             ],
           ),
-          child: const CustomPaint(
-            size: Size(28, 28),
-            painter: _PivoteRingLogoPainter(),
+          child: SvgPicture.asset(
+            'assets/logo-sin-fondo.svg',
+            width: 28,
+            height: 28,
+            fit: BoxFit.contain,
           ),
         ),
         const SizedBox(width: 10.5),
@@ -361,29 +364,6 @@ class V5BrandHeader extends StatelessWidget {
       ],
     );
   }
-}
-
-class _PivoteRingLogoPainter extends CustomPainter {
-  const _PivoteRingLogoPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 24.0;
-    final paint = Paint()
-      ..color = V5Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.4 * scale
-      ..isAntiAlias = true;
-
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      8.2 * scale,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 // ─── Iconografía Vectorial Fina de Pivote v5.0 ───────────────────────────────

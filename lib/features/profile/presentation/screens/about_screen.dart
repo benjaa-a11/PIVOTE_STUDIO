@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
@@ -34,31 +35,26 @@ class AboutScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Container(
-                      width: 72,
-                      height: 72,
+                      width: 82,
+                      height: 82,
                       decoration: BoxDecoration(
-                        color: pal.cardElevated,
                         borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: pal.accent.withValues(alpha: 0.34),
-                        ),
                         boxShadow: pal.isDark
                             ? [
                                 BoxShadow(
-                                  color: V5Colors.violet500
-                                      .withValues(alpha: 0.28),
-                                  blurRadius: 24,
+                                  color: const Color(0xFF2C5BEE)
+                                      .withValues(alpha: 0.36),
+                                  blurRadius: 26,
                                   spreadRadius: -4,
                                 ),
                               ]
                             : null,
                       ),
-                      alignment: Alignment.center,
-                      child: CustomPaint(
-                        size: const Size(34, 34),
-                        painter: _AboutRingLogoPainter(
-                          color: pal.isDark ? V5Colors.white : pal.accent,
-                        ),
+                      child: SvgPicture.asset(
+                        'assets/logo.svg',
+                        width: 82,
+                        height: 82,
+                        fit: BoxFit.contain,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -159,30 +155,4 @@ class AboutScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-class _AboutRingLogoPainter extends CustomPainter {
-  final Color color;
-
-  const _AboutRingLogoPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 24.0;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.4 * scale
-      ..isAntiAlias = true;
-
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      8.2 * scale,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _AboutRingLogoPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
