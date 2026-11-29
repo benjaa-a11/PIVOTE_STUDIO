@@ -22,10 +22,14 @@ enum AuthV5Mode { login, signup }
 /// - Adaptación fluida al teclado móvil sin desbordes en ninguna resolución.
 class AuthV5Screen extends StatefulWidget {
   final AuthV5Mode initialMode;
+  final String? initialEmail;
+  final String? initialCode;
 
   const AuthV5Screen({
     super.key,
     required this.initialMode,
+    this.initialEmail,
+    this.initialCode,
   });
 
   @override
@@ -88,6 +92,14 @@ class _AuthV5ScreenState extends State<AuthV5Screen>
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    if ((widget.initialEmail ?? '').trim().isNotEmpty) {
+      final cleanEmail = widget.initialEmail!.trim();
+      _signupEmailCtrl.text = cleanEmail;
+      _loginEmailCtrl.text = cleanEmail;
+    }
+    if ((widget.initialCode ?? '').trim().isNotEmpty) {
+      _codeCtrl.text = widget.initialCode!.trim().toUpperCase();
+    }
     _entranceCtrl = AnimationController(
       vsync: this,
       duration: V5Motion.entrance,

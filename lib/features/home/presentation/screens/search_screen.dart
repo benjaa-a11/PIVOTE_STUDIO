@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/home/data/services/search_service.dart';
 import 'package:pivote/features/home/presentation/widgets/search_filter_chips.dart';
 import 'package:pivote/features/home/presentation/widgets/search_match_tile.dart';
@@ -32,13 +33,27 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends State<SearchScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  late final AnimationController _entranceController;
+  late final Animation<double> _headerFade;
+  late final Animation<Offset> _headerSlide;
   Timer? _debounceTimer;
 
   SearchFilterTab _selectedTab = SearchFilterTab.all;
   List<String> _searchHistory = [];
+
+  static const List<({String label, String query, SearchFilterTab? tab})>
+      _trendingSuggestions = [
+    (label: 'En vivo', query: 'En vivo', tab: SearchFilterTab.soccer),
+    (label: 'TyC Sports', query: 'TyC', tab: SearchFilterTab.channels),
+    (label: 'ESPN', query: 'ESPN', tab: SearchFilterTab.channels),
+    (label: 'Fútbol hoy', query: 'Fútbol', tab: SearchFilterTab.soccer),
+    (label: 'Noticias', query: 'Noticias', tab: SearchFilterTab.channels),
+    (label: 'Radios', query: 'Radios', tab: SearchFilterTab.radios),
+  ];
 
   static const List<({String name, String subtitle, IconData icon, String type})>
       _quickCategories = [
@@ -83,6 +98,24 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _headerFade = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOut,
+    );
+    _headerSlide = Tween<Offset>(
+      begin: const Offset(0, -0.04),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _entranceController,
+        curve: V5Motion.springOut,
+      ),
+    );
+    _entranceController.forward();
     _loadHistory();
     _searchFocusNode.addListener(() {
       if (mounted) setState(() {});
@@ -99,6 +132,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _entranceController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -106,12 +140,13 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _onQueryChanged(String query) {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 90), () {
+    _debounceTimer = Timer(const Duration(milliseconds: 85), () {
       if (mounted) setState(() {});
     });
   }
 
   void _executeSearch(String query, {SearchFilterTab? forceTab}) {
+    unawaited(HapticFeedback.selectionClick());
     _searchController.value = TextEditingValue(
       text: query,
       selection: TextSelection.collapsed(offset: query.length),
@@ -129,7 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _clearSearch() {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     _searchController.clear();
     setState(() => _selectedTab = SearchFilterTab.all);
     context.read<ChannelProvider>().clearFilters();
@@ -254,29 +289,45 @@ class _SearchScreenState extends State<SearchScreen> {
               behavior: HitTestBehavior.translucent,
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 820),
+                  constraints: const BoxConstraints(maxWidth: 920),
                   child: Column(
                     children: [
-                      _buildSearchHeader(
-                        context: context,
-                        isSearching: isSearching,
-                        liveMatchesCount: soccerProvider.liveMatchesCount,
-                      ),
-                      if (isSearching) ...[
-                        const SizedBox(height: 4),
-                        SearchFilterChips(
-                          selectedTab: _selectedTab,
-                          totalCount: totalCount,
-                          channelsCount: filteredChannels.length,
-                          radiosCount: filteredRadios.length,
-                          soccerCount: filteredMatches.length,
-                          onTabSelected: (tab) {
-                            HapticFeedback.selectionClick();
-                            setState(() => _selectedTab = tab);
-                          },
+                      FadeTransition(
+                        opacity: _headerFade,
+                        child: SlideTransition(
+                          position: _headerSlide,
+                          child: _buildSearchHeader(
+                            context: context,
+                            isSearching: isSearching,
+                            liveMatchesCount: soccerProvider.liveMatchesCount,
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                      ],
+                      ),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: V5Motion.springOut,
+                        alignment: Alignment.topCenter,
+                        child: isSearching
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(height: 4),
+                                  SearchFilterChips(
+                                    selectedTab: _selectedTab,
+                                    totalCount: totalCount,
+                                    channelsCount: filteredChannels.length,
+                                    radiosCount: filteredRadios.length,
+                                    soccerCount: filteredMatches.length,
+                                    onTabSelected: (tab) {
+                                      unawaited(HapticFeedback.selectionClick());
+                                      setState(() => _selectedTab = tab);
+                                    },
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       Expanded(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 240),
@@ -316,7 +367,8 @@ class _SearchScreenState extends State<SearchScreen> {
     if (normQ.isEmpty) return channels;
     if (normQ == 'tv' || normQ == 'canales') return channels;
 
-    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final tokens =
+        normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
     final scored = <({Channel item, int score})>[];
 
     for (final c in channels) {
@@ -341,11 +393,15 @@ class _SearchScreenState extends State<SearchScreen> {
   ) {
     final normQ = _normalize(query);
     if (normQ.isEmpty) return radios;
-    if (normQ == 'radio' || normQ == 'radios' || normQ == 'fm' || normQ == 'am') {
+    if (normQ == 'radio' ||
+        normQ == 'radios' ||
+        normQ == 'fm' ||
+        normQ == 'am') {
       return radios;
     }
 
-    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final tokens =
+        normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
     final scored = <({radio_model.Radio item, int score})>[];
 
     for (final r in radios) {
@@ -388,7 +444,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return all;
     }
 
-    final tokens = normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final tokens =
+        normQ.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
     final scored = <({SoccerMatch item, int score})>[];
 
     for (final m in soccerData.matches) {
@@ -431,6 +488,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }) {
     final hasFocus = _searchFocusNode.hasFocus;
     final hPad = AppResponsive.screenHorizontalPadding(context);
+    final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
     final danger = AppTheme.danger(context);
 
@@ -441,6 +499,7 @@ class _SearchScreenState extends State<SearchScreen> {
           PivoteIconButton(
             icon: Icons.arrow_back_ios_new_rounded,
             iconSize: 17,
+            tooltip: 'Volver',
             onTap: () {
               context.read<ChannelProvider>().searchChannels('');
               Navigator.pop(context);
@@ -450,18 +509,27 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: AnimatedContainer(
               duration: AppMotion.fast,
-              height: 48,
+              curve: V5Motion.springOut,
+              height: 50,
               decoration: BoxDecoration(
                 color: hasFocus
-                    ? AppTheme.surface2(context)
-                    : AppTheme.surface1(context),
-                borderRadius: BorderRadius.circular(AppRadius.md),
+                    ? (isDark
+                        ? const Color(0xFF14141F)
+                        : AppTheme.surface2(context))
+                    : (isDark
+                        ? const Color(0xFF0E0E16)
+                        : AppTheme.surface1(context)),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: hasFocus ? accent : AppTheme.border(context),
+                  color: hasFocus
+                      ? accent.withValues(alpha: 0.85)
+                      : (isDark
+                          ? V5Colors.white.withValues(alpha: 0.10)
+                          : AppTheme.border(context)),
                   width: hasFocus ? 1.4 : 1.0,
                 ),
                 boxShadow: hasFocus
-                    ? AppShadows.glow(accent, alpha: 0.16)
+                    ? AppShadows.glow(accent, alpha: 0.18)
                     : AppShadows.card(context),
               ),
               child: Row(
@@ -469,10 +537,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   const SizedBox(width: 14),
                   Hero(
                     tag: 'search_icon',
-                    child: Icon(
-                      Icons.search_rounded,
-                      size: 19,
-                      color: hasFocus ? accent : AppTheme.textTertiary(context),
+                    child: AnimatedScale(
+                      scale: hasFocus ? 1.08 : 1.0,
+                      duration: AppMotion.fast,
+                      child: Icon(
+                        Icons.search_rounded,
+                        size: 20,
+                        color:
+                            hasFocus ? accent : AppTheme.textTertiary(context),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -506,77 +579,83 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     ),
                   ),
-                  if (isSearching)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ApplePressable(
-                        scaleDownFactor: 0.90,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        onTap: _clearSearch,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface3(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 15,
-                            color: AppTheme.textSecondary(context),
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (liveMatchesCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ApplePressable(
-                        scaleDownFactor: 0.94,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        onTap: () => _executeSearch(
-                          'En vivo',
-                          forceTab: SearchFilterTab.soccer,
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.dangerDim(context),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: danger.withValues(alpha: 0.34),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(scale: anim, child: child),
+                    ),
+                    child: isSearching
+                        ? Padding(
+                            key: const ValueKey('clear_btn'),
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ApplePressable(
+                              scaleDownFactor: 0.88,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              onTap: _clearSearch,
+                              child: Container(
+                                width: 30,
+                                height: 30,
                                 decoration: BoxDecoration(
-                                  color: danger,
+                                  color: AppTheme.surface3(context),
                                   shape: BoxShape.circle,
                                 ),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                '$liveMatchesCount VIVO',
-                                style: AppFont.mono(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: danger,
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 15,
+                                  color: AppTheme.textSecondary(context),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    const SizedBox(width: 12),
+                            ),
+                          )
+                        : (liveMatchesCount > 0
+                            ? Padding(
+                                key: const ValueKey('live_pill'),
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ApplePressable(
+                                  scaleDownFactor: 0.94,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  onTap: () => _executeSearch(
+                                    'En vivo',
+                                    forceTab: SearchFilterTab.soccer,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.dangerDim(context),
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.pill),
+                                      border: Border.all(
+                                        color: danger.withValues(alpha: 0.36),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _PulsingLiveDot(color: danger),
+                                        const SizedBox(width: 5.5),
+                                        Text(
+                                          '$liveMatchesCount VIVO',
+                                          style: AppFont.mono(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            color: danger,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox(
+                                key: ValueKey('empty_trailing'),
+                                width: 12,
+                              )),
+                  ),
                 ],
               ),
             ),
@@ -624,17 +703,99 @@ class _SearchScreenState extends State<SearchScreen> {
     final hPad = AppResponsive.screenHorizontalPadding(context);
     final accent = AppTheme.accent(context);
     final danger = AppTheme.danger(context);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isWide = screenW >= 720;
 
     return CustomScrollView(
       key: const ValueKey('discovery'),
       physics: const ClampingScrollPhysics(),
       slivers: [
+        // Sugerencias rápidas
+        SliverPadding(
+          padding: hPad.add(const EdgeInsets.only(top: 8, bottom: 4)),
+          sliver: SliverToBoxAdapter(
+            child: AppAnimations.staggeredSlideIn(
+              index: 0,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tendencias',
+                    style: AppFont.primary(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      color: AppTheme.textTertiary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: Row(
+                      children: [
+                        for (var i = 0;
+                            i < _trendingSuggestions.length;
+                            i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          ApplePressable(
+                            scaleDownFactor: 0.94,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            onTap: () => _executeSearch(
+                              _trendingSuggestions[i].query,
+                              forceTab: _trendingSuggestions[i].tab,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface1(context),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: AppTheme.border(context),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.trending_up_rounded,
+                                    size: 13.5,
+                                    color: accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _trendingSuggestions[i].label,
+                                    style: AppFont.primary(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textPrimary(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+              ),
+            ),
+          ),
+        ),
+
         if (_searchHistory.isNotEmpty)
           SliverPadding(
-            padding: hPad.add(const EdgeInsets.only(top: 10)),
+            padding: hPad.add(const EdgeInsets.only(top: 4)),
             sliver: SliverToBoxAdapter(
               child: AppAnimations.staggeredSlideIn(
-                index: 0,
+                index: 1,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -672,53 +833,53 @@ class _SearchScreenState extends State<SearchScreen> {
                       spacing: 8,
                       runSpacing: 8,
                       children: _searchHistory.map((item) {
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface1(context),
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            border: Border.all(color: AppTheme.border(context)),
-                          ),
-                          child: InkWell(
-                            onTap: () => _executeSearch(item),
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.history_rounded,
-                                    size: 14,
-                                    color: AppTheme.textTertiary(context),
+                        return ApplePressable(
+                          scaleDownFactor: 0.96,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          onTap: () => _executeSearch(item),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.surface1(context),
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                              border:
+                                  Border.all(color: AppTheme.border(context)),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.history_rounded,
+                                  size: 14,
+                                  color: AppTheme.textTertiary(context),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  item,
+                                  style: AppFont.primary(
+                                    fontSize: 12.8,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary(context),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    item,
-                                    style: AppFont.primary(
-                                      fontSize: 12.8,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.textPrimary(context),
+                                ),
+                                const SizedBox(width: 6),
+                                GestureDetector(
+                                  onTap: () => _removeHistoryItem(item),
+                                  child: Container(
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.surface2(context),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 12,
+                                      color: AppTheme.textTertiary(context),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  GestureDetector(
-                                    onTap: () => _removeHistoryItem(item),
-                                    child: Container(
-                                      width: 20,
-                                      height: 20,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.surface2(context),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 12,
-                                        color: AppTheme.textTertiary(context),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -734,7 +895,7 @@ class _SearchScreenState extends State<SearchScreen> {
         // Explorar por categoría
         SliverPadding(
           padding: hPad.add(
-            EdgeInsets.only(top: _searchHistory.isEmpty ? 10 : 0, bottom: 12),
+            const EdgeInsets.only(top: 4, bottom: 12),
           ),
           sliver: const SliverToBoxAdapter(
             child: PivoteSectionHeader(title: 'Explorar en Pivote'),
@@ -744,10 +905,10 @@ class _SearchScreenState extends State<SearchScreen> {
           padding: hPad,
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: AppResponsive.channelColumns(context),
+              crossAxisCount: screenW >= 780 ? 3 : 2,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              childAspectRatio: 2.28,
+              childAspectRatio: screenW >= 780 ? 2.6 : 2.25,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
@@ -768,7 +929,6 @@ class _SearchScreenState extends State<SearchScreen> {
                       vertical: 10,
                     ),
                     onTap: () {
-                      HapticFeedback.lightImpact();
                       if (cat.type == 'tab_radios') {
                         _executeSearch(
                           'Radios',
@@ -885,15 +1045,19 @@ class _SearchScreenState extends State<SearchScreen> {
             sliver: SliverList.separated(
               itemCount: liveOrScheduledMatches.length,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) => SearchMatchTile(
-                match: liveOrScheduledMatches[index],
-                soccerData: soccerData,
+              itemBuilder: (context, index) => AppAnimations.staggeredSlideIn(
+                index: index,
+                delay: const Duration(milliseconds: 40),
+                child: SearchMatchTile(
+                  match: liveOrScheduledMatches[index],
+                  soccerData: soccerData,
+                ),
               ),
             ),
           ),
         ],
 
-        // Canales recomendados
+        // Canales recomendados (ya ordenados por uso del usuario)
         if (channelsLoading) ...[
           SliverPadding(
             padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
@@ -910,7 +1074,7 @@ class _SearchScreenState extends State<SearchScreen> {
             padding: hPad.add(const EdgeInsets.only(top: 22, bottom: 12)),
             sliver: SliverToBoxAdapter(
               child: PivoteSectionHeader(
-                title: 'Canales recomendados',
+                title: 'Canales para vos',
                 badgeText: '${channelProvider.allChannels.length}',
                 actionLabel: 'Ver todos',
                 onActionTap: () => _executeSearch(
@@ -929,7 +1093,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 spacing: 12,
               ),
               delegate: SliverChildBuilderDelegate(
-                (context, index) => ChannelCard(channel: topChannels[index]),
+                (context, index) => AppAnimations.staggeredSlideIn(
+                  index: index,
+                  delay: const Duration(milliseconds: 30),
+                  child: ChannelCard(channel: topChannels[index]),
+                ),
                 childCount: topChannels.length,
               ),
             ),
@@ -965,12 +1133,34 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           SliverPadding(
             padding: hPad,
-            sliver: SliverList.separated(
-              itemCount: topRadios.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) =>
-                  SearchRadioTile(radio: topRadios[index]),
-            ),
+            sliver: isWide
+                ? SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 12,
+                      mainAxisExtent: 76,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => AppAnimations.staggeredSlideIn(
+                        index: index,
+                        delay: const Duration(milliseconds: 35),
+                        child: SearchRadioTile(radio: topRadios[index]),
+                      ),
+                      childCount: topRadios.length,
+                    ),
+                  )
+                : SliverList.separated(
+                    itemCount: topRadios.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) =>
+                        AppAnimations.staggeredSlideIn(
+                      index: index,
+                      delay: const Duration(milliseconds: 35),
+                      child: SearchRadioTile(radio: topRadios[index]),
+                    ),
+                  ),
           ),
         ],
 
@@ -990,6 +1180,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }) {
     final totalResults = channels.length + radios.length + matches.length;
     final hPad = AppResponsive.screenHorizontalPadding(context);
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
 
     if (totalResults == 0 && isSyncing) {
       return CustomScrollView(
@@ -1014,6 +1205,36 @@ class _SearchScreenState extends State<SearchScreen> {
         actionLabel: 'Limpiar búsqueda',
         actionIcon: Icons.refresh_rounded,
         onAction: _clearSearch,
+      );
+    }
+
+    Widget buildRadioSliver(List<radio_model.Radio> items) {
+      if (isWide) {
+        return SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 12,
+            mainAxisExtent: 76,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => AppAnimations.staggeredSlideIn(
+              index: index.clamp(0, 8),
+              delay: const Duration(milliseconds: 28),
+              child: SearchRadioTile(radio: items[index]),
+            ),
+            childCount: items.length,
+          ),
+        );
+      }
+      return SliverList.separated(
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) => AppAnimations.staggeredSlideIn(
+          index: index.clamp(0, 8),
+          delay: const Duration(milliseconds: 28),
+          child: SearchRadioTile(radio: items[index]),
+        ),
       );
     }
 
@@ -1072,9 +1293,13 @@ class _SearchScreenState extends State<SearchScreen> {
               sliver: SliverList.separated(
                 itemCount: matches.length > 3 ? 3 : matches.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => SearchMatchTile(
-                  match: matches[index],
-                  soccerData: soccerData,
+                itemBuilder: (context, index) => AppAnimations.staggeredSlideIn(
+                  index: index,
+                  delay: const Duration(milliseconds: 30),
+                  child: SearchMatchTile(
+                    match: matches[index],
+                    soccerData: soccerData,
+                  ),
                 ),
               ),
             ),
@@ -1105,7 +1330,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   spacing: 12,
                 ),
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => ChannelCard(channel: channels[index]),
+                  (context, index) => AppAnimations.staggeredSlideIn(
+                    index: index,
+                    delay: const Duration(milliseconds: 25),
+                    child: ChannelCard(channel: channels[index]),
+                  ),
                   childCount: channels.length > 6 ? 6 : channels.length,
                 ),
               ),
@@ -1129,11 +1358,8 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             SliverPadding(
               padding: hPad,
-              sliver: SliverList.separated(
-                itemCount: radios.length > 4 ? 4 : radios.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) =>
-                    SearchRadioTile(radio: radios[index]),
+              sliver: buildRadioSliver(
+                radios.length > 4 ? radios.take(4).toList() : radios,
               ),
             ),
           ],
@@ -1158,7 +1384,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   spacing: 12,
                 ),
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => ChannelCard(channel: channels[index]),
+                  (context, index) => AppAnimations.staggeredSlideIn(
+                    index: index.clamp(0, 10),
+                    delay: const Duration(milliseconds: 22),
+                    child: ChannelCard(channel: channels[index]),
+                  ),
                   childCount: channels.length,
                 ),
               ),
@@ -1177,12 +1407,7 @@ class _SearchScreenState extends State<SearchScreen> {
           else
             SliverPadding(
               padding: hPad.add(const EdgeInsets.only(top: 4, bottom: 24)),
-              sliver: SliverList.separated(
-                itemCount: radios.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) =>
-                    SearchRadioTile(radio: radios[index]),
-              ),
+              sliver: buildRadioSliver(radios),
             ),
         ] else if (_selectedTab == SearchFilterTab.soccer) ...[
           if (matches.isEmpty || soccerData == null)
@@ -1202,15 +1427,76 @@ class _SearchScreenState extends State<SearchScreen> {
               sliver: SliverList.separated(
                 itemCount: matches.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => SearchMatchTile(
-                  match: matches[index],
-                  soccerData: soccerData,
+                itemBuilder: (context, index) => AppAnimations.staggeredSlideIn(
+                  index: index.clamp(0, 8),
+                  delay: const Duration(milliseconds: 28),
+                  child: SearchMatchTile(
+                    match: matches[index],
+                    soccerData: soccerData,
+                  ),
                 ),
               ),
             ),
         ],
         const SliverToBoxAdapter(child: SizedBox(height: 36)),
       ],
+    );
+  }
+}
+
+class _PulsingLiveDot extends StatefulWidget {
+  final Color color;
+
+  const _PulsingLiveDot({required this.color});
+
+  @override
+  State<_PulsingLiveDot> createState() => _PulsingLiveDotState();
+}
+
+class _PulsingLiveDotState extends State<_PulsingLiveDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final scale = 0.85 + 0.30 * _ctrl.value;
+        final alpha = 0.55 + 0.45 * _ctrl.value;
+        return Transform.scale(
+          scale: scale,
+          child: Container(
+            width: 6.5,
+            height: 6.5,
+            decoration: BoxDecoration(
+              color: widget.color.withValues(alpha: alpha),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: widget.color.withValues(alpha: 0.45 * _ctrl.value),
+                  blurRadius: 6,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
