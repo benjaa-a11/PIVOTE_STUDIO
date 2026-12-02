@@ -36,6 +36,8 @@ import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
+import 'package:pivote/shared/widgets/common/floating_bottom_bar.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 
 void main() {
   group('UserModel (users/{uid})', () {
@@ -728,6 +730,7 @@ void main() {
       expect(find.text('EN PAUSA'), findsNothing);
       expect(find.text('CONECTANDO'), findsNothing);
       expect(find.text('EN VIVO'), findsNothing);
+      expect(find.byType(Slider), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -818,6 +821,108 @@ void main() {
       expect(find.text('Política de privacidad'), findsOneWidget);
       expect(find.text('Licencias de código abierto'), findsNothing);
       expect(find.text('Ayuda y soporte'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'FloatingBottomBar Liquid Glass selecciona pestañas por toque y arrastre con física de resorte',
+        (tester) async {
+      var selected = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              return Scaffold(
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: Row(
+                        children: [
+                          LiquidGlassIconButton(
+                            icon: Icons.search_rounded,
+                            tooltip: 'Buscar',
+                            onTap: () {},
+                          ),
+                          LiquidGlassIconButton(
+                            icon: Icons.notifications_none_rounded,
+                            active: true,
+                            tooltip: 'Notificaciones',
+                            onTap: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LiquidGlassScrollEdge(),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: FloatingBottomBar(
+                        selectedIndex: selected,
+                        onDestinationSelected: (idx) =>
+                            setState(() => selected = idx),
+                        destinations: [
+                          FloatingBottomBarItem(
+                            icon: Icons.home_outlined,
+                            activeIcon: Icons.home_rounded,
+                            label: 'Inicio',
+                          ),
+                          FloatingBottomBarItem(
+                            icon: Icons.sports_soccer_outlined,
+                            activeIcon: Icons.sports_soccer_rounded,
+                            label: 'Fútbol',
+                          ),
+                          FloatingBottomBarItem(
+                            icon: Icons.radio_outlined,
+                            activeIcon: Icons.radio_rounded,
+                            label: 'Radio',
+                          ),
+                          FloatingBottomBarItem(
+                            icon: Icons.person_outline_rounded,
+                            activeIcon: Icons.person_rounded,
+                            label: 'Perfil',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Salto contiguo (Inicio -> Fútbol)
+      await tester.tap(find.bySemanticsLabel('Fútbol'));
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+
+      // Salto múltiple (Fútbol -> Perfil, >1 pestaña)
+      await tester.tap(find.bySemanticsLabel('Perfil'));
+      await tester.pumpAndSettle();
+      expect(selected, 3);
+
+      // Gesto de arrastre horizontal continuo (Perfil -> Inicio)
+      final perfilCenter = tester.getCenter(find.bySemanticsLabel('Perfil'));
+      final inicioCenter = tester.getCenter(find.bySemanticsLabel('Inicio'));
+      final gesture = await tester.startGesture(perfilCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.moveTo(inicioCenter);
+      await tester.pump(const Duration(milliseconds: 120));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(selected, 0);
       expect(tester.takeException(), isNull);
     });
   });

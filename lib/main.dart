@@ -18,7 +18,7 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/home/presentation/screens/main_screen.dart';
-import 'package:pivote/features/auth/presentation/screens/plans_welcome_screen.dart';
+import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/account_status_screen.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:pivote/shared/widgets/connectivity_wrapper.dart';
@@ -374,8 +374,8 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               });
             }
             _removeSplash();
-            activeScreen = const PlansWelcomeScreen(
-              key: ValueKey<String>('auth_plans_welcome'),
+            activeScreen = const LoginScreen(
+              key: ValueKey<String>('auth_login'),
             );
 
           case AuthGateStatus.blocked:

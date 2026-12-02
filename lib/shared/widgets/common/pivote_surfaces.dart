@@ -6,6 +6,7 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 
 /// Fondo ambiental **Pivote v5.0** con descenso elíptico violeta desde la parte superior.
 ///
@@ -460,7 +461,7 @@ class PivoteSectionHeader extends StatelessWidget {
   }
 }
 
-/// Botón de icono cuadrado-redondeado unificado (Pivote v5.0 Glass Squircle).
+/// Botón de icono circular **Liquid Glass** unificado (Pivote v5.0 / iOS 26).
 class PivoteIconButton extends StatelessWidget {
   final IconData icon;
   final Widget? customIcon;
@@ -477,7 +478,7 @@ class PivoteIconButton extends StatelessWidget {
     required this.icon,
     this.customIcon,
     required this.onTap,
-    this.size = 41,
+    this.size = 42,
     this.iconSize = 19.5,
     this.active = false,
     this.danger = false,
@@ -487,63 +488,17 @@ class PivoteIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final accent = danger ? AppTheme.danger(context) : AppTheme.accent(context);
-    final bg = danger
-        ? AppTheme.dangerDim(context)
-        : active
-            ? AppTheme.accentDim(context)
-            : (isDark
-                ? const Color(0xCC13131A)
-                : AppTheme.surface1(context));
-    final borderCol = danger
-        ? accent.withValues(alpha: 0.38)
-        : active
-            ? accent.withValues(alpha: 0.45)
-            : (isDark
-                ? V5Colors.white.withValues(alpha: 0.11)
-                : AppTheme.border(context));
-    final iconCol = danger
-        ? accent
-        : active
-            ? (isDark ? V5Colors.violet300 : accent)
-            : AppTheme.textPrimary(context);
-
-    Widget iconWidget =
-        customIcon ?? Icon(icon, size: iconSize, color: iconCol);
-    if (heroTag != null) {
-      iconWidget = Hero(tag: heroTag!, child: iconWidget);
-    }
-
-    final btn = ApplePressable(
-      scaleDownFactor: 0.92,
-      borderRadius: BorderRadius.circular(13),
+    return LiquidGlassIconButton(
+      icon: icon,
+      customIcon: customIcon,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppMotion.fast,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: borderCol, width: 1.0),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: iconWidget,
-      ),
+      size: size,
+      iconSize: iconSize,
+      active: active,
+      danger: danger,
+      tooltip: tooltip,
+      heroTag: heroTag,
     );
-
-    if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: btn);
-    }
-    return btn;
   }
 }
 

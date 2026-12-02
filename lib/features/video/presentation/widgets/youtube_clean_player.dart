@@ -10,6 +10,7 @@ import 'package:pivote/core/theme/app_colors.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/app_typography.dart';
 import 'package:pivote/features/video/data/services/youtube_live_resolver.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -497,25 +498,21 @@ class _YouTubeCleanOverlayControlsState
             Container(
               color: Colors.black.withValues(alpha: 0.72),
               child: Center(
-                child: Material(
-                  color: AppColors.accent,
-                  shape: const CircleBorder(),
-                  elevation: 8,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      c.play();
-                      _revealControlsAndScheduleHide();
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.all(14),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        color: AppColors.ink0,
-                        size: 32,
-                      ),
-                    ),
+                child: LiquidGlassIconButton(
+                  size: 64,
+                  forceDarkGlass: true,
+                  active: true,
+                  tintOverride: AppColors.accent,
+                  tooltip: 'Reanudar reproducción',
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    c.play();
+                    _revealControlsAndScheduleHide();
+                  },
+                  customIcon: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 32,
                   ),
                 ),
               ),
@@ -626,46 +623,55 @@ class _YouTubeCleanOverlayControlsState
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
               child: Row(
                 children: [
-                  _controlBox(
+                  LiquidGlassIconButton(
+                    size: 40,
+                    forceDarkGlass: true,
+                    enableHaptics: false,
                     onTap: () {
                       HapticFeedback.mediumImpact();
                       c.togglePlayPause();
                       _revealControlsAndScheduleHide();
                     },
-                    child: Icon(
+                    customIcon: Icon(
                       c.isPlaying
                           ? Icons.pause_rounded
                           : Icons.play_arrow_rounded,
                       color: Colors.white,
-                      size: 19,
+                      size: 20,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  _controlBox(
+                  LiquidGlassIconButton(
+                    size: 40,
+                    forceDarkGlass: true,
+                    danger: c.isMuted,
+                    enableHaptics: false,
                     onTap: () {
                       HapticFeedback.mediumImpact();
                       c.toggleMute();
                       _revealControlsAndScheduleHide();
                     },
-                    child: SvgPicture.asset(
+                    customIcon: SvgPicture.asset(
                       c.isMuted
                           ? 'assets/icons/volume_off_16.svg'
                           : 'assets/icons/volume_16.svg',
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
+                      colorFilter: ColorFilter.mode(
+                        c.isMuted ? const Color(0xFFFF8591) : Colors.white,
                         BlendMode.srcIn,
                       ),
-                      width: 18,
-                      height: 18,
+                      width: 17.5,
+                      height: 17.5,
                     ),
                   ),
                   const Spacer(),
                   if (widget.isLive) ...[
-                    _controlBox(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 8.5,
-                      ),
+                    LiquidGlassPillButton(
+                      height: 40,
+                      forceDarkGlass: true,
+                      enableHaptics: false,
+                      active: c.isPlaying,
+                      tintColor: c.isPlaying ? AppColors.live : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
                       onTap: () {
                         HapticFeedback.lightImpact();
                         c.seekToLiveEdge();
@@ -696,7 +702,7 @@ class _YouTubeCleanOverlayControlsState
                               ],
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 6.5),
                           Text(
                             'EN VIVO',
                             style: AppFont.mono(
@@ -713,13 +719,16 @@ class _YouTubeCleanOverlayControlsState
                       const SizedBox(width: 8),
                   ],
                   if (widget.onFullScreenToggle != null)
-                    _controlBox(
+                    LiquidGlassIconButton(
+                      size: 40,
+                      forceDarkGlass: true,
+                      enableHaptics: false,
                       onTap: () {
                         HapticFeedback.mediumImpact();
                         _revealControlsAndScheduleHide();
                         widget.onFullScreenToggle!();
                       },
-                      child: SvgPicture.asset(
+                      customIcon: SvgPicture.asset(
                         widget.isFullScreen
                             ? 'assets/icons/player/salir-pantalla-completa.svg'
                             : 'assets/icons/player/pantalla-completa.svg',
@@ -727,8 +736,8 @@ class _YouTubeCleanOverlayControlsState
                           Colors.white,
                           BlendMode.srcIn,
                         ),
-                        width: 18,
-                        height: 18,
+                        width: 17,
+                        height: 17,
                       ),
                     ),
                 ],
@@ -743,25 +752,13 @@ class _YouTubeCleanOverlayControlsState
   Widget _controlBox({
     required VoidCallback onTap,
     required Widget child,
-    EdgeInsets padding = const EdgeInsets.all(9),
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.18),
-            ),
-          ),
-          child: child,
-        ),
-      ),
+    return LiquidGlassIconButton(
+      size: 38,
+      forceDarkGlass: true,
+      enableHaptics: false,
+      onTap: onTap,
+      customIcon: child,
     );
   }
 }

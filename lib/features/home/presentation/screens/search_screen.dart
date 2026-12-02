@@ -22,6 +22,7 @@ import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/app_state_views.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
@@ -510,104 +511,110 @@ class _SearchScreenState extends State<SearchScreen>
             child: AnimatedContainer(
               duration: AppMotion.fast,
               curve: V5Motion.springOut,
-              height: 50,
+              height: 48,
               decoration: BoxDecoration(
                 color: hasFocus
                     ? (isDark
-                        ? const Color(0xFF14141F)
-                        : AppTheme.surface2(context))
+                        ? const Color(0xBD1E1830)
+                        : AppTheme.surface1(context))
                     : (isDark
-                        ? const Color(0xFF0E0E16)
-                        : AppTheme.surface1(context)),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: hasFocus
-                      ? accent.withValues(alpha: 0.85)
-                      : (isDark
-                          ? V5Colors.white.withValues(alpha: 0.10)
-                          : AppTheme.border(context)),
-                  width: hasFocus ? 1.4 : 1.0,
-                ),
+                        ? const Color(0x9E141022)
+                        : AppTheme.surface1(context).withValues(alpha: 0.90)),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 boxShadow: hasFocus
-                    ? AppShadows.glow(accent, alpha: 0.18)
+                    ? AppShadows.glow(accent, alpha: 0.22)
                     : AppShadows.card(context),
               ),
-              child: Row(
-                children: [
-                  const SizedBox(width: 14),
-                  Hero(
-                    tag: 'search_icon',
-                    child: AnimatedScale(
-                      scale: hasFocus ? 1.08 : 1.0,
-                      duration: AppMotion.fast,
-                      child: Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color:
-                            hasFocus ? accent : AppTheme.textTertiary(context),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      onChanged: _onQueryChanged,
-                      onSubmitted: _executeSearch,
-                      textInputAction: TextInputAction.search,
-                      contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
-                      cursorColor: accent,
-                      style: AppFont.primary(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary(context),
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: false,
-                        hintText: 'Canal, partido, club o emisora...',
-                        hintStyle: AppFont.primary(
-                          fontSize: 14.2,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textTertiary(context),
+              child: CustomPaint(
+                foregroundPainter: LiquidGlassRimPainter(
+                  borderRadius: AppRadius.pill,
+                  isDark: isDark,
+                  tintColor: hasFocus ? accent : null,
+                  intensity: hasFocus ? 1.25 : 0.95,
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 16),
+                    Hero(
+                      tag: 'search_icon',
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: AnimatedScale(
+                          scale: hasFocus ? 1.08 : 1.0,
+                          duration: AppMotion.fast,
+                          child: V5VectorIcon(
+                            kind: V5IconKind.search,
+                            size: 18.5,
+                            strokeWidth: 1.9,
+                            color: hasFocus
+                                ? accent
+                                : AppTheme.textTertiary(context),
+                          ),
                         ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
                       ),
                     ),
-                  ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: ScaleTransition(scale: anim, child: child),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _searchFocusNode,
+                        onChanged: _onQueryChanged,
+                        onSubmitted: _executeSearch,
+                        textInputAction: TextInputAction.search,
+                        contextMenuBuilder:
+                            PivoteContextMenu.editableTextBuilder,
+                        cursorColor: accent,
+                        style: AppFont.primary(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary(context),
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          hintText: 'Canal, partido, club o emisora...',
+                          hintStyle: AppFont.primary(
+                            fontSize: 14.2,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.textTertiary(context),
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
                     ),
-                    child: isSearching
-                        ? Padding(
-                            key: const ValueKey('clear_btn'),
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ApplePressable(
-                              scaleDownFactor: 0.88,
-                              borderRadius: BorderRadius.circular(AppRadius.pill),
-                              onTap: _clearSearch,
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surface3(context),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  Icons.close_rounded,
-                                  size: 15,
-                                  color: AppTheme.textSecondary(context),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(scale: anim, child: child),
+                      ),
+                      child: isSearching
+                          ? Padding(
+                              key: const ValueKey('clear_btn'),
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ApplePressable(
+                                scaleDownFactor: 0.88,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                onTap: _clearSearch,
+                                child: Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surface3(context),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: AppTheme.textSecondary(context),
+                                  ),
                                 ),
                               ),
-                            ),
-                          )
+                            )
                         : (liveMatchesCount > 0
                             ? Padding(
                                 key: const ValueKey('live_pill'),
@@ -656,7 +663,8 @@ class _SearchScreenState extends State<SearchScreen>
                                 width: 12,
                               )),
                   ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

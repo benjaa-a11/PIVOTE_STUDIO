@@ -11,8 +11,8 @@ import 'package:pivote/features/home/presentation/widgets/category_chips_row.dar
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/soccer/presentation/widgets/matches_hero.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 import 'package:pivote/shared/widgets/common/user_avatar.dart';
 
 class UnifiedHomeHeader extends StatelessWidget {
@@ -115,9 +115,20 @@ class UnifiedHomeHeader extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PivoteIconButton(
-                icon: Icons.search_rounded,
-                heroTag: 'search_icon',
+              LiquidGlassIconButton(
+                size: 42,
+                customIcon: Hero(
+                  tag: 'search_icon',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: V5VectorIcon(
+                      kind: V5IconKind.search,
+                      size: 19,
+                      strokeWidth: 1.9,
+                      color: AppTheme.textPrimary(context),
+                    ),
+                  ),
+                ),
                 tooltip: 'Buscar canales, partidos o radios',
                 onTap: () {
                   Navigator.push(
@@ -126,18 +137,31 @@ class UnifiedHomeHeader extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Consumer<NotificationsProvider>(
                 builder: (context, notifications, _) {
                   final unread = notifications.unreadCount;
+                  final iconColor = unread > 0
+                      ? (isDark ? V5Colors.violet200 : AppTheme.accent(context))
+                      : AppTheme.textPrimary(context);
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      PivoteIconButton(
-                        icon: unread > 0
-                            ? Icons.notifications_active_rounded
-                            : Icons.notifications_none_rounded,
-                        heroTag: 'notification_icon',
+                      LiquidGlassIconButton(
+                        size: 42,
+                        active: unread > 0,
+                        customIcon: Hero(
+                          tag: 'notification_icon',
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: V5VectorIcon(
+                              kind: V5IconKind.bell,
+                              size: 19,
+                              strokeWidth: 1.9,
+                              color: iconColor,
+                            ),
+                          ),
+                        ),
                         tooltip: 'Notificaciones',
                         onTap: () {
                           Navigator.push(
@@ -150,30 +174,40 @@ class UnifiedHomeHeader extends StatelessWidget {
                       ),
                       if (unread > 0)
                         Positioned(
-                          right: -3,
-                          top: -4,
-                          child: Container(
-                            constraints: const BoxConstraints(
-                              minWidth: 18,
-                              minHeight: 18,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            decoration: BoxDecoration(
-                              color: AppTheme.danger(context),
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.pill),
-                              border: Border.all(
-                                color: AppTheme.bg(context),
-                                width: 2,
+                          right: -2,
+                          top: -3,
+                          child: IgnorePointer(
+                            child: Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 18,
+                                minHeight: 18,
                               ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              unread > 99 ? '99+' : '$unread',
-                              style: AppFont.mono(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4.5),
+                              decoration: BoxDecoration(
+                                color: AppTheme.danger(context),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: AppTheme.bg(context),
+                                  width: 2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppTheme.danger(context)
+                                        .withValues(alpha: 0.45),
+                                    blurRadius: 8,
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                unread > 99 ? '99+' : '$unread',
+                                style: AppFont.mono(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),

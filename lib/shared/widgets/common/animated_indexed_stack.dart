@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 
 /// [IndexedStack] animado de alto rendimiento para navegación entre pestañas (Pivote v5.0).
 ///
 /// Conserva el estado y posición de scroll de todas las pestañas mientras ejecuta
-/// una transición espacial direccional suave (fade + micro-deslizamiento + escala).
+/// una transición espacial suave estilo iOS 26 (`cubic-bezier(.2, .8, .2, 1)`:
+/// entrada vertical sutil + fade + micro-escala).
 class AnimatedIndexedStack extends StatefulWidget {
   final int index;
   final List<Widget> children;
@@ -15,8 +15,8 @@ class AnimatedIndexedStack extends StatefulWidget {
     super.key,
     required this.index,
     required this.children,
-    this.duration = const Duration(milliseconds: 260),
-    this.curve = V5Motion.springOut,
+    this.duration = const Duration(milliseconds: 340),
+    this.curve = const Cubic(0.2, 0.8, 0.2, 1.0),
   });
 
   @override
@@ -69,12 +69,13 @@ class _AnimatedIndexedStackState extends State<AnimatedIndexedStack>
       animation: _curved,
       builder: (context, child) {
         final t = _curved.value.clamp(0.0, 1.0);
-        final dx = (1.0 - t) * 10.0 * _direction;
-        final scale = 0.99 + (0.01 * t);
+        final dx = (1.0 - t) * 6.0 * _direction;
+        final dy = (1.0 - t) * 7.0;
+        final scale = 0.992 + (0.008 * t);
         return Opacity(
           opacity: t,
           child: Transform.translate(
-            offset: Offset(dx, 0),
+            offset: Offset(dx, dy),
             child: Transform.scale(
               scale: scale,
               child: child,

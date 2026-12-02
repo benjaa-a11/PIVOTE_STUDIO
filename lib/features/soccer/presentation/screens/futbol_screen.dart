@@ -18,6 +18,7 @@ import 'package:pivote/features/soccer/presentation/screens/match_detail_screen.
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/app_state_views.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
@@ -780,7 +781,7 @@ class _LeagueSectionData {
   const _LeagueSectionData({required this.league, required this.matches});
 }
 
-// ── Botones de cabecera v5.0 ──────────────────────────────────────────────────
+// ── Botones de cabecera v5.0 (Liquid Glass) ───────────────────────────────────
 
 class _V5HeaderActionButton extends StatelessWidget {
   final V5IconKind icon;
@@ -798,40 +799,18 @@ class _V5HeaderActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    return Tooltip(
-      message: tooltip,
-      child: ApplePressable(
-        scaleDownFactor: 0.94,
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: V5Motion.hover,
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active
-                ? V5Colors.violet500.withValues(alpha: 0.18)
-                : (isDark
-                    ? const Color(0xFF12121A)
-                    : AppTheme.surface1(context)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: active
-                  ? V5Colors.violet400.withValues(alpha: 0.55)
-                  : (isDark
-                      ? V5Colors.white.withValues(alpha: 0.10)
-                      : AppTheme.border(context)),
-            ),
-          ),
-          child: V5VectorIcon(
-            kind: icon,
-            size: 17,
-            color: active
-                ? V5Colors.violet200
-                : AppTheme.textPrimary(context),
-          ),
-        ),
+    return LiquidGlassIconButton(
+      size: 41,
+      active: active,
+      tooltip: tooltip,
+      onTap: onTap,
+      customIcon: V5VectorIcon(
+        kind: icon,
+        size: 17.5,
+        strokeWidth: 1.85,
+        color: active
+            ? (isDark ? V5Colors.violet200 : AppTheme.accent(context))
+            : AppTheme.textPrimary(context),
       ),
     );
   }
@@ -850,35 +829,12 @@ class _V5HeaderIconMaterial extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    return Tooltip(
-      message: tooltip,
-      child: ApplePressable(
-        scaleDownFactor: 0.94,
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF12121A)
-                : AppTheme.surface1(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark
-                  ? V5Colors.white.withValues(alpha: 0.10)
-                  : AppTheme.border(context),
-            ),
-          ),
-          child: Icon(
-            icon,
-            size: 19,
-            color: AppTheme.textPrimary(context),
-          ),
-        ),
-      ),
+    return LiquidGlassIconButton(
+      size: 41,
+      icon: icon,
+      iconSize: 19,
+      tooltip: tooltip,
+      onTap: onTap,
     );
   }
 }
@@ -895,51 +851,32 @@ class _V5PreferencesPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    return ApplePressable(
-      scaleDownFactor: 0.95,
-      borderRadius: BorderRadius.circular(12),
+    final fg = hasPreferences
+        ? (isDark ? V5Colors.violet200 : AppTheme.accent(context))
+        : AppTheme.textPrimary(context);
+    return LiquidGlassPillButton(
+      height: 41,
+      active: hasPreferences,
+      padding: const EdgeInsets.symmetric(horizontal: 13.5),
       onTap: onTap,
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: hasPreferences
-              ? V5Colors.violet500.withValues(alpha: 0.16)
-              : (isDark
-                  ? const Color(0xFF12121A)
-                  : AppTheme.surface1(context)),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: hasPreferences
-                ? V5Colors.violet400.withValues(alpha: 0.45)
-                : (isDark
-                    ? V5Colors.white.withValues(alpha: 0.10)
-                    : AppTheme.border(context)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          V5VectorIcon(
+            kind: V5IconKind.sliders,
+            size: 15.5,
+            color: fg,
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            V5VectorIcon(
-              kind: V5IconKind.sliders,
-              size: 15.5,
-              color: hasPreferences
-                  ? V5Colors.violet200
-                  : AppTheme.textPrimary(context),
+          const SizedBox(width: 7),
+          Text(
+            'Mis clubes',
+            style: AppFont.primary(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: fg,
             ),
-            const SizedBox(width: 7),
-            Text(
-              'Mis clubes',
-              style: AppFont.primary(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: hasPreferences
-                    ? V5Colors.violet200
-                    : AppTheme.textPrimary(context),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -18,7 +18,7 @@ import 'package:pivote/features/video/data/services/epg_service.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/widgets/channel_card.dart';
 import 'package:pivote/features/video/presentation/widgets/video_player_widget.dart';
-import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
@@ -247,6 +247,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  void _enterFullScreen() {
+    HapticFeedback.mediumImpact();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
   Widget _buildHeader(BuildContext context, bool isDark) {
     final horizontalPad = AppResponsive.horizontalPadding(context);
 
@@ -254,39 +263,68 @@ class _PlayerScreenState extends State<PlayerScreen> {
       padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 10),
       child: Row(
         children: [
-          PivoteIconButton(
+          LiquidGlassIconButton(
+            size: 42,
             icon: Icons.arrow_back_ios_new_rounded,
-            size: 40,
             iconSize: 17,
             tooltip: 'Volver',
             onTap: () => Navigator.pop(context),
           ),
           const Spacer(),
-          Consumer<FavoritesProvider>(
-            builder: (context, favoritesProvider, child) {
-              final isFavorite =
-                  favoritesProvider.isFavorite(_currentChannel.id);
-              return PivoteIconButton(
-                icon: isFavorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                size: 40,
-                iconSize: 19,
-                danger: isFavorite,
-                tooltip: isFavorite
-                    ? 'Quitar de favoritos'
-                    : 'Guardar en favoritos',
-                onTap: () {
-                  unawaited(HapticFeedback.lightImpact());
-                  unawaited(favoritesProvider.toggleFavorite(_currentChannel));
-                  V5Toast.show(
-                    context,
-                    isFavorite
-                        ? 'Quitado de tus canales favoritos.'
-                        : 'Guardado en tus canales favoritos.',
-                    type: isFavorite ? V5ToastType.info : V5ToastType.success,
-                  );
-                },
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.055)
+                  : AppTheme.surface1(context).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(
+                color: isDark
+                    ? V5Colors.white.withValues(alpha: 0.10)
+                    : AppTheme.border(context),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6.5,
+                  height: 6.5,
+                  decoration: BoxDecoration(
+                    color: AppColors.live,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.live.withValues(alpha: 0.72),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6.5),
+                Text(
+                  'SEÑAL EN DIRECTO',
+                  style: AppFont.mono(
+                    fontSize: 9.8,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.55,
+                    color: AppTheme.textSecondary(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          LiquidGlassIconButton(
+            size: 42,
+            icon: Icons.speed_rounded,
+            iconSize: 19,
+            tooltip: 'Diagnóstico de señal',
+            onTap: () {
+              unawaited(HapticFeedback.lightImpact());
+              Navigator.push(
+                context,
+                AppAnimations.createRoute(const DiagnosticsScreen()),
               );
             },
           ),
@@ -458,35 +496,64 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final horizontalPad = AppResponsive.horizontalPadding(context);
     final accent = isDark ? V5Colors.violet300 : AppTheme.accent(context);
     final danger = AppTheme.danger(context);
+    const favTint = Color(0xFFF43F5E);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 8),
+      padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
       child: Row(
         children: [
           Expanded(
-            child: _actionButton(
-              context: context,
-              isDark: isDark,
-              icon: Icons.speed_rounded,
-              label: 'Diagnóstico',
-              accent: accent,
-              highlighted: true,
-              onTap: () {
-                unawaited(HapticFeedback.lightImpact());
-                Navigator.push(
-                  context,
-                  AppAnimations.createRoute(const DiagnosticsScreen()),
+            child: Consumer<FavoritesProvider>(
+              builder: (context, favoritesProvider, _) {
+                final isFavorite =
+                    favoritesProvider.isFavorite(_currentChannel.id);
+                return _actionButton(
+                  context: context,
+                  isDark: isDark,
+                  icon: isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  label: isFavorite ? 'Guardado' : 'Favorito',
+                  accent: isFavorite ? const Color(0xFFFB7185) : accent,
+                  tintColor: isFavorite ? favTint : null,
+                  highlighted: isFavorite,
+                  onTap: () {
+                    unawaited(HapticFeedback.lightImpact());
+                    unawaited(
+                      favoritesProvider.toggleFavorite(_currentChannel),
+                    );
+                    V5Toast.show(
+                      context,
+                      isFavorite
+                          ? 'Quitado de tus canales favoritos.'
+                          : 'Guardado en tus canales favoritos.',
+                      type:
+                          isFavorite ? V5ToastType.info : V5ToastType.success,
+                    );
+                  },
                 );
               },
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _actionButton(
+              context: context,
+              isDark: isDark,
+              icon: Icons.open_in_full_rounded,
+              label: 'Expandir',
+              accent: accent,
+              highlighted: true,
+              onTap: _enterFullScreen,
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: _actionButton(
               context: context,
               isDark: isDark,
               icon: Icons.flag_outlined,
-              label: 'Reportar señal',
+              label: 'Reportar',
               accent: danger,
               onTap: () {
                 unawaited(HapticFeedback.lightImpact());
@@ -505,55 +572,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required IconData icon,
     required String label,
     required Color accent,
+    Color? tintColor,
     bool highlighted = false,
     required VoidCallback onTap,
   }) {
-    return ApplePressable(
-      scaleDownFactor: 0.96,
-      borderRadius: BorderRadius.circular(14),
+    return LiquidGlassPillButton(
+      height: 44,
+      active: highlighted,
+      tintColor: tintColor ?? (highlighted ? accent : null),
+      enableHaptics: false,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       onTap: onTap,
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: highlighted
-              ? (isDark
-                  ? V5Colors.violet500.withValues(alpha: 0.13)
-                  : AppTheme.accentDim(context))
-              : (isDark
-                  ? const Color(0xFF101017)
-                  : AppTheme.surface1(context)),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: highlighted
-                ? accent.withValues(alpha: 0.30)
-                : (isDark
-                    ? V5Colors.white.withValues(alpha: 0.09)
-                    : AppTheme.border(context)),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: accent, size: 17),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFont.primary(
-                  fontSize: 12.8,
-                  fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: -0.1,
-                  color: highlighted
-                      ? (isDark ? V5Colors.white : accent)
-                      : AppTheme.textPrimary(context),
-                ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: accent, size: 16.5),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppFont.primary(
+                fontSize: 12.4,
+                fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+                letterSpacing: -0.15,
+                color: highlighted
+                    ? (isDark ? V5Colors.white : accent)
+                    : AppTheme.textPrimary(context),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

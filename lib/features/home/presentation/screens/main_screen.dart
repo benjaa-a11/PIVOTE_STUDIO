@@ -26,6 +26,7 @@ import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
 import 'package:pivote/features/soccer/presentation/screens/match_detail_screen.dart';
 import 'package:pivote/shared/widgets/common/animated_indexed_stack.dart';
 import 'package:pivote/shared/widgets/common/floating_bottom_bar.dart';
+import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/user_avatar.dart';
 
 class MainScreen extends StatefulWidget {
@@ -296,19 +297,27 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final selectedIconColor =
-        isDark ? V5Colors.violet200 : AppTheme.accent(context);
+    final accent = AppTheme.accent(context);
+    final selectedIconColor = isDark ? V5Colors.violet200 : accent;
     final inactiveColor =
-        isDark ? const Color(0xFF8A8A9A) : AppTheme.textTertiary(context);
+        isDark ? const Color(0xFFA09AB4) : AppTheme.textTertiary(context);
 
     return Scaffold(
       extendBody: true,
       backgroundColor: AppTheme.bg(context),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           AnimatedIndexedStack(
             index: _selectedIndex,
             children: _screens,
+          ),
+          // Desenfoque progresivo inferior estilo iOS 26 (.scrollEdgeEffectStyle(.soft))
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: LiquidGlassScrollEdge(),
           ),
           Positioned(
             left: 0,
@@ -319,10 +328,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               onDestinationSelected: _onNavItemTapped,
               destinations: [
                 FloatingBottomBarItem(
+                  popKind: NavTabPopKind.hop,
                   icon: SvgPicture.asset(
                     'assets/icons/home_16.svg',
-                    width: 20,
-                    height: 20,
+                    width: 22,
+                    height: 22,
                     colorFilter: ColorFilter.mode(
                       inactiveColor,
                       BlendMode.srcIn,
@@ -330,8 +340,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   ),
                   activeIcon: SvgPicture.asset(
                     'assets/icons/home_active_16.svg',
-                    width: 20,
-                    height: 20,
+                    width: 22,
+                    height: 22,
                     colorFilter: ColorFilter.mode(
                       selectedIconColor,
                       BlendMode.srcIn,
@@ -340,41 +350,72 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   label: 'Inicio',
                 ),
                 FloatingBottomBarItem(
+                  popKind: NavTabPopKind.roll,
                   icon: Icon(
                     Icons.sports_soccer_outlined,
-                    size: 21,
+                    size: 23,
                     color: inactiveColor,
                   ),
                   activeIcon: Icon(
                     Icons.sports_soccer_rounded,
-                    size: 21,
+                    size: 23,
                     color: selectedIconColor,
                   ),
                   label: 'Fútbol',
                 ),
                 FloatingBottomBarItem(
+                  popKind: NavTabPopKind.wiggle,
                   icon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 18.5,
+                    size: 19.5,
                     color: inactiveColor,
                   ),
                   activeIcon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 18.5,
+                    size: 19.5,
                     color: selectedIconColor,
                   ),
                   label: 'Radio',
                 ),
                 FloatingBottomBarItem(
-                  icon: const UserAvatar(
-                    size: 23,
-                    showBorder: false,
+                  popKind: NavTabPopKind.hop,
+                  icon: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.white
+                              .withValues(alpha: isDark ? 0.14 : 0.0),
+                          spreadRadius: 1.2,
+                        ),
+                      ],
+                    ),
+                    child: const UserAvatar(
+                      size: 26,
+                      showBorder: false,
+                    ),
                   ),
-                  activeIcon: UserAvatar(
-                    size: 23,
-                    showBorder: true,
-                    borderColor:
-                        isDark ? V5Colors.violet400 : AppTheme.accent(context),
+                  activeIcon: Transform.scale(
+                    scale: 1.06,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isDark ? V5Colors.violet500 : accent)
+                                .withValues(alpha: isDark ? 0.65 : 0.28),
+                            blurRadius: 14,
+                            spreadRadius: 0.5,
+                          ),
+                        ],
+                      ),
+                      child: UserAvatar(
+                        size: 26,
+                        showBorder: true,
+                        borderColor:
+                            isDark ? V5Colors.violet200 : accent,
+                      ),
+                    ),
                   ),
                   label: 'Perfil',
                 ),
