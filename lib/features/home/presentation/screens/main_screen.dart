@@ -42,25 +42,26 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final List<ScrollController> _scrollControllers =
       List.generate(4, (_) => ScrollController());
 
-  List<Widget> get _screens {
+  /// Árbol de pestañas construido una sola vez para evitar recrear los widgets
+  /// (y sus `PrimaryScrollController`) en cada rebuild del Scaffold.
+  late final List<Widget> _screens;
+
+  @override
+  void initState() {
+    super.initState();
     final pages = <Widget>[
       HomeScreen(onNavigateToTab: _onNavItemTapped),
       const FutbolScreen(),
       const RadiosScreen(),
       const ProfileScreen(),
     ];
-    return [
+    _screens = [
       for (var i = 0; i < pages.length; i++)
         PrimaryScrollController(
           controller: _scrollControllers[i],
           child: pages[i],
         ),
     ];
-  }
-
-  @override
-  void initState() {
-    super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.pendingMatchId.addListener(_onPendingMatchNotification);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -128,7 +129,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         debugPrint('⚠️ Error al refrescar datos de fútbol: $e');
       }
     } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       try {
         unawaited(

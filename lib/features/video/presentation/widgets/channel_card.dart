@@ -23,11 +23,14 @@ class ChannelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<FavoritesProvider>(
-      builder: (context, favoritesProvider, child) {
+    // `Selector` evita reconstruir todas las tarjetas de la grilla cuando solo
+    // cambia el estado de favorito de otro canal.
+    return Selector<FavoritesProvider, bool>(
+      selector: (_, favoritesProvider) =>
+          favoritesProvider.isFavorite(channel.id),
+      builder: (context, isFav, child) {
         final isDark = AppTheme.isDark(context);
         final isEvent = channel.type == 'evento' || channel.evento != null;
-        final isFav = favoritesProvider.isFavorite(channel.id);
         final accent = AppTheme.accent(context);
         final danger = AppTheme.danger(context);
 

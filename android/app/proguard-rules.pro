@@ -37,11 +37,8 @@
 -keepattributes JavascriptInterface
 
 ####################################
-# WEBVIEW JAVASCRIPT BRIDGE (YOUTUBE)
+# WEBVIEW JAVASCRIPT BRIDGE
 ####################################
--keepclassmembers class com.example.pivote_studio.YouTubeCleanPlatformView$JsBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }

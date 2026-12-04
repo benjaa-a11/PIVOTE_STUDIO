@@ -25,10 +25,10 @@ class ChannelProvider extends ChangeNotifier {
   List<String> _savedChannelOrder = [];
   Timer? _refreshTimer;
   List<Channel>? _cachedSortedChannels;
+  List<String>? _cachedCategories;
   bool _needsResort = true;
 
   ChannelProvider(ThemeProvider themeProvider) {
-    themeProvider.addListener(_onThemeChanged);
     _isDarkMode = themeProvider.isDarkMode;
     // No consultar Firestore antes de autenticar: las reglas exigen `esActivo()`.
     // `_AuthenticationWrapper` invoca `loadChannelsFromFirestore()` al validar acceso.
@@ -51,6 +51,7 @@ class ChannelProvider extends ChangeNotifier {
     _lastViewed = {};
     _savedChannelOrder = [];
     _cachedSortedChannels = null;
+    _cachedCategories = null;
     _needsResort = true;
     _isLoading = false;
     _isInitialized = false;
@@ -73,27 +74,19 @@ class ChannelProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  void _onThemeChanged() {
-    // Theme change handler
-  }
-
   List<Channel> get channels {
-    List<Channel> channelsToReturn;
-
-    if (_filteredChannels.isEmpty &&
-        _searchQuery.isEmpty &&
-        _selectedCategory == 'Todos') {
-      channelsToReturn = List.from(_getVisibleChannels(_channels));
-    } else {
-      channelsToReturn = List.from(_getVisibleChannels(_filteredChannels));
+    final cached = _cachedSortedChannels;
+    if (!_needsResort && cached != null) {
+      return cached;
     }
 
-    // Use cached sorted results if available and no resort needed
-    if (!_needsResort && _cachedSortedChannels != null) {
-      return _cachedSortedChannels!;
-    }
+    final source = (_filteredChannels.isEmpty &&
+            _searchQuery.isEmpty &&
+            _selectedCategory == 'Todos')
+        ? _channels
+        : _filteredChannels;
 
-    final sorted = _sortChannelsByViewCount(channelsToReturn);
+    final sorted = _sortChannelsByViewCount(_getVisibleChannels(source));
     _cachedSortedChannels = sorted;
     _needsResort = false;
     return sorted;
@@ -131,9 +124,12 @@ class ChannelProvider extends ChangeNotifier {
   bool get isDarkMode => _isDarkMode;
 
   List<String> get categories {
+    final cached = _cachedCategories;
+    if (cached != null) return cached;
     final cats =
         _getVisibleChannels(_channels).map((c) => c.category).toSet().toList();
     cats.insert(0, 'Todos');
+    _cachedCategories = cats;
     return cats;
   }
 
@@ -163,6 +159,7 @@ class ChannelProvider extends ChangeNotifier {
             final data = doc.data() as Map<String, dynamic>;
             return Channel.fromJson(data);
           }).toList();
+          _cachedCategories = null;
           _needsResort = true;
           _applyFilters();
           _isInitialized = true;
@@ -190,21 +187,25 @@ class ChannelProvider extends ChangeNotifier {
           .timeout(const Duration(seconds: 10));
       if (_disposed) return;
 
-      final countsResults = await Future.wait<dynamic>([
-        ViewingHistoryService.getAllViewCounts(),
-        ViewingHistoryService.getAllLastViewed(),
-        ViewingHistoryService.getPersistedChannelOrder(),
-      ]);
-      if (_disposed) return;
+      // Si ya hidratamos métricas locales junto al caché, no volvemos a leerlas.
+      if (!hydratedFromCache) {
+        final countsResults = await Future.wait<dynamic>([
+          ViewingHistoryService.getAllViewCounts(),
+          ViewingHistoryService.getAllLastViewed(),
+          ViewingHistoryService.getPersistedChannelOrder(),
+        ]);
+        if (_disposed) return;
 
-      _viewCounts = countsResults[0] as Map<String, int>;
-      _lastViewed = countsResults[1] as Map<String, int>;
-      _savedChannelOrder = countsResults[2] as List<String>;
+        _viewCounts = countsResults[0] as Map<String, int>;
+        _lastViewed = countsResults[1] as Map<String, int>;
+        _savedChannelOrder = countsResults[2] as List<String>;
+      }
 
       _channels = snapshot.docs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         return Channel.fromJson(data);
       }).toList();
+      _cachedCategories = null;
 
       debugPrint('📺 Canales sincronizados: ${_channels.length}');
 

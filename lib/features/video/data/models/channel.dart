@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:pivote/features/video/data/services/youtube_live_resolver.dart';
-
 class EventCamera {
   final int id;
   final String nombre;
@@ -283,9 +281,6 @@ class Channel {
       if (t == 'flv' || t == 'http-flv' || t == 'httpflv') {
         return StreamType.flv;
       }
-      if (t == 'youtube' || t == 'yt') {
-        return StreamType.youtube;
-      }
     }
 
     // Priority 2: Check if the current stream has DRM keys or is tokenized (always DASH/MPD)
@@ -300,10 +295,8 @@ class Channel {
       return StreamType.dash;
     }
 
-    // Priority 3: Detect from URL extension / YouTube / HLS proxy / FLV patterns
-    if (StreamSource.isYouTubeUrl(url)) {
-      return StreamType.youtube;
-    } else if (url.contains('.mpd')) {
+    // Priority 3: Detect from URL extension / HLS proxy / FLV patterns
+    if (url.contains('.mpd')) {
       return StreamType.dash;
     } else if (StreamSource.isHlsUrl(url)) {
       return StreamType.m3u8;
@@ -1088,21 +1081,10 @@ class StreamSource {
     return isHlsUrl(url);
   }
 
-  /// Devuelve `true` si [rawUrl] corresponde a un enlace/canal/video de YouTube
-  /// (ej. `https://www.youtube.com/@sumaplay/live`, `https://m.youtube.com/@somosazz/live`,
-  /// `https://youtu.be/...`, `@canal`, `youtube:@canal`).
-  static bool isYouTubeUrl(String rawUrl) => YouTubeUrlParser.isYouTubeUrl(rawUrl);
-
   /// Returns true if this is a live/VOD HTTP-FLV stream
   bool get isFlv {
     if (isTokenized || hasDrm) return false;
     return isFlvUrl(url);
-  }
-
-  /// Returns true if this is a YouTube channel live or video URL
-  bool get isYouTube {
-    if (isTokenized || hasDrm) return false;
-    return isYouTubeUrl(url);
   }
 }
 
@@ -1110,7 +1092,6 @@ enum StreamType {
   m3u8, // HLS
   mp4, // MP4 video
   flv, // HTTP-FLV live/VOD
-  youtube, // YouTube Live / Scheduled / VOD
   dash, // DASH (MPD)
   iframe, // Embed/iframe
 }

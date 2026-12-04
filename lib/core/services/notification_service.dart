@@ -98,40 +98,47 @@ class NotificationService {
     try {
       tz_data.initializeTimeZones();
     } catch (_) {}
-    const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-    const iosSettings = DarwinInitializationSettings(
-        requestAlertPermission: true,
-        requestBadgePermission: true,
-        requestSoundPermission: true);
-    const initSettings =
-        InitializationSettings(android: androidSettings, iOS: iosSettings);
-    await _localNotifications.initialize(initSettings,
-        onDidReceiveNotificationResponse: _onNotificationTapped);
-    const androidChannel = AndroidNotificationChannel(_channelId, _channelName,
-        description: _channelDescription,
-        importance: Importance.high,
-        enableVibration: true,
-        playSound: true);
-    const matchChannel = AndroidNotificationChannel(
-        _matchChannelId, _matchChannelName,
-        description: _matchChannelDescription,
-        importance: Importance.high,
-        enableVibration: true,
-        playSound: true);
-    final androidImpl = _localNotifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-    await androidImpl?.createNotificationChannel(androidChannel);
-    await androidImpl?.createNotificationChannel(matchChannel);
-
-    // Arranque en frío desde una notificación de partido
     try {
-      final launch = await _localNotifications.getNotificationAppLaunchDetails();
-      if (launch?.didNotificationLaunchApp == true) {
-        _handlePayload(launch!.notificationResponse?.payload);
-      }
-    } catch (_) {}
+      const androidSettings =
+          AndroidInitializationSettings('@mipmap/ic_launcher');
+      const iosSettings = DarwinInitializationSettings(
+          requestAlertPermission: true,
+          requestBadgePermission: true,
+          requestSoundPermission: true);
+      const initSettings =
+          InitializationSettings(android: androidSettings, iOS: iosSettings);
+      await _localNotifications.initialize(initSettings,
+          onDidReceiveNotificationResponse: _onNotificationTapped);
+      const androidChannel = AndroidNotificationChannel(
+          _channelId, _channelName,
+          description: _channelDescription,
+          importance: Importance.high,
+          enableVibration: true,
+          playSound: true);
+      const matchChannel = AndroidNotificationChannel(
+          _matchChannelId, _matchChannelName,
+          description: _matchChannelDescription,
+          importance: Importance.high,
+          enableVibration: true,
+          playSound: true);
+      final androidImpl = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidImpl?.createNotificationChannel(androidChannel);
+      await androidImpl?.createNotificationChannel(matchChannel);
+
+      // Arranque en frío desde una notificación de partido
+      try {
+        final launch =
+            await _localNotifications.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp == true) {
+          _handlePayload(launch!.notificationResponse?.payload);
+        }
+      } catch (_) {}
+    } catch (e) {
+      _localInitialized = false;
+      debugPrint('❌ Error inicializando notificaciones locales: $e');
+    }
   }
 
   static void _handlePayload(String? payload) {
@@ -279,22 +286,71 @@ class NotificationService {
     _pendingMessages.add(message);
     onMessageReceived?.call(message);
     final notification = message.notification;
-    final android = message.notification?.android;
-    if (notification != null) {
-      await _localNotifications.show(
-          notification.hashCode,
-          notification.title,
-          notification.body,
-          NotificationDetails(
-              android: AndroidNotificationDetails(_channelId, _channelName,
-                  channelDescription: _channelDescription,
-                  importance: Importance.high,
-                  priority: Priority.high,
-                  icon: android?.smallIcon ?? '@mipmap/ic_launcher'),
-              iOS: const DarwinNotificationDetails(
-                  presentAlert: true, presentBadge: true, presentSound: true)),
-          payload: message.data.toString());
-    }
+    final title = notification?.title ?? _dataText(message, 'title');
+    final body = notification?.body ?? _dataText(message, 'body');
+    if (title == null && body == null) return;
+    final android = notification?.android;
+    await _initializeLocalNotifications();
+    await _localNotifications.show(
+        notification?.hashCode ?? message.messageId.hashCode,
+        title,
+        body,
+        NotificationDetails(
+            android: AndroidNotificationDetails(_channelId, _channelName,
+                channelDescription: _channelDescription,
+                importance: Importance.high,
+                priority: Priority.high,
+                icon: android?.smallIcon ?? '@mipmap/ic_launcher'),
+            iOS: const DarwinNotificationDetails(
+                presentAlert: true, presentBadge: true, presentSound: true)),
+        payload: _payloadFor(message));
+  }
+
+  static String? _dataText(RemoteMessage message, String key) {
+    final value = message.data[key];
+    if (value == null) return null;
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static String _payloadFor(RemoteMessage message) {
+    final matchId = _dataText(message, 'matchId') ??
+        _dataText(message, 'match_id') ??
+        _dataText(message, 'partidoId');
+    if (matchId != null) return 'pvt_match:$matchId';
+    return message.data.toString();
+  }
+
+  /// Muestra una notificación local para mensajes de datos recibidos con la
+  /// app en segundo plano o cerrada. Los mensajes con bloque `notification`
+  /// ya son mostrados por el sistema operativo y no se duplican.
+  static Future<void> showBackgroundNotification(RemoteMessage message) async {
+    if (kIsWeb || message.notification != null) return;
+    final title = _dataText(message, 'title');
+    final body = _dataText(message, 'body');
+    if (title == null && body == null) return;
+    await _initializeLocalNotifications();
+    await _localNotifications.show(
+      message.messageId.hashCode,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: _channelDescription,
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      payload: _payloadFor(message),
+    );
   }
 
   static void _handleNotificationTap(RemoteMessage message) {
@@ -371,9 +427,4 @@ class NotificationService {
             iOS: DarwinNotificationDetails(
                 presentAlert: true, presentBadge: true, presentSound: true)));
   }
-}
-
-@pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  debugPrint('🔔 Background message received: ${message.messageId}');
 }

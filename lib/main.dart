@@ -45,6 +45,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (kIsWeb) return;
   try {
     await FirebaseService.initialize();
+    await NotificationService.showBackgroundNotification(message);
     debugPrint('🔔 Background message: ${message.messageId}');
   } catch (e) {
     debugPrint('⚠️ Error in background message handler: $e');

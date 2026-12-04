@@ -535,7 +535,6 @@ void main() {
       final msg = MatchAlertService.composeMessage(
         match: match,
         relation: rel,
-        prefs: restored,
         kickoff: kickoff,
         kind: 'pre',
         untilKickoff: const Duration(minutes: 45),
@@ -544,10 +543,9 @@ void main() {
 
       expect(msg.title, contains('Boca Juniors'));
       expect(msg.body, contains('River Plate'));
-      expect(msg.body, contains('Liga Profesional'));
-      expect(msg.bigText, contains('La Bombonera'));
-      expect(msg.bigText, contains('ESPN Premium'));
-      expect(msg.bigText, contains('equipo favorito'));
+      expect(msg.body, contains('21:00'));
+      expect(msg.bigText, contains('Liga Profesional'));
+      expect(msg.bigText, contains('Hoy 21:00'));
 
       expect(
         MatchAlertService.inQuietHours(
