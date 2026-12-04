@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 
 /// Avatar de usuario unificado con anillo tonal del acento del tema.
@@ -29,23 +28,23 @@ class UserAvatar extends StatefulWidget {
   State<UserAvatar> createState() => _UserAvatarState();
 }
 
-class _UserAvatarState extends State<UserAvatar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+class _UserAvatarState extends State<UserAvatar> {
+  String? _cachedLocalPath;
+  ImageProvider? _cachedLocalProvider;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 10),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+  ImageProvider? _resolveLocalImage(String? localPath) {
+    if (kIsWeb || localPath == null || localPath.isEmpty) {
+      _cachedLocalPath = null;
+      _cachedLocalProvider = null;
+      return null;
+    }
+    if (_cachedLocalPath == localPath) {
+      return _cachedLocalProvider;
+    }
+    _cachedLocalPath = localPath;
+    final file = File(localPath);
+    _cachedLocalProvider = file.existsSync() ? FileImage(file) : null;
+    return _cachedLocalProvider;
   }
 
   String _getInitials(String name, String lastName) {
@@ -74,15 +73,6 @@ class _UserAvatarState extends State<UserAvatar>
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final accent = widget.borderColor ?? AppTheme.accent(context);
-    final reduceAnimations = context.select<ThemeProvider, bool>(
-      (p) => p.reduceAnimations,
-    );
-
-    if (reduceAnimations && _controller.isAnimating) {
-      _controller.stop();
-    } else if (!reduceAnimations && !_controller.isAnimating) {
-      _controller.repeat();
-    }
 
     return Consumer<UserProvider>(
       builder: (context, userProvider, child) {
@@ -90,13 +80,8 @@ class _UserAvatarState extends State<UserAvatar>
         final localPath = userProvider.profileImagePath;
         final photoUrl = user?.photoUrl;
 
-        ImageProvider? imageProvider;
-        if (!kIsWeb && localPath != null && localPath.isNotEmpty) {
-          final file = File(localPath);
-          if (file.existsSync()) {
-            imageProvider = FileImage(file);
-          }
-        } else if (photoUrl != null && photoUrl.isNotEmpty) {
+        ImageProvider? imageProvider = _resolveLocalImage(localPath);
+        if (imageProvider == null && photoUrl != null && photoUrl.isNotEmpty) {
           imageProvider = CachedNetworkImageProvider(photoUrl);
         }
 
@@ -137,30 +122,25 @@ class _UserAvatarState extends State<UserAvatar>
         );
 
         final avatarWidget = widget.showBorder
-            ? AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  final angle = _controller.value * 2 * math.pi;
-                  return Container(
-                    width: widget.size,
-                    height: widget.size,
-                    padding: EdgeInsets.all(ringPadding),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: SweepGradient(
-                        colors: [
-                          accent,
-                          accent.withValues(alpha: isDark ? 0.30 : 0.25),
-                          accent.withValues(alpha: isDark ? 0.72 : 0.65),
-                          accent,
-                        ],
-                        transform: GradientRotation(angle),
-                      ),
+            ? RepaintBoundary(
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  padding: EdgeInsets.all(ringPadding),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: SweepGradient(
+                      colors: [
+                        accent,
+                        accent.withValues(alpha: isDark ? 0.30 : 0.25),
+                        accent.withValues(alpha: isDark ? 0.72 : 0.65),
+                        accent,
+                      ],
+                      transform: const GradientRotation(0.75),
                     ),
-                    child: child,
-                  );
-                },
-                child: innerCircle,
+                  ),
+                  child: innerCircle,
+                ),
               )
             : SizedBox(
                 width: widget.size,

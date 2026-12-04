@@ -411,59 +411,53 @@ class _LiquidGlassIconButtonState extends State<LiquidGlassIconButton>
                   ];
           }
 
-          return Transform.scale(
-            scale: scale,
-            child: Container(
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
+          final card = Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black
+                      .withValues(alpha: isDark ? 0.42 : 0.08),
+                  blurRadius: 14,
+                  spreadRadius: -3,
+                  offset: const Offset(0, 5),
+                ),
+                if (effectiveTint != null)
                   BoxShadow(
-                    color: Colors.black
-                        .withValues(alpha: isDark ? 0.42 : 0.08),
-                    blurRadius: 16,
+                    color: effectiveTint
+                        .withValues(alpha: (isDark ? 0.26 : 0.12) + 0.10 * p),
+                    blurRadius: 14,
                     spreadRadius: -3,
-                    offset: const Offset(0, 6),
                   ),
-                  if (effectiveTint != null)
-                    BoxShadow(
-                      color: effectiveTint
-                          .withValues(alpha: (isDark ? 0.28 : 0.14) + 0.12 * p),
-                      blurRadius: 16,
-                      spreadRadius: -3,
-                    ),
-                ],
-              ),
-              child: ClipOval(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: widget.blurSigma,
-                    sigmaY: widget.blurSigma,
-                  ),
-                  child: CustomPaint(
-                    foregroundPainter: LiquidGlassRimPainter(
-                      isCircle: true,
-                      isDark: isDark,
-                      tintColor: effectiveTint,
-                      pressProgress: p,
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: gradientColors,
-                        ),
-                      ),
-                      child: Center(child: child),
+              ],
+            ),
+            child: ClipOval(
+              child: CustomPaint(
+                foregroundPainter: LiquidGlassRimPainter(
+                  isCircle: true,
+                  isDark: isDark,
+                  tintColor: effectiveTint,
+                  pressProgress: p,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: gradientColors,
                     ),
                   ),
+                  child: Center(child: child),
                 ),
               ),
             ),
           );
+
+          if (p <= 0.001) return card;
+          return Transform.scale(scale: scale, child: card);
         },
         child: iconWidget,
       ),
@@ -620,62 +614,56 @@ class _LiquidGlassPillButtonState extends State<LiquidGlassPillButton>
                   ];
           }
 
-          return Transform.scale(
-            scale: scale,
-            child: Container(
-              height: widget.height,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: [
+          final pillBox = Container(
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black
+                      .withValues(alpha: isDark ? 0.38 : 0.07),
+                  blurRadius: 14,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 5),
+                ),
+                if (effectiveTint != null && widget.active)
                   BoxShadow(
-                    color: Colors.black
-                        .withValues(alpha: isDark ? 0.40 : 0.07),
-                    blurRadius: 16,
+                    color: effectiveTint
+                        .withValues(alpha: (isDark ? 0.24 : 0.12) + 0.10 * p),
+                    blurRadius: 14,
                     spreadRadius: -4,
-                    offset: const Offset(0, 6),
                   ),
-                  if (effectiveTint != null && widget.active)
-                    BoxShadow(
-                      color: effectiveTint
-                          .withValues(alpha: (isDark ? 0.26 : 0.12) + 0.10 * p),
-                      blurRadius: 16,
-                      spreadRadius: -4,
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: CustomPaint(
+                foregroundPainter: LiquidGlassRimPainter(
+                  borderRadius: 999,
+                  isDark: isDark,
+                  tintColor: effectiveTint,
+                  pressProgress: p,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: gradientColors,
                     ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: widget.blurSigma,
-                    sigmaY: widget.blurSigma,
                   ),
-                  child: CustomPaint(
-                    foregroundPainter: LiquidGlassRimPainter(
-                      borderRadius: 999,
-                      isDark: isDark,
-                      tintColor: effectiveTint,
-                      pressProgress: p,
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: radius,
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: gradientColors,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: widget.padding,
-                        child: child,
-                      ),
-                    ),
+                  child: Padding(
+                    padding: widget.padding,
+                    child: child,
                   ),
                 ),
               ),
             ),
           );
+
+          if (p <= 0.001) return pillBox;
+          return Transform.scale(scale: scale, child: pillBox);
         },
         child: widget.child,
       ),
@@ -712,37 +700,18 @@ class LiquidGlassScrollEdge extends StatelessWidget {
         child: SizedBox(
           height: totalHeight,
           width: double.infinity,
-          child: ShaderMask(
-            shaderCallback: (bounds) {
-              return const LinearGradient(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  Colors.black,
-                  Color(0x99000000),
-                  Colors.transparent,
+                  bg.withValues(alpha: isDark ? 0.94 : 0.92),
+                  bg.withValues(alpha: isDark ? 0.62 : 0.58),
+                  bg.withValues(alpha: isDark ? 0.20 : 0.18),
+                  bg.withValues(alpha: 0.0),
                 ],
-                stops: [0.0, 0.42, 1.0],
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.dstIn,
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        bg.withValues(alpha: isDark ? 0.90 : 0.88),
-                        bg.withValues(alpha: isDark ? 0.45 : 0.42),
-                        bg.withValues(alpha: 0.0),
-                      ],
-                      stops: const [0.0, 0.48, 1.0],
-                    ),
-                  ),
-                ),
+                stops: const [0.0, 0.36, 0.72, 1.0],
               ),
             ),
           ),

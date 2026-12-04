@@ -43,6 +43,10 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   bool _showControls = true;
   bool _wasVideoActive = false;
   bool _justSyncedLive = false;
+  bool _lastIsPlaying = false;
+  bool _lastShowRebuffering = false;
+  bool _lastAtLive = false;
+  bool _lastMuted = false;
 
   Timer? _hideTimer;
   Timer? _syncFeedbackTimer;
@@ -83,9 +87,8 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   void _videoListener() {
     if (!mounted) return;
 
-    final isVideoActive = widget.controller.isPlaying ||
-        widget.controller.firstFrameRendered ||
-        widget.controller.isReady;
+    final c = widget.controller;
+    final isVideoActive = c.isPlaying || c.firstFrameRendered || c.isReady;
 
     if (isVideoActive && !_wasVideoActive) {
       _wasVideoActive = true;
@@ -94,7 +97,20 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
       _wasVideoActive = false;
     }
 
-    setState(() {});
+    final showRebuffering =
+        c.isBuffering && (c.isReady || c.firstFrameRendered);
+    final atLive = _isAtLiveEdge;
+
+    if (_lastIsPlaying != c.isPlaying ||
+        _lastShowRebuffering != showRebuffering ||
+        _lastAtLive != atLive ||
+        _lastMuted != c.isMuted) {
+      _lastIsPlaying = c.isPlaying;
+      _lastShowRebuffering = showRebuffering;
+      _lastAtLive = atLive;
+      _lastMuted = c.isMuted;
+      setState(() {});
+    }
   }
 
   @override
@@ -217,6 +233,9 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
               animation: _fadeAnimation,
               builder: (context, _) {
                 final t = _fadeAnimation.value.clamp(0.0, 1.0);
+                if (t <= 0.001 && !_showControls) {
+                  return const SizedBox.shrink();
+                }
                 final reduce =
                     MediaQuery.maybeOf(context)?.disableAnimations ?? false;
                 final edgeShift = reduce ? 0.0 : (1.0 - t) * 6.0;

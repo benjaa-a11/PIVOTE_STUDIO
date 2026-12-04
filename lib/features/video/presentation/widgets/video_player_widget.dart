@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pivote/core/theme/app_colors.dart';
@@ -51,8 +52,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   bool _allServersFailed = false;
   bool _isFailoverInProgress = false;
 
-  Timer? _orientationTimer;
+  Timer? _nativeMountTimer;
   Timer? _serverTimeout;
+  bool _mountNativeSurface = kIsWeb;
   int _lastObservedRetryCount = 0;
   bool _lastVideoVisible = false;
   String? _currentlyObservedSourcePage;
@@ -81,8 +83,23 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onPlayerState);
 
+    // Iniciar resolución de stream inmediatamente en paralelo
     _playCurrentServer();
-    _startOrientationMonitor();
+
+    // En Android diferimos la inflación JNI del PlatformView unos milisegundos tras el
+    // primer frame para que la animación de entrada de PlayerScreen corra a 120 fps sin tirones.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed || !mounted) return;
+        _nativeMountTimer = Timer(const Duration(milliseconds: 55), () {
+          if (!_disposed && mounted && !_mountNativeSurface) {
+            setState(() => _mountNativeSurface = true);
+          }
+        });
+      });
+    } else {
+      _mountNativeSurface = true;
+    }
   }
 
   @override
@@ -123,7 +140,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _currentlyObservedSourcePage = null;
     }
     WidgetsBinding.instance.removeObserver(this);
-    _orientationTimer?.cancel();
+    _nativeMountTimer?.cancel();
     _serverTimeout?.cancel();
     _controller.removeListener(_onPlayerState);
     _controller.dispose();
@@ -497,12 +514,23 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   // ── Fullscreen & Aspect Ratio ─────────────────────────────────────────────
 
-  void _startOrientationMonitor() {
-    _orientationTimer?.cancel();
-    _orientationTimer = Timer.periodic(const Duration(milliseconds: 350), (_) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (landscape != _isFullScreen) {
+      _isFullScreen = landscape;
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (_disposed || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !mounted) return;
       final landscape =
-          MediaQuery.of(context).orientation == Orientation.landscape;
+          MediaQuery.orientationOf(context) == Orientation.landscape;
       if (landscape != _isFullScreen) {
         setState(() => _isFullScreen = landscape);
       }
@@ -579,12 +607,13 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             fit: StackFit.expand,
             children: [
               // 1. Capa de Video Nativo ExoPlayer (GlobalKey fijo para preservar el surface)
-              Positioned.fill(
-                child: PivotePlayerView(
-                  key: _nativeViewKey,
-                  controller: _controller,
+              if (_mountNativeSurface)
+                Positioned.fill(
+                  child: PivotePlayerView(
+                    key: _nativeViewKey,
+                    controller: _controller,
+                  ),
                 ),
-              ),
 
               // 2. Loader limpio inicial (SOLO mientras conecta por primera vez)
               if (!isVideoVisible && !_allServersFailed)

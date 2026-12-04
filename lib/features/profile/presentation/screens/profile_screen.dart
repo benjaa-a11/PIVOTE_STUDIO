@@ -54,19 +54,20 @@ class _ProfileScreenState extends State<ProfileScreen>
   String _cacheSize = '0 B';
   int _historyCount = 0;
   bool _notificationsEnabled = false;
+  Timer? _initDeferTimer;
   Timer? _membershipTicker;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refreshDynamicState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(
-          context.read<UserProvider>().refreshUser().catchError((_) {}),
-        );
-      }
+    // Diferir lecturas de disco/red para no competir con el arranque de MainScreen
+    _initDeferTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      unawaited(_refreshDynamicState());
+      unawaited(
+        context.read<UserProvider>().refreshUser().catchError((_) {}),
+      );
     });
     // Actualización silenciosa periódica del tiempo restante de suscripción
     _membershipTicker = Timer.periodic(const Duration(seconds: 60), (_) {
@@ -87,6 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _initDeferTimer?.cancel();
     _membershipTicker?.cancel();
     super.dispose();
   }

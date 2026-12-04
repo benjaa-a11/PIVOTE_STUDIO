@@ -51,56 +51,65 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _isLoadingGuide = false;
   String? _guideError;
   List<ChannelProgramSlot> _guideSlots = const [];
+  Timer? _postOpenTimer;
+  ChannelProvider? _channelProviderRef;
+  String? _cachedRelatedForId;
+  List<Channel> _cachedRelatedChannels = const [];
+  bool _didChangeSystemOrientation = false;
 
   @override
   void initState() {
     super.initState();
     _currentChannel = widget.channel;
 
-    Future.delayed(Duration.zero, () {
-      if (mounted) {
-        SystemChrome.setPreferredOrientations([
-          DeviceOrientation.portraitUp,
-        ]);
-
-        SystemChrome.setEnabledSystemUIMode(
-          SystemUiMode.manual,
-          overlays: SystemUiOverlay.values,
-        );
-
-        try {
-          unawaited(
-            Provider.of<ChannelProvider>(context, listen: false)
-                .recordView(_currentChannel),
-          );
-          Provider.of<AppActivityService>(context, listen: false)
-              .trackChannelWatch();
-        } catch (e) {
-          debugPrint('Error tracking channel watch: $e');
-        }
+    // Diferir I/O, métricas y EPG hasta que termine la transición de ruta (~220ms)
+    // para que la pantalla del reproductor abra a 120 fps sin tirones.
+    _postOpenTimer = Timer(const Duration(milliseconds: 240), () {
+      if (!mounted) return;
+      try {
+        final cp = _channelProviderRef ?? context.read<ChannelProvider>();
+        unawaited(cp.recordView(_currentChannel, notify: false));
+        context.read<AppActivityService>().trackChannelWatch();
+      } catch (e) {
+        debugPrint('Error tracking channel watch: $e');
+      }
+      if ((_currentChannel.guid ?? '').trim().isNotEmpty) {
+        unawaited(_loadGuide());
       }
     });
+  }
 
-    if ((_currentChannel.guid ?? '').trim().isNotEmpty) {
-      _loadGuide();
-    }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _channelProviderRef ??= Provider.of<ChannelProvider>(context, listen: false);
   }
 
   @override
   void dispose() {
+    _postOpenTimer?.cancel();
     _detailsScrollController.dispose();
 
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    final cp = _channelProviderRef;
+    if (cp != null) {
+      scheduleMicrotask(cp.notifyPendingResort);
+    }
 
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: SystemUiOverlay.values,
-    );
+    final restoreUiMode = _didChangeSystemOrientation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      if (restoreUiMode) {
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: SystemUiOverlay.values,
+        );
+      }
+    });
     super.dispose();
   }
 
@@ -110,7 +119,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     try {
       unawaited(
         Provider.of<ChannelProvider>(context, listen: false)
-            .recordView(channel),
+            .recordView(channel, notify: false),
       );
       unawaited(
         Provider.of<AppActivityService>(context, listen: false)
@@ -124,6 +133,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _selectedCameraId = -1;
       _guideSlots = const [];
       _guideError = null;
+      _cachedRelatedForId = null;
     });
     if (_detailsScrollController.hasClients) {
       unawaited(
@@ -248,6 +258,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _enterFullScreen() {
+    _didChangeSystemOrientation = true;
     HapticFeedback.mediumImpact();
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
@@ -1041,19 +1052,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildRelatedChannelsGrid(BuildContext context, bool isDark) {
-    final channelProvider = context.watch<ChannelProvider>();
-    final allChannels = channelProvider.channels;
+  List<Channel> _resolveRelatedChannels(List<Channel> allChannels) {
+    if (_cachedRelatedForId == _currentChannel.id &&
+        _cachedRelatedChannels.isNotEmpty) {
+      return _cachedRelatedChannels;
+    }
 
-    final related = allChannels
-        .where((c) =>
-            c.id != _currentChannel.id &&
-            c.category.trim().toLowerCase() ==
-                _currentChannel.category.trim().toLowerCase())
-        .toList();
-
+    final targetCat = _currentChannel.category.trim().toLowerCase();
     final List<Channel> fourChannels = [];
-    fourChannels.addAll(related.take(4));
+
+    for (final ch in allChannels) {
+      if (ch.id != _currentChannel.id &&
+          ch.category.trim().toLowerCase() == targetCat) {
+        fourChannels.add(ch);
+        if (fourChannels.length == 4) break;
+      }
+    }
 
     if (fourChannels.length < 4) {
       for (final ch in allChannels) {
@@ -1064,6 +1078,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
     }
+
+    _cachedRelatedForId = _currentChannel.id;
+    _cachedRelatedChannels = fourChannels;
+    return fourChannels;
+  }
+
+  Widget _buildRelatedChannelsGrid(BuildContext context, bool isDark) {
+    final allChannels = context.select<ChannelProvider, List<Channel>>(
+      (cp) => cp.channels,
+    );
+    final fourChannels = _resolveRelatedChannels(allChannels);
 
     if (fourChannels.isEmpty) return const SizedBox.shrink();
 

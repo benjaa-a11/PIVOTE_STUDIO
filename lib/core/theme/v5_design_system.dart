@@ -88,6 +88,9 @@ class V5Colors {
 class V5Typography {
   V5Typography._();
 
+  static final Map<FontWeight, TextStyle> _sansCache = {};
+  static final Map<FontWeight, TextStyle> _monoCache = {};
+
   static TextStyle sans({
     double fontSize = 14,
     FontWeight fontWeight = FontWeight.w400,
@@ -97,9 +100,12 @@ class V5Typography {
     TextDecoration? decoration,
     Color? decorationColor,
   }) {
-    return GoogleFonts.inter(
+    final base = _sansCache.putIfAbsent(
+      fontWeight,
+      () => GoogleFonts.inter(fontWeight: fontWeight),
+    );
+    return base.copyWith(
       fontSize: fontSize,
-      fontWeight: fontWeight,
       color: color,
       letterSpacing: letterSpacing,
       height: height,
@@ -115,13 +121,18 @@ class V5Typography {
     double? letterSpacing,
     double? height,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    final base = _monoCache.putIfAbsent(
+      fontWeight,
+      () => GoogleFonts.jetBrainsMono(
+        fontWeight: fontWeight,
+        fontFeatures: const [ui.FontFeature.tabularFigures()],
+      ),
+    );
+    return base.copyWith(
       fontSize: fontSize,
-      fontWeight: fontWeight,
       color: color,
       letterSpacing: letterSpacing,
       height: height,
-      fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
   }
 }
@@ -162,19 +173,17 @@ class V5StaggeredEntrance extends StatelessWidget {
     final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (disable) return child;
 
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Interval(
-        start.clamp(0.0, 1.0),
-        end.clamp(0.0, 1.0),
-        curve: V5Motion.springOut,
-      ),
+    final interval = Interval(
+      start.clamp(0.0, 1.0),
+      end.clamp(0.0, 1.0),
+      curve: V5Motion.springOut,
     );
 
     return AnimatedBuilder(
-      animation: curved,
+      animation: animation,
       builder: (context, inner) {
-        final t = curved.value.clamp(0.0, 1.0);
+        final t = interval.transform(animation.value.clamp(0.0, 1.0));
+        if (t >= 0.999) return inner!;
         return Opacity(
           opacity: t,
           child: Transform.translate(

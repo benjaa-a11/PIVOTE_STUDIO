@@ -31,20 +31,32 @@ class SearchRadioTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audioManager = context.watch<AudioManager>();
-    final radioProvider = context.watch<RadioProvider>();
     final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
 
-    final isCurrent = audioManager.currentRadio?.id == radio.id;
-    final isPlaying = isCurrent && audioManager.isPlaying;
-    final isLoading = isCurrent && audioManager.isLoading;
+    return RepaintBoundary(
+      child: Selector2<
+          AudioManager,
+          RadioProvider,
+          ({bool isCurrent, bool isPlaying, bool isLoading, bool isFav})>(
+        selector: (_, audioManager, __) {
+          final isCurrent = audioManager.currentRadio?.id == radio.id;
+          return (
+            isCurrent: isCurrent,
+            isPlaying: isCurrent && audioManager.isPlaying,
+            isLoading: isCurrent && audioManager.isLoading,
+            isFav: radio.isFavorite,
+          );
+        },
+        builder: (context, state, _) {
+          final isCurrent = state.isCurrent;
+          final isPlaying = state.isPlaying;
+          final isLoading = state.isLoading;
 
-    return ApplePressable(
-      scaleDownFactor: 0.985,
-      borderRadius: BorderRadius.circular(18),
-      onTap: () => _openPlayer(context),
-      child: AnimatedContainer(
+          return ApplePressable(
+            scaleDownFactor: 0.985,
+            onTap: () => _openPlayer(context),
+            child: AnimatedContainer(
         duration: V5Motion.hover,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         decoration: BoxDecoration(
@@ -180,17 +192,17 @@ class SearchRadioTile extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 unawaited(HapticFeedback.selectionClick());
-                radioProvider.toggleFavorite(radio);
+                context.read<RadioProvider>().toggleFavorite(radio);
               },
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Icon(
-                  radio.isFavorite
+                  state.isFav
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   size: 19,
-                  color: radio.isFavorite
+                  color: state.isFav
                       ? const Color(0xFFFB7185)
                       : AppTheme.textTertiary(context),
                 ),
@@ -237,6 +249,9 @@ class SearchRadioTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+        },
       ),
     );
   }

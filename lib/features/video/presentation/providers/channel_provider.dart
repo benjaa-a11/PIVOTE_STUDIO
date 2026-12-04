@@ -24,7 +24,9 @@ class ChannelProvider extends ChangeNotifier {
   Map<String, int> _lastViewed = {};
   List<String> _savedChannelOrder = [];
   Timer? _refreshTimer;
+  List<Channel>? _cachedVisibleChannels;
   List<Channel>? _cachedSortedChannels;
+  List<Channel>? _cachedAllSortedChannels;
   List<String>? _cachedCategories;
   bool _needsResort = true;
 
@@ -50,7 +52,9 @@ class ChannelProvider extends ChangeNotifier {
     _viewCounts = {};
     _lastViewed = {};
     _savedChannelOrder = [];
+    _cachedVisibleChannels = null;
     _cachedSortedChannels = null;
+    _cachedAllSortedChannels = null;
     _cachedCategories = null;
     _needsResort = true;
     _isLoading = false;
@@ -112,6 +116,7 @@ class ChannelProvider extends ChangeNotifier {
       _viewCounts = results[0] as Map<String, int>;
       _lastViewed = results[1] as Map<String, int>;
       _savedChannelOrder = results[2] as List<String>;
+      _cachedAllSortedChannels = null;
       _needsResort = true;
       _safeNotify();
     } catch (e) {
@@ -159,6 +164,8 @@ class ChannelProvider extends ChangeNotifier {
             final data = doc.data() as Map<String, dynamic>;
             return Channel.fromJson(data);
           }).toList();
+          _cachedVisibleChannels = null;
+          _cachedAllSortedChannels = null;
           _cachedCategories = null;
           _needsResort = true;
           _applyFilters();
@@ -201,10 +208,17 @@ class ChannelProvider extends ChangeNotifier {
         _savedChannelOrder = countsResults[2] as List<String>;
       }
 
-      _channels = snapshot.docs.map((doc) {
+      final freshChannels = snapshot.docs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         return Channel.fromJson(data);
       }).toList();
+
+      final unchangedFromCache =
+          hydratedFromCache && _areChannelListsEquivalent(_channels, freshChannels);
+
+      _channels = freshChannels;
+      _cachedVisibleChannels = null;
+      _cachedAllSortedChannels = null;
       _cachedCategories = null;
 
       debugPrint('📺 Canales sincronizados: ${_channels.length}');
@@ -215,13 +229,42 @@ class ChannelProvider extends ChangeNotifier {
 
       // Pre-cargar logos de canales en background con cola controlada
       _warmUpChannelLogos();
+
+      if (unchangedFromCache) {
+        _isLoading = false;
+        return;
+      }
     } catch (e) {
       debugPrint('❌ ChannelProvider: Error cargando canales: $e');
       _isInitialized = true;
     } finally {
-      _isLoading = false;
-      _safeNotify();
+      if (_isLoading || !hydratedFromCache) {
+        _isLoading = false;
+        _safeNotify();
+      } else {
+        _isLoading = false;
+      }
     }
+  }
+
+  static bool _areChannelListsEquivalent(List<Channel> a, List<Channel> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.name != y.name ||
+          x.category != y.category ||
+          x.isHidden != y.isHidden ||
+          x.streamUrl.length != y.streamUrl.length) {
+        return false;
+      }
+      if (x.streamUrl.isNotEmpty &&
+          x.streamUrl.first.url != y.streamUrl.first.url) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Pre-carga los logos de los primeros canales para arranque rápido
@@ -264,6 +307,7 @@ class ChannelProvider extends ChangeNotifier {
   }
 
   void setDarkMode(bool isDarkMode) {
+    if (_isDarkMode == isDarkMode) return;
     _isDarkMode = isDarkMode;
     _safeNotify();
   }
@@ -294,12 +338,20 @@ class ChannelProvider extends ChangeNotifier {
   }
 
   List<Channel> _getVisibleChannels(List<Channel> channels) {
+    if (identical(channels, _channels)) {
+      return _cachedVisibleChannels ??=
+          _channels.where((channel) => !channel.isHidden).toList();
+    }
     return channels.where((channel) => !channel.isHidden).toList();
   }
 
   List<Channel> get allChannels {
-    final channels = List<Channel>.from(_getVisibleChannels(_channels));
-    return _sortChannelsByViewCount(channels);
+    final cached = _cachedAllSortedChannels;
+    if (cached != null) return cached;
+    final sorted =
+        _sortChannelsByViewCount(List<Channel>.from(_getVisibleChannels(_channels)));
+    _cachedAllSortedChannels = sorted;
+    return sorted;
   }
 
   Future<void> refreshViewCounts() async {
@@ -323,8 +375,8 @@ class ChannelProvider extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<void> recordView(Channel channel) async {
-    // 1. Update local state immediately for UI responsiveness
+  Future<void> recordView(Channel channel, {bool notify = true}) async {
+    // 1. Update local state immediately
     final now = DateTime.now().millisecondsSinceEpoch;
     _viewCounts[channel.id] = (_viewCounts[channel.id] ?? 0) + 1;
     _lastViewed[channel.id] = now;
@@ -332,14 +384,23 @@ class ChannelProvider extends ChangeNotifier {
       viewCounts: _viewCounts,
       lastViewed: _lastViewed,
     );
+    _cachedAllSortedChannels = null;
     _needsResort = true;
-    _safeNotify();
+    if (notify) {
+      _safeNotify();
+    }
 
     // 2. Persist to storage & cloud
     await ViewingHistoryService.trackChannelView(channel.id);
 
     debugPrint(
         '📈 Canal registrado: ${channel.name} (Vistas: ${_viewCounts[channel.id]})');
+  }
+
+  void notifyPendingResort() {
+    if (_needsResort) {
+      _safeNotify();
+    }
   }
 
   void searchChannels(String query) {

@@ -46,6 +46,15 @@ class _SearchScreenState extends State<SearchScreen>
   SearchFilterTab _selectedTab = SearchFilterTab.all;
   List<String> _searchHistory = [];
 
+  // Memoización de resultados para evitar re-evaluar strings en cada frame de animación o foco
+  String? _memoQuery;
+  List<Channel>? _memoChannelSrc;
+  List<Channel> _memoFilteredChannels = const [];
+  List<radio_model.Radio>? _memoRadioSrc;
+  List<radio_model.Radio> _memoFilteredRadios = const [];
+  SoccerData? _memoSoccerSrc;
+  List<SoccerMatch> _memoFilteredMatches = const [];
+
   static const List<({String label, String query, SearchFilterTab? tab})>
       _trendingSuggestions = [
     (label: 'En vivo', query: 'En vivo', tab: SearchFilterTab.soccer),
@@ -260,11 +269,27 @@ class _SearchScreenState extends State<SearchScreen>
     final query = _searchController.text.trim();
     final isSearching = query.isNotEmpty;
 
-    final filteredChannels =
-        _getFilteredChannels(channelProvider.allChannels, query);
-    final filteredRadios = _getFilteredRadios(radioProvider.radios, query);
-    final filteredMatches =
-        _getFilteredMatches(soccerProvider.soccerData, query);
+    final allChannels = channelProvider.allChannels;
+    final allRadios = radioProvider.radios;
+    final soccerData = soccerProvider.soccerData;
+
+    if (_memoQuery != query || !identical(_memoChannelSrc, allChannels)) {
+      _memoChannelSrc = allChannels;
+      _memoFilteredChannels = _getFilteredChannels(allChannels, query);
+    }
+    if (_memoQuery != query || !identical(_memoRadioSrc, allRadios)) {
+      _memoRadioSrc = allRadios;
+      _memoFilteredRadios = _getFilteredRadios(allRadios, query);
+    }
+    if (_memoQuery != query || !identical(_memoSoccerSrc, soccerData)) {
+      _memoSoccerSrc = soccerData;
+      _memoFilteredMatches = _getFilteredMatches(soccerData, query);
+    }
+    _memoQuery = query;
+
+    final filteredChannels = _memoFilteredChannels;
+    final filteredRadios = _memoFilteredRadios;
+    final filteredMatches = _memoFilteredMatches;
 
     final totalCount =
         filteredChannels.length + filteredRadios.length + filteredMatches.length;

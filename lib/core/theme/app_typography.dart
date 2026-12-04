@@ -15,6 +15,26 @@ import 'package:google_fonts/google_fonts.dart';
 class AppFont {
   AppFont._();
 
+  static final Map<FontWeight, TextStyle> _interCache = {};
+  static final Map<FontWeight, TextStyle> _scoreCache = {};
+  static final Map<FontWeight, TextStyle> _monoCache = {};
+
+  static TextStyle _baseInter(FontWeight weight) =>
+      _interCache.putIfAbsent(weight, () => GoogleFonts.inter(fontWeight: weight));
+
+  static TextStyle _baseScore(FontWeight weight) => _scoreCache.putIfAbsent(
+        weight,
+        () => GoogleFonts.bigShouldersDisplay(fontWeight: weight),
+      );
+
+  static TextStyle _baseMono(FontWeight weight) => _monoCache.putIfAbsent(
+        weight,
+        () => GoogleFonts.jetBrainsMono(
+          fontWeight: weight,
+          fontFeatures: const [ui.FontFeature.tabularFigures()],
+        ),
+      );
+
   /// Estilo tipográfico principal unificado (`Inter`) para toda la aplicación.
   static TextStyle primary({
     TextStyle? textStyle,
@@ -37,12 +57,33 @@ class AppFont {
     TextDecorationStyle? decorationStyle,
     double? decorationThickness,
   }) {
-    return GoogleFonts.inter(
-      textStyle: textStyle,
+    if (textStyle != null) {
+      return GoogleFonts.inter(
+        textStyle: textStyle,
+        color: color,
+        backgroundColor: backgroundColor,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        letterSpacing: letterSpacing,
+        wordSpacing: wordSpacing,
+        textBaseline: textBaseline,
+        height: height,
+        locale: locale,
+        foreground: foreground,
+        background: background,
+        shadows: shadows,
+        fontFeatures: fontFeatures,
+        decoration: decoration,
+        decorationColor: decorationColor,
+        decorationStyle: decorationStyle,
+        decorationThickness: decorationThickness,
+      );
+    }
+    return _baseInter(fontWeight ?? FontWeight.w400).copyWith(
       color: color,
       backgroundColor: backgroundColor,
       fontSize: fontSize,
-      fontWeight: fontWeight,
       fontStyle: fontStyle,
       letterSpacing: letterSpacing,
       wordSpacing: wordSpacing,
@@ -126,12 +167,33 @@ class AppFont {
     TextDecorationStyle? decorationStyle,
     double? decorationThickness,
   }) {
-    return GoogleFonts.bigShouldersDisplay(
-      textStyle: textStyle,
+    if (textStyle != null) {
+      return GoogleFonts.bigShouldersDisplay(
+        textStyle: textStyle,
+        color: color,
+        backgroundColor: backgroundColor,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        letterSpacing: letterSpacing,
+        wordSpacing: wordSpacing,
+        textBaseline: textBaseline,
+        height: height,
+        locale: locale,
+        foreground: foreground,
+        background: background,
+        shadows: shadows,
+        fontFeatures: fontFeatures,
+        decoration: decoration,
+        decorationColor: decorationColor,
+        decorationStyle: decorationStyle,
+        decorationThickness: decorationThickness,
+      );
+    }
+    return _baseScore(fontWeight ?? FontWeight.w700).copyWith(
       color: color,
       backgroundColor: backgroundColor,
       fontSize: fontSize,
-      fontWeight: fontWeight,
       fontStyle: fontStyle,
       letterSpacing: letterSpacing,
       wordSpacing: wordSpacing,
@@ -172,12 +234,33 @@ class AppFont {
     TextDecorationStyle? decorationStyle,
     double? decorationThickness,
   }) {
-    return GoogleFonts.jetBrainsMono(
-      textStyle: textStyle,
+    if (textStyle != null) {
+      return GoogleFonts.jetBrainsMono(
+        textStyle: textStyle,
+        color: color,
+        backgroundColor: backgroundColor,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        letterSpacing: letterSpacing,
+        wordSpacing: wordSpacing,
+        textBaseline: textBaseline,
+        height: height,
+        locale: locale,
+        foreground: foreground,
+        background: background,
+        shadows: shadows,
+        fontFeatures: fontFeatures ?? const [ui.FontFeature.tabularFigures()],
+        decoration: decoration,
+        decorationColor: decorationColor,
+        decorationStyle: decorationStyle,
+        decorationThickness: decorationThickness,
+      );
+    }
+    return _baseMono(fontWeight ?? FontWeight.w500).copyWith(
       color: color,
       backgroundColor: backgroundColor,
       fontSize: fontSize,
-      fontWeight: fontWeight,
       fontStyle: fontStyle,
       letterSpacing: letterSpacing,
       wordSpacing: wordSpacing,

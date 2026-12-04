@@ -13,17 +13,31 @@ class CacheManagerService {
   static const String _lastCacheClearKey = 'cache_last_clear';
   static const String _totalCacheClearsKey = 'cache_total_clears';
 
-  /// Get total cache size in bytes
-  static Future<int> getTotalCacheSize() async {
+  static int? _cachedTotalBytes;
+  static DateTime? _cachedTotalAt;
+  static const Duration _sizeCacheTtl = Duration(seconds: 45);
+
+  static void invalidateSizeCache() {
+    _cachedTotalBytes = null;
+    _cachedTotalAt = null;
+  }
+
+  /// Get total cache size in bytes (single directory pass + short memory TTL)
+  static Future<int> getTotalCacheSize({bool forceRefresh = false}) async {
+    if (kIsWeb) return 0;
+    final now = DateTime.now();
+    if (!forceRefresh &&
+        _cachedTotalBytes != null &&
+        _cachedTotalAt != null &&
+        now.difference(_cachedTotalAt!) < _sizeCacheTtl) {
+      return _cachedTotalBytes!;
+    }
     try {
-      int totalSize = 0;
-
-      // Get image cache size
-      totalSize += await getImageCacheSize();
-
-      // Get app cache size
-      totalSize += await getAppCacheSize();
-
+      // `getTemporaryDirectory()` ya contiene `libCachedImageData` y demás subcarpetas,
+      // por lo que una sola pasada recursiva evita escanear los archivos dos veces.
+      final totalSize = await getAppCacheSize();
+      _cachedTotalBytes = totalSize;
+      _cachedTotalAt = DateTime.now();
       return totalSize;
     } catch (e) {
       debugPrint('❌ Error calculating cache size: $e');
@@ -109,6 +123,7 @@ class CacheManagerService {
 
       // Clear memory cache so UI reflects change immediately
       PaintingBinding.instance.imageCache.clear();
+      invalidateSizeCache();
 
       debugPrint('✅ Image cache cleared successfully');
       return true;
@@ -134,6 +149,7 @@ class CacheManagerService {
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
+      invalidateSizeCache();
       debugPrint('✅ App cache cleared successfully');
       return true;
     } catch (e) {

@@ -25,7 +25,8 @@ class ChannelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // `Selector` evita reconstruir todas las tarjetas de la grilla cuando solo
     // cambia el estado de favorito de otro canal.
-    return Selector<FavoritesProvider, bool>(
+    return RepaintBoundary(
+      child: Selector<FavoritesProvider, bool>(
       selector: (_, favoritesProvider) =>
           favoritesProvider.isFavorite(channel.id),
       builder: (context, isFav, child) {
@@ -158,6 +159,7 @@ class ChannelCard extends StatelessWidget {
           ),
         );
       },
+      ),
     );
   }
 
@@ -174,16 +176,7 @@ class ChannelCard extends StatelessWidget {
       imageUrl: logoUrl,
       fit: BoxFit.contain,
       alignment: Alignment.center,
-      filterQuality: FilterQuality.medium,
-      imageBuilder: (context, imageProvider) => Container(
-        decoration: BoxDecoration(
-          image: DecorationImage(
-            image: imageProvider,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-        ),
-      ),
+      filterQuality: FilterQuality.low,
       placeholder: (context, url) => const PivoteShimmer(
         child: PivoteShimmerBone(
           width: 66,
@@ -192,8 +185,8 @@ class ChannelCard extends StatelessWidget {
         ),
       ),
       errorWidget: (context, url, error) => _buildPlaceholder(context),
-      fadeInDuration: const Duration(milliseconds: 200),
-      fadeOutDuration: const Duration(milliseconds: 100),
+      fadeInDuration: const Duration(milliseconds: 140),
+      fadeOutDuration: const Duration(milliseconds: 80),
       memCacheWidth: 200,
       memCacheHeight: 200,
       maxWidthDiskCache: 200,

@@ -204,7 +204,6 @@ class PivoteDiffusedCard extends StatelessWidget {
     if (onTap != null) {
       return ApplePressable(
         scaleDownFactor: 0.972,
-        borderRadius: radius,
         onTap: onTap,
         child: card,
       );

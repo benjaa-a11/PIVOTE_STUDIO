@@ -168,6 +168,9 @@ class _ApplePressableState extends State<ApplePressable>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, child) {
+          if (_controller.value == 0.0) {
+            return child!;
+          }
           final scale = _scaleAnimation.value;
           final opacity = _opacityAnimation.value;
 

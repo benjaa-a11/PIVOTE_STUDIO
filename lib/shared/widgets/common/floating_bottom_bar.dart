@@ -295,9 +295,11 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
     final localX = event.localPosition.dx;
     final idx = _indexAtLocalX(localX, dockWidth);
 
-    setState(() {
-      _pointerX = localX;
-    });
+    if (_pointerX == null || (_pointerX! - localX).abs() > 2.5) {
+      setState(() {
+        _pointerX = localX;
+      });
+    }
 
     if (_downPosition != null &&
         (event.localPosition - _downPosition!).distance > 8.0) {
@@ -384,12 +386,10 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
             ],
           );
 
-    final entranceCurved = CurvedAnimation(
-      parent: _entranceCtrl,
-      curve: const Cubic(0.2, 1.05, 0.3, 1.0),
-    );
+    const entranceCurve = Cubic(0.2, 1.05, 0.3, 1.0);
 
-    return Align(
+    return RepaintBoundary(
+      child: Align(
       alignment: Alignment.bottomCenter,
       heightFactor: 1.0,
       child: Padding(
@@ -397,10 +397,12 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
           bottom: bottomInset > 0 ? bottomInset + 10 : 14,
         ),
         child: AnimatedBuilder(
-          animation: entranceCurved,
+          animation: _entranceCtrl,
           builder: (context, dockChild) {
-            if (_reduceMotion) return dockChild!;
-            final t = entranceCurved.value;
+            if (_reduceMotion || _entranceCtrl.value >= 0.999) {
+              return dockChild!;
+            }
+            final t = entranceCurve.transform(_entranceCtrl.value);
             final opacity = t.clamp(0.0, 1.0);
             final dy = (1.0 - t) * 42.0;
             final scale = 0.92 + (0.08 * t);
@@ -422,7 +424,12 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
             child: MouseRegion(
               onEnter: (_) => setState(() => _isHovering = true),
               onExit: (_) => setState(() => _isHovering = false),
-              onHover: (e) => setState(() => _pointerX = e.localPosition.dx),
+              onHover: (e) {
+                if (_pointerX == null ||
+                    (_pointerX! - e.localPosition.dx).abs() > 3.0) {
+                  setState(() => _pointerX = e.localPosition.dx);
+                }
+              },
               child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) => _handlePointerDown(e, dockWidth),
@@ -531,10 +538,8 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                                           _shineCtrl,
                                         ]),
                                         builder: (context, _) {
-                                          final pressT = CurvedAnimation(
-                                            parent: _pressCtrl,
-                                            curve: Curves.easeOutCubic,
-                                          ).value;
+                                          final pressT = Curves.easeOutCubic
+                                              .transform(_pressCtrl.value);
 
                                           double left;
                                           double width;
@@ -542,18 +547,18 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                                           double jumpScale = 1.0;
 
                                           if (_isMultiJump) {
-                                            final jt = CurvedAnimation(
-                                              parent: _jumpCtrl,
-                                              curve: _jumpCtrl.status ==
-                                                      AnimationStatus.reverse
-                                                  ? Curves.easeIn
-                                                  : const Cubic(
-                                                      0.34,
-                                                      1.45,
-                                                      0.5,
-                                                      1.0,
-                                                    ),
-                                            ).value;
+                                            final jumpCurve = _jumpCtrl
+                                                        .status ==
+                                                    AnimationStatus.reverse
+                                                ? Curves.easeIn
+                                                : const Cubic(
+                                                    0.34,
+                                                    1.45,
+                                                    0.5,
+                                                    1.0,
+                                                  );
+                                            final jt = jumpCurve
+                                                .transform(_jumpCtrl.value);
                                             left = _toIndex * tabW;
                                             width = tabW;
                                             opacity = jt.clamp(0.0, 1.0);
@@ -660,6 +665,7 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -38,7 +38,7 @@ class AboutScreen extends StatelessWidget {
                       width: 82,
                       height: 82,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(19),
                         boxShadow: pal.isDark
                             ? [
                                 BoxShadow(
@@ -50,11 +50,14 @@ class AboutScreen extends StatelessWidget {
                               ]
                             : null,
                       ),
-                      child: SvgPicture.asset(
-                        'assets/logo.svg',
-                        width: 82,
-                        height: 82,
-                        fit: BoxFit.contain,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(19),
+                        child: SvgPicture.asset(
+                          'assets/logo.svg',
+                          width: 82,
+                          height: 82,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),

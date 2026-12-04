@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
@@ -60,26 +61,31 @@ class UnifiedHomeHeader extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 15,
-                      height: 15,
+                    DecoratedBox(
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppTheme.textPrimary(context),
-                          width: 3.0,
-                        ),
                         boxShadow: isDark
                             ? const [
                                 BoxShadow(
-                                  color: Color(0x80A855F7),
-                                  blurRadius: 10,
+                                  color: Color(0x527DD3FA),
+                                  blurRadius: 12,
                                 ),
                               ]
                             : null,
                       ),
+                      child: SvgPicture.asset(
+                        'assets/logo-sin-fondo.svg',
+                        width: 23,
+                        height: 23,
+                        fit: BoxFit.contain,
+                        colorFilter: isDark
+                            ? null
+                            : const ColorFilter.mode(
+                                Color(0xFF0030D8),
+                                BlendMode.srcIn,
+                              ),
+                      ),
                     ),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         'Pivote',
