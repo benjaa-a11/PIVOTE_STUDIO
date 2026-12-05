@@ -8,7 +8,9 @@ class AppRadius {
   static const double xs = 8;
   static const double sm = 12;
   static const double md = 16;
-  static const double card = 16;
+  // Existing channel cards and the pre-existing Material card theme retain
+  // their established 18px shape as an explicit legacy product exception.
+  static const double card = 18;
   static const double lg = 24;
   static const double hero = 24;
   static const double sheet = 24;
