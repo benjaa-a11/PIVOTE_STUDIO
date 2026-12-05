@@ -35,7 +35,7 @@ class AppTheme {
   static const Color darkSuccess = AppColors.darkSuccess;
   static const Color darkSuccessDim = Color(0x2634D399);
   static const Color darkInfo = AppColors.darkInfo;
-  static const Color darkInfoDim = Color(0x26C084FC);
+  static const Color darkInfoDim = Color(0x26A8B8C8);
 
   // Textos modo oscuro
   static const Color darkText = AppColors.darkText;
@@ -57,7 +57,7 @@ class AppTheme {
 
   // Acento modo claro v5.0 (Violeta Profundo #7E22CE)
   static const Color lightAccent = AppColors.lightAccent;
-  static const Color lightAccentDim = Color(0x26CC785C);
+  static const Color lightAccentDim = Color(0x264D6276);
   static const Color lightAccentGlow = Color(0x40CC785C);
 
   // Estados semánticos modo claro
@@ -68,7 +68,7 @@ class AppTheme {
   static const Color lightSuccess = AppColors.lightSuccess;
   static const Color lightSuccessDim = Color(0x1A059669);
   static const Color lightInfo = AppColors.lightInfo;
-  static const Color lightInfoDim = Color(0x26CC785C);
+  static const Color lightInfoDim = Color(0x264D6276);
 
   // Textos modo claro
   static const Color lightText = AppColors.lightText;
