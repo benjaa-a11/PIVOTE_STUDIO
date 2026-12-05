@@ -14,6 +14,8 @@ class AppMotion {
   static const Duration normal = standard;
   static const Duration slow = panel;
 
+  static const double pressScale = 0.97;
+
   static const Curve enter = Curves.easeOutCubic;
   static const Curve exit = Curves.easeInCubic;
   static const Curve easeOut = enter;

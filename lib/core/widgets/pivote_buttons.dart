@@ -24,6 +24,7 @@ class PivotePrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final indicatorColor = Theme.of(context).filledButtonTheme.style?.foregroundColor?.resolve(const <WidgetState>{}) ?? Theme.of(context).colorScheme.onPrimary;
     final button = FilledButton(
       onPressed: loading ? null : onPressed,
       style: FilledButton.styleFrom(
@@ -38,6 +39,7 @@ class PivotePrimaryButton extends StatelessWidget {
         label: label,
         icon: icon,
         loading: loading,
+        indicatorColor: indicatorColor,
       ),
     );
 
@@ -67,6 +69,7 @@ class PivoteSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final indicatorColor = Theme.of(context).outlinedButtonTheme.style?.foregroundColor?.resolve(const <WidgetState>{}) ?? Theme.of(context).colorScheme.onSurface;
     final button = OutlinedButton(
       onPressed: loading ? null : onPressed,
       style: OutlinedButton.styleFrom(
@@ -81,6 +84,7 @@ class PivoteSecondaryButton extends StatelessWidget {
         label: label,
         icon: icon,
         loading: loading,
+        indicatorColor: indicatorColor,
       ),
     );
 
@@ -108,6 +112,7 @@ class PivoteTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final indicatorColor = Theme.of(context).textButtonTheme.style?.foregroundColor?.resolve(const <WidgetState>{}) ?? Theme.of(context).colorScheme.primary;
     return PivotePressScale(
       enabled: onPressed != null && !loading,
       child: TextButton(
@@ -125,6 +130,7 @@ class PivoteTextButton extends StatelessWidget {
           icon: icon,
           loading: loading,
           compact: true,
+          indicatorColor: indicatorColor,
         ),
       ),
     );
@@ -180,19 +186,18 @@ class _PivoteButtonContent extends StatelessWidget {
   final IconData? icon;
   final bool loading;
   final bool compact;
+  final Color indicatorColor;
 
   const _PivoteButtonContent({
     required this.label,
     required this.icon,
     required this.loading,
     this.compact = false,
+    required this.indicatorColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = compact
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onPrimary;
     final gap = compact ? AppSpacing.xxs : AppSpacing.xs;
 
     return Row(
@@ -205,7 +210,7 @@ class _PivoteButtonContent extends StatelessWidget {
             height: AppMetrics.progressIndicatorSize,
             child: CircularProgressIndicator(
               strokeWidth: AppMetrics.progressStrokeWidth,
-              color: color,
+              color: indicatorColor,
             ),
           )
         else if (icon != null)

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pivote/core/theme/app_motion.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_radius.dart';
 import 'package:pivote/core/theme/app_spacing.dart';
 
@@ -27,7 +28,7 @@ class PivoteModalSheet {
       useSafeArea: useSafeArea,
       showDragHandle: showDragHandle,
       backgroundColor: Colors.transparent,
-      barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
+      barrierColor: AppTheme.barrierColor(context),
       shape: shape,
       clipBehavior: Clip.antiAlias,
       builder: (sheetContext) {
@@ -44,13 +45,19 @@ class PivoteModalSheet {
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
           ),
-          child: Material(
-            color: Theme.of(sheetContext).colorScheme.surface,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: content,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: AppMetrics.sheetMaxWidth),
+              child: Material(
+                color: Theme.of(sheetContext).colorScheme.surface,
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: SafeArea(
+                  top: false,
+                  child: content,
+                ),
+              ),
             ),
           ),
         );

@@ -14,7 +14,7 @@ class PivotePressScale extends StatefulWidget {
     super.key,
     required this.child,
     this.enabled = true,
-    this.scale = 0.97,
+    this.scale = AppMotion.pressScale,
   });
 
   @override

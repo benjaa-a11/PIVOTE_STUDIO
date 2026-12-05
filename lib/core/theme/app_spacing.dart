@@ -17,6 +17,7 @@ class AppMetrics {
   static const double stateIconContainer = 64;
   static const double stateIconSize = 28;
   static const double dialogMaxWidth = 480;
+  static const double sheetMaxWidth = 720;
   static const double stateContentMaxWidth = 420;
 }
 
