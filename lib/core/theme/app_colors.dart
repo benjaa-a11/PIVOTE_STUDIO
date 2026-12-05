@@ -35,7 +35,7 @@ class AppColors {
 
   static const Color darkAccent = Color(0xFFD4896E);
   static const Color darkAccentButton = Color(0xFFB5583C);
-  static const Color onDarkAccent = Color(0xFFFFFFFF);
+  static const Color onDarkAccent = Color(0xFF1F1E1D);
 
   // Nombres semánticos y aliases usados por componentes existentes.
   static const Color accent = darkAccent;
