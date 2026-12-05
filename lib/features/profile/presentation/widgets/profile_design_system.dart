@@ -696,8 +696,8 @@ class ProfileSwitch extends StatelessWidget {
                     BoxShadow(
                       color: V5Colors.violet500
                           .withValues(alpha: pal.isDark ? 0.34 : 0.20),
-                      blurRadius: 12,
-                      spreadRadius: -2,
+                      blurRadius: 0,
+                      spreadRadius: 0,
                     ),
                   ]
                 : null,
@@ -768,8 +768,8 @@ class ProfileActionButton extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: V5Colors.white.withValues(alpha: 0.10),
-                  blurRadius: 18,
-                  spreadRadius: -4,
+                  blurRadius: 0,
+                  spreadRadius: 0,
                   offset: const Offset(0, 6),
                 ),
               ]
@@ -943,8 +943,8 @@ class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
                   ? [
                       BoxShadow(
                         color: V5Colors.violet500.withValues(alpha: 0.22),
-                        blurRadius: 16,
-                        spreadRadius: -4,
+                        blurRadius: 0,
+                        spreadRadius: 0,
                       ),
                     ]
                   : null,
@@ -1134,8 +1134,8 @@ Future<T?> showV5ProfileSheet<T>({
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: pal.isDark ? 0.65 : 0.16),
-                    blurRadius: 34,
-                    offset: const Offset(0, -8),
+                    blurRadius: 12,
+                    offset: const Offset(0, -3),
                   ),
                 ],
               ),

@@ -1,10 +1,8 @@
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 
@@ -116,88 +114,26 @@ class PivoteDiffusedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
-    final effectiveGlow = glowColor ?? accent;
+    final accent = glowColor ?? AppTheme.accent(context);
     final radius = BorderRadius.circular(borderRadius);
-
-    final baseAlpha = (isDark ? 0.13 : 0.08) * glowOpacity;
-    final secondAlpha = (isDark ? 0.11 : 0.07) * glowOpacity;
-
     final effectiveBorderColor = borderColor ??
         (highlighted
-            ? effectiveGlow.withValues(alpha: isDark ? 0.45 : 0.36)
+            ? accent.withValues(alpha: isDark ? 0.34 : 0.28)
             : AppTheme.border(context));
 
-    Widget card = Container(
+    final card = Container(
       margin: margin,
       decoration: BoxDecoration(
         color: backgroundColor ?? AppTheme.surface1(context),
         borderRadius: radius,
         border: Border.all(
           color: effectiveBorderColor,
-          width: highlighted ? 1.25 : 1.0,
+          width: highlighted ? 1.15 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: highlighted
-                ? effectiveGlow.withValues(alpha: isDark ? 0.18 : 0.10)
-                : Colors.black.withValues(alpha: isDark ? 0.44 : 0.055),
-            blurRadius: highlighted ? 22 : 18,
-            spreadRadius: -4,
-            offset: const Offset(0, 8),
-          ),
-        ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius - 0.5),
-        child: Stack(
-          children: [
-            if (showGlow)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: glowAlignment,
-                        radius: glowRadius,
-                        colors: [
-                          effectiveGlow.withValues(
-                            alpha: baseAlpha.clamp(0.0, 0.34),
-                          ),
-                          effectiveGlow.withValues(alpha: 0.0),
-                        ],
-                        stops: const [0.0, 0.74],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (showGlow && secondaryGlowColor != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: secondaryGlowAlignment,
-                        radius: glowRadius,
-                        colors: [
-                          secondaryGlowColor!.withValues(
-                            alpha: secondAlpha.clamp(0.0, 0.34),
-                          ),
-                          secondaryGlowColor!.withValues(alpha: 0.0),
-                        ],
-                        stops: const [0.0, 0.74],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: padding ?? EdgeInsets.zero,
-              child: child,
-            ),
-          ],
-        ),
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: child,
       ),
     );
 
@@ -208,7 +144,6 @@ class PivoteDiffusedCard extends StatelessWidget {
         child: card,
       );
     }
-
     return card;
   }
 }
@@ -243,66 +178,22 @@ class PivoteGlassSurface extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
     final radius = borderRadius ?? BorderRadius.circular(AppRadius.xl);
     final baseColor = tintColor ?? AppTheme.surface1(context);
-    final alpha = opacity ?? (isDark ? 0.88 : 0.92);
-    final glow = glowColor ?? AppTheme.accent(context);
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
+        color: baseColor,
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.58 : 0.10),
-            blurRadius: 30,
-            spreadRadius: -6,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        border: showBorder
+            ? Border.all(
+                color: isDark ? AppColors.darkBorder2 : AppColors.lightBorder,
+                width: 1,
+              )
+            : null,
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: Container(
-            decoration: BoxDecoration(
-              color: baseColor.withValues(alpha: alpha),
-              borderRadius: radius,
-              border: showBorder
-                  ? Border.all(
-                      color: isDark
-                          ? AppColors.darkBorder2
-                          : AppColors.lightBorder,
-                      width: 1.0,
-                    )
-                  : null,
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0.0, -1.1),
-                          radius: 1.15,
-                          colors: [
-                            glow.withValues(alpha: isDark ? 0.12 : 0.06),
-                            glow.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.0, 0.72],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: padding ?? EdgeInsets.zero,
-                  child: child,
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: child,
       ),
     );
   }
@@ -347,13 +238,7 @@ class PivoteSectionHeader extends StatelessWidget {
                   ? accent
                   : (isDark ? V5Colors.violet400 : accent),
               borderRadius: BorderRadius.circular(4),
-              boxShadow: [
-                if (isDark || isLive)
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.48),
-                    blurRadius: 8,
-                  ),
-              ],
+              
             ),
           ),
           const SizedBox(width: 10),
