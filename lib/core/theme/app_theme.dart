@@ -248,8 +248,8 @@ class AppTheme {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: darkAccent,
-        foregroundColor: AppColors.onDarkAccent,
+        backgroundColor: AppColors.darkAccentButton,
+        foregroundColor: Colors.white,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
@@ -285,8 +285,8 @@ class AppTheme {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: darkAccent,
-        foregroundColor: AppColors.onDarkAccent,
+        backgroundColor: AppColors.darkAccentButton,
+        foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
         animationDuration: const Duration(milliseconds: 180),
@@ -477,8 +477,8 @@ class AppTheme {
       trackHeight: 3,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: darkAccent,
-      foregroundColor: AppColors.onDarkAccent,
+      backgroundColor: AppColors.darkAccentButton,
+      foregroundColor: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -607,8 +607,8 @@ class AppTheme {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: lightAccent,
-        foregroundColor: AppColors.onLightAccent,
+        backgroundColor: AppColors.lightAccentButton,
+        foregroundColor: Colors.white,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
@@ -644,8 +644,8 @@ class AppTheme {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: lightAccent,
-        foregroundColor: AppColors.onLightAccent,
+        backgroundColor: AppColors.lightAccentButton,
+        foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
         animationDuration: const Duration(milliseconds: 180),
@@ -837,8 +837,8 @@ class AppTheme {
       trackHeight: 3,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: lightAccent,
-      foregroundColor: AppColors.onLightAccent,
+      backgroundColor: AppColors.lightAccentButton,
+      foregroundColor: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
