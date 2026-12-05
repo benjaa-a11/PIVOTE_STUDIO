@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:pivote/core/theme/app_colors.dart';
-import 'package:pivote/core/theme/app_motion.dart';
-import 'package:pivote/core/theme/app_radius.dart';
-import 'package:pivote/core/theme/app_spacing.dart';
 
 export 'package:pivote/core/theme/app_motion.dart';
 export 'package:pivote/core/theme/app_radius.dart';
