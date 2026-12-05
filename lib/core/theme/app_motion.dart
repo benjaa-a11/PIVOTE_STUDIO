@@ -9,8 +9,18 @@ class AppMotion {
   static const Duration standard = Duration(milliseconds: 200);
   static const Duration panel = Duration(milliseconds: 320);
 
+  // Aliases temporales para pantallas aún no migradas.
+  static const Duration fast = micro;
+  static const Duration normal = standard;
+  static const Duration slow = panel;
+
   static const Curve enter = Curves.easeOutCubic;
   static const Curve exit = Curves.easeInCubic;
+  static const Curve easeOut = enter;
+  static const Curve easeInOut = Curves.easeInOutCubic;
+  static const Curve curveOut = enter;
+  static const Curve springSnappy = enter;
+  static const Curve springBouncy = enter;
 
   static Duration duration(
     BuildContext context,
