@@ -47,8 +47,8 @@ class AppFont {
       shadows: shadows,
       fontFeatures: fontFeatures,
       fontVariations: fontVariations ?? [
-        ui.FontVariation('wght', (fontWeight ?? FontWeight.w400).value.toDouble()),
-        if (family == 'Inter') ui.FontVariation('opsz', fontSize ?? 14),
+        ui.FontVariation('wght', (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w400).value.toDouble()),
+        if (family == 'Inter') ui.FontVariation('opsz', fontSize ?? textStyle?.fontSize ?? 14),
       ],
       decoration: decoration,
       decorationColor: decorationColor,
@@ -75,7 +75,7 @@ class AppFont {
       letterSpacing: letterSpacing,
       height: height,
       fontVariations: [
-        ui.FontVariation('wght', (fontWeight ?? FontWeight.w500).value.toDouble()),
+        ui.FontVariation('wght', (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w500).value.toDouble()),
       ],
     ).merge(textStyle);
   }
