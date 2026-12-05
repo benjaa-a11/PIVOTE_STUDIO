@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Escala única de espaciado. Todos los valores son múltiplos de 4.
 /// Shared component dimensions. Heights are also the minimum interactive
 /// targets used by the component library.
 class AppMetrics {
@@ -21,6 +20,8 @@ class AppMetrics {
   static const double stateContentMaxWidth = 420;
 }
 
+/// Spacing scale used throughout screens and shared components.
+/// All spacing values are multiples of four.
 class AppSpacing {
   AppSpacing._();
 

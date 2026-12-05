@@ -163,7 +163,7 @@ class PivoteCircularIconButton extends StatelessWidget {
           minimumSize: const Size.square(AppMetrics.circularIconButtonSize),
           fixedSize: const Size.square(AppMetrics.circularIconButtonSize),
           padding: EdgeInsets.zero,
-          foregroundColor: selected ? colors.primary : foreground,
+          foregroundColor: selected ? colors.onPrimaryContainer : foreground,
           backgroundColor: selected
               ? colors.primaryContainer
               : colors.surfaceContainerHighest,
