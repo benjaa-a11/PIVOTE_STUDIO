@@ -254,7 +254,7 @@ class AppTheme {
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -272,7 +272,7 @@ class AppTheme {
         side: const BorderSide(color: darkBorder2),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -290,7 +290,7 @@ class AppTheme {
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -306,7 +306,7 @@ class AppTheme {
         foregroundColor: darkAccent,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(44, 44),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
@@ -614,7 +614,7 @@ class AppTheme {
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -632,7 +632,7 @@ class AppTheme {
         side: const BorderSide(color: lightBorder2),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -650,7 +650,7 @@ class AppTheme {
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -666,7 +666,7 @@ class AppTheme {
         foregroundColor: AppColors.lightAccentText,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(44, 44),
-        animationDuration: const Duration(milliseconds: 180),
+        animationDuration: AppMotion.standard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
