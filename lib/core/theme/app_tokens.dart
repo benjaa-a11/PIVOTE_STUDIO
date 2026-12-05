@@ -60,10 +60,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.06),
-        blurRadius: 20,
-        spreadRadius: -4,
-        offset: const Offset(0, 8),
+        color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.025),
+        blurRadius: 8,
+        spreadRadius: -3,
+        offset: const Offset(0, 2),
       ),
     ];
   }
@@ -73,10 +73,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.12),
-        blurRadius: 28,
-        spreadRadius: -6,
-        offset: const Offset(0, 12),
+        color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.04),
+        blurRadius: 12,
+        spreadRadius: -4,
+        offset: const Offset(0, 4),
       ),
     ];
   }
@@ -86,10 +86,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.60 : 0.10),
-        blurRadius: 34,
-        spreadRadius: -10,
-        offset: const Offset(0, 10),
+        color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.035),
+        blurRadius: 16,
+        spreadRadius: -6,
+        offset: const Offset(0, 4),
       ),
     ];
   }
@@ -115,15 +115,15 @@ class AppShadows {
     return [
       BoxShadow(
         color: Colors.black
-            .withValues(alpha: isDark ? 0.25 * elevation : 0.045 * elevation),
-        blurRadius: 18 * elevation,
+            .withValues(alpha: isDark ? 0.12 * elevation : 0.025 * elevation),
+        blurRadius: 8 * elevation,
         spreadRadius: 0,
-        offset: Offset(0, 4 * elevation),
+        offset: Offset(0, elevation),
       ),
       BoxShadow(
         color: Colors.black
-            .withValues(alpha: isDark ? 0.14 * elevation : 0.025 * elevation),
-        blurRadius: 6 * elevation,
+            .withValues(alpha: isDark ? 0.07 * elevation : 0.015 * elevation),
+        blurRadius: 4 * elevation,
         spreadRadius: -2 * elevation,
         offset: Offset(0, 2 * elevation),
       ),
@@ -265,16 +265,16 @@ class AppResponsive {
   /// Padding horizontal adaptativo para pantallas.
   static EdgeInsets screenHorizontalPadding(BuildContext context) {
     final w = widthOf(context);
-    if (w >= 900) return const EdgeInsets.symmetric(horizontal: 28);
-    if (w >= 600) return const EdgeInsets.symmetric(horizontal: 20);
+    if (w >= 900) return const EdgeInsets.symmetric(horizontal: 24);
+    if (w >= 600) return const EdgeInsets.symmetric(horizontal: 24);
     return const EdgeInsets.symmetric(horizontal: 16);
   }
 
   /// Valor numérico double del padding horizontal adaptativo.
   static double horizontalPadding(BuildContext context) {
     final w = widthOf(context);
-    if (w >= 900) return 28.0;
-    if (w >= 600) return 20.0;
+    if (w >= 900) return 24.0;
+    if (w >= 600) return 24.0;
     return 16.0;
   }
 
