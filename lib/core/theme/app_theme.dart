@@ -8,8 +8,7 @@ export 'package:pivote/core/theme/app_typography.dart';
 
 /// Sistema de temas centralizado de Pivote (Modo Oscuro y Modo Claro).
 ///
-/// Centraliza la paleta cromática, la tipografía única (`Space Grotesk` +
-/// `Big Shoulders Display` para marcadores), radios de borde, botones,
+/// Centraliza la paleta cálida, la tipografía editorial Lora + Inter, radios de borde, botones,
 /// inputs, tarjetas, diálogos, hojas inferiores y componentes interactivos.
 class AppTheme {
   AppTheme._();
@@ -25,8 +24,8 @@ class AppTheme {
 
   // Acento principal modo oscuro v5.0 (Violeta Eléctrico #A855F7)
   static const Color darkAccent = AppColors.darkAccent;
-  static const Color darkAccentDim = Color(0x24A855F7);
-  static const Color darkAccentGlow = Color(0x4DA855F7);
+  static const Color darkAccentDim = Color(0x26D4896E);
+  static const Color darkAccentGlow = Color(0x40D4896E);
 
   // Estados semánticos modo oscuro
   static const Color darkDanger = AppColors.darkDanger;
@@ -58,8 +57,8 @@ class AppTheme {
 
   // Acento modo claro v5.0 (Violeta Profundo #7E22CE)
   static const Color lightAccent = AppColors.lightAccent;
-  static const Color lightAccentDim = Color(0x1A7E22CE);
-  static const Color lightAccentGlow = Color(0x337E22CE);
+  static const Color lightAccentDim = Color(0x26CC785C);
+  static const Color lightAccentGlow = Color(0x40CC785C);
 
   // Estados semánticos modo claro
   static const Color lightDanger = AppColors.lightDanger;
@@ -69,7 +68,7 @@ class AppTheme {
   static const Color lightSuccess = AppColors.lightSuccess;
   static const Color lightSuccessDim = Color(0x1A059669);
   static const Color lightInfo = AppColors.lightInfo;
-  static const Color lightInfoDim = Color(0x1A7E22CE);
+  static const Color lightInfoDim = Color(0x26CC785C);
 
   // Textos modo claro
   static const Color lightText = AppColors.lightText;
