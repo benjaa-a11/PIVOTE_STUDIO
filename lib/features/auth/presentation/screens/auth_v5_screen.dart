@@ -16,7 +16,7 @@ enum AuthV5Mode { login, signup }
 /// Escenario unificado de Autenticación **Pivote v5.0** (Iniciar sesión y Crear cuenta).
 ///
 /// Combina:
-/// - Atmósfera extendida violeta sobre obsidiana pura (`RepaintBoundary` a 120 fps).
+/// - Atmósfera coral cálida sobre carbón profundo (`RepaintBoundary` a 120 fps).
 /// - Coreografía escalonada de entrada y transición direccional espacial entre
 ///   `Iniciar sesión` y `Crear cuenta`.
 /// - Adaptación fluida al teclado móvil sin desbordes en ninguna resolución.
@@ -851,7 +851,7 @@ class _AuthV5ScreenState extends State<AuthV5Screen>
                         ),
                         child: Align(
                           // En Login sin teclado abierto, un ligero centro óptico (-0.08)
-                          // luce mucho más armónico con el halo violeta superior.
+                          // luce mucho más armónico con el halo coral superior.
                           alignment: keyboardOpen
                               ? Alignment.topCenter
                               : (_mode == AuthV5Mode.login

@@ -284,7 +284,7 @@ class _ThemePreviewOption extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(4),
                       color: mode == ThemeMode.dark
-                          ? const Color(0xFF232331)
+                          ? V5Colors.sheetSurface
                           : AppColors.lightBorder2,
                     ),
                   ),
@@ -298,7 +298,7 @@ class _ThemePreviewOption extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       color: mode == ThemeMode.dark
-                          ? const Color(0xFF12121B)
+                          ? V5Colors.obsidian
                           : AppColors.lightBg1,
                       border: Border.all(
                         color: mode == ThemeMode.dark
