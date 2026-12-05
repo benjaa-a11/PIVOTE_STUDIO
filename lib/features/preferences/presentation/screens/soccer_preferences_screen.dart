@@ -292,7 +292,7 @@ class _SoccerPreferencesScreenState extends State<SoccerPreferencesScreen>
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color(0xCC12121A)
+                          ? V5Colors.obsidian.withValues(alpha: 0.92)
                           : AppTheme.surface1(context),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
@@ -647,7 +647,7 @@ class _V5MainClubHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C13) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: hasTeam
@@ -662,7 +662,7 @@ class _V5MainClubHero extends StatelessWidget {
                 radius: 1.55,
                 colors: [
                   V5Colors.violet600.withValues(alpha: hasTeam ? 0.26 : 0.14),
-                  const Color(0xFF0C0C13),
+                  V5Colors.obsidian,
                 ],
               )
             : null,
@@ -678,7 +678,7 @@ class _V5MainClubHero extends StatelessWidget {
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF161622)
+                      ? V5Colors.sheetSurface
                       : AppTheme.surface2(context),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
@@ -849,7 +849,7 @@ class _V5NationalTeamCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -1004,7 +1004,7 @@ class _V5EntitiesCollectionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -1025,7 +1025,7 @@ class _V5EntitiesCollectionCard extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF151520)
+                        ? V5Colors.sheetSurface
                         : AppTheme.surface2(context),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
@@ -1111,7 +1111,7 @@ class _V5FollowedEntityTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF13131C) : AppTheme.surface2(context),
+        color: isDark ? V5Colors.sheetSurface : AppTheme.surface2(context),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isDark
@@ -1127,7 +1127,7 @@ class _V5FollowedEntityTile extends StatelessWidget {
             padding: const EdgeInsets.all(5.5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1B1B27) : Colors.white,
+              color: isDark ? V5Colors.sheetSurface : Colors.white,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: isDark
@@ -1226,7 +1226,7 @@ class _V5AlertDiagnosticCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: active
@@ -1440,7 +1440,7 @@ class _V5AlertConfigCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -1562,7 +1562,7 @@ class _V5AlertConfigCard extends StatelessWidget {
                                   ? V5Colors.white
                                   : AppTheme.accent(context))
                               : (isDark
-                                  ? const Color(0xFF151520)
+                                  ? V5Colors.sheetSurface
                                   : AppTheme.surface2(context)),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
@@ -1608,7 +1608,7 @@ class _V5AlertConfigCard extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF151520)
+                        ? V5Colors.sheetSurface
                         : AppTheme.surface2(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -1669,7 +1669,7 @@ class _V5UpcomingAlertsCard extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+          color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isDark
@@ -1685,7 +1685,7 @@ class _V5UpcomingAlertsCard extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF151520)
+                    ? V5Colors.sheetSurface
                     : AppTheme.surface2(context),
                 borderRadius: BorderRadius.circular(11),
               ),
@@ -1714,7 +1714,7 @@ class _V5UpcomingAlertsCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0C0C12) : AppTheme.surface1(context),
+        color: isDark ? V5Colors.obsidian : AppTheme.surface1(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -1744,7 +1744,7 @@ class _V5UpcomingAlertsCard extends StatelessWidget {
                       color: alerts[i].kind == 'pre'
                           ? V5Colors.violet500.withValues(alpha: 0.16)
                           : (isDark
-                              ? const Color(0xFF151520)
+                              ? V5Colors.sheetSurface
                               : AppTheme.surface2(context)),
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -1824,7 +1824,7 @@ class _V5ToggleSwitch extends StatelessWidget {
           color: value
               ? V5Colors.violet600
               : (isDark
-                  ? const Color(0xFF1D1D28)
+                  ? V5Colors.sheetSurface
                   : AppColors.lightBorder2),
           border: Border.all(
             color: value
@@ -1937,7 +1937,7 @@ class _V5SecondaryButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: isDark
-              ? const Color(0xFF14141E)
+              ? V5Colors.sheetSurface
               : AppTheme.surface2(context),
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
