@@ -99,3 +99,11 @@ flutter:
     - assets/
     - assets/icons/
     - assets/icons/player/
+    - assets/fonts/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora-Variable.ttf
