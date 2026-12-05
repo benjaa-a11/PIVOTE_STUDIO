@@ -42,8 +42,7 @@ class AboutScreen extends StatelessWidget {
                         boxShadow: pal.isDark
                             ? [
                                 BoxShadow(
-                                  color: const Color(0xFF2C5BEE)
-                                      .withValues(alpha: 0.36),
+                                  color: pal.accent.withValues(alpha: 0.24),
                                   blurRadius: 26,
                                   spreadRadius: -4,
                                 ),

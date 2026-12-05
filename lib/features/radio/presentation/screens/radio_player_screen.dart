@@ -449,7 +449,7 @@ class _CleanRadioArtwork extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF13131C) : AppTheme.surface2(context),
+          color: isDark ? V5Colors.obsidian : AppTheme.surface2(context),
           borderRadius: BorderRadius.circular(cornerRadius),
         ),
         child: _RadioStudioIcon(
@@ -462,8 +462,8 @@ class _CleanRadioArtwork extends StatelessWidget {
 
     return AnimatedScale(
       scale: isPlaying ? 1.0 : 0.91,
-      duration: const Duration(milliseconds: 420),
-      curve: AppAnimations.appleSpringBouncy,
+      duration: AppMotion.standard,
+      curve: AppMotion.enter,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 360),
         curve: V5Motion.springOut,
