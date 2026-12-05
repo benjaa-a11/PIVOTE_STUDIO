@@ -356,7 +356,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0E0E14) : AppTheme.surface1(context),
+          color: isDark ? V5Colors.canvas : AppTheme.surface1(context),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isDark
@@ -378,7 +378,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               width: 62,
               height: 62,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF15151E) : Colors.white,
+                color: isDark ? V5Colors.obsidian : Colors.white,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isDark
@@ -474,7 +474,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? const Color(0xFF171721)
+                                ? V5Colors.sheetSurface
                                 : AppTheme.surface2(context),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
@@ -723,7 +723,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0E0E14) : AppTheme.cardSurface(context),
+        color: isDark ? V5Colors.canvas : AppTheme.cardSurface(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -795,7 +795,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       color: isNow
                           ? V5Colors.violet600
                           : (isDark
-                              ? const Color(0xFF161621)
+                              ? V5Colors.sheetSurface
                               : primaryColor.withValues(alpha: 0.10)),
                       borderRadius: BorderRadius.circular(7),
                       border: isNow
@@ -988,7 +988,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           color: isSelected
               ? dominantColor.withValues(alpha: 0.15)
               : (isDark
-                  ? const Color(0xFF0E0E14)
+                  ? V5Colors.canvas
                   : AppTheme.cardSurface(context)),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
