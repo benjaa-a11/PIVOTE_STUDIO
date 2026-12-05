@@ -7,7 +7,7 @@ class AppColors {
 
   // Claro: crema, tinta y coral.
   static const Color lightBg = Color(0xFFFAF9F5);
-  static const Color lightBg1 = Color(0xFFFAF9F5);
+  static const Color lightBg1 = Color(0xFFF0EEE6);
   static const Color lightBg2 = Color(0xFFF0EEE6);
   static const Color lightBg3 = Color(0xFFE8E6DC);
   static const Color lightBg4 = Color(0xFFE0DED4);
@@ -19,6 +19,7 @@ class AppColors {
 
   static const Color lightAccent = Color(0xFFCC785C);
   static const Color lightAccentButton = Color(0xFFB5583C);
+  static const Color lightAccentText = Color(0xFFA64F38);
   static const Color onLightAccent = Color(0xFF141413);
 
   // Oscuro: carbón cálido, nunca negro puro.
@@ -60,7 +61,7 @@ class AppColors {
   static const Color glassBorder = Color(0x1CFFFFFF);
   static const Color glassBorderSubtle = Color(0x12FFFFFF);
   static const Color glassPanel = Color(0xE02B2A27);
-  static const Color lightGlassPanel = Color(0xEBFAF9F5);
+  static const Color lightGlassPanel = Color(0xEBF0EEE6);
 
   static const Color live = Color(0xFFB3261E);
   static const Color liveTint = Color(0xFFFF8A80);
