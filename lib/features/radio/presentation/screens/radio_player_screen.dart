@@ -462,7 +462,9 @@ class _CleanRadioArtwork extends StatelessWidget {
 
     return AnimatedScale(
       scale: isPlaying ? 1.0 : 0.91,
-      duration: V5Motion.viewSwitch,
+      duration: MediaQuery.of(context).disableAnimations
+          ? Duration.zero
+          : V5Motion.viewSwitch,
       curve: V5Motion.springOut,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 360),

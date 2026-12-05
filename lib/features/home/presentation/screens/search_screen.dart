@@ -43,6 +43,7 @@ class _SearchScreenState extends State<SearchScreen>
   late final Animation<double> _headerFade;
   late final Animation<Offset> _headerSlide;
   Timer? _debounceTimer;
+  bool _reduceMotion = false;
 
   SearchFilterTab _selectedTab = SearchFilterTab.all;
   List<String> _searchHistory = [];
@@ -131,6 +132,22 @@ class _SearchScreenState extends State<SearchScreen>
     _searchFocusNode.addListener(() {
       if (mounted) setState(() {});
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    if (reduceMotion != _reduceMotion) {
+      _reduceMotion = reduceMotion;
+      if (reduceMotion) {
+        _entranceController.value = 1;
+      } else {
+        _entranceController
+          ..value = 0
+          ..forward();
+      }
+    }
   }
 
   Future<void> _loadHistory() async {
