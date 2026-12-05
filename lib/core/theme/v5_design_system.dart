@@ -59,7 +59,7 @@ class V5Colors {
   static const Color violet950 = Color(0xFF3B2922);
 
   static const Color focusBorder = Color(0xCCB5583C); // ~80%
-  static const Color focusRing = Color(0x36A855F7); // ~21%
+  static const Color focusRing = Color(0x36D4896E); // ~21%
 
   // ── Estados semánticos (Esmeralda, Coral, Ámbar) ───────────────────────────
   static const Color emerald300 = Color(0xFF6EE7B7);
@@ -78,9 +78,9 @@ class V5Colors {
   static const Color amber400 = Color(0xFFFBBF24);
 
   // ── Botón primario CTA de alto contraste ───────────────────────────────────
-  static const Color ctaBg = Color(0xFFFAF9F5);
-  static const Color ctaBgHover = Color(0xFFEAEAEF);
-  static const Color ctaText = Color(0xFF050507);
+  static const Color ctaBg = Color(0xFFB5583C);
+  static const Color ctaBgHover = Color(0xFFA64F38);
+  static const Color ctaText = Color(0xFFFFFFFF);
 }
 
 /// Tipografías oficiales de Pivote v5.0:
@@ -1347,7 +1347,7 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                     borderRadius: BorderRadius.circular(999),
                     boxShadow: [
                       const BoxShadow(
-                        color: Color(0xB8000000),
+                        color: Color(0xB81F1E1D),
                         blurRadius: 36,
                         spreadRadius: -4,
                         offset: Offset(0, 14),
