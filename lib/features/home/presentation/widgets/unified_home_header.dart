@@ -64,7 +64,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         boxShadow: isDark
-                            ? const [
+                            ? [
                                 BoxShadow(
                                   color: AppTheme.accent(context).withValues(alpha: 0.24),
                                   blurRadius: 12,
