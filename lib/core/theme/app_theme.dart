@@ -150,7 +150,7 @@ class AppTheme {
     colorScheme: const ColorScheme.dark(
       primary: darkAccent,
       onPrimary: AppColors.onDarkAccent,
-      secondary: darkSuccess,
+      secondary: darkAccent,
       onSecondary: darkBg,
       surface: darkBg1,
       onSurface: darkText,
@@ -509,8 +509,8 @@ class AppTheme {
     colorScheme: const ColorScheme.light(
       primary: lightAccent,
       onPrimary: AppColors.onLightAccent,
-      secondary: lightSuccess,
-      onSecondary: Colors.white,
+      secondary: lightAccent,
+      onSecondary: AppColors.onLightAccent,
       surface: lightBg1,
       onSurface: lightText,
       error: lightDanger,
