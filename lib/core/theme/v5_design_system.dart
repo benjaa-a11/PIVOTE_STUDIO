@@ -5,7 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:pivote/core/theme/app_motion.dart';
+import 'package:pivote/core/theme/app_typography.dart';
 
 /// Sistema de Diseño Escalable — **Pivote v5.0**.
 ///
@@ -16,16 +17,16 @@ class V5Colors {
   V5Colors._();
 
   // ── Lienzos y superficies oscuras (Obsidiana pura) ─────────────────────────
-  static const Color canvas = Color(0xFF000000);
-  static const Color obsidian = Color(0xFF050505);
-  static const Color modalBg = Color(0xFF0C0C10);
-  static const Color sheetSurface = Color(0xFF121217);
-  static const Color sheetElevated = Color(0xFF17171E);
+  static const Color canvas = Color(0xFF1F1E1D);
+  static const Color obsidian = Color(0xFF2B2A27);
+  static const Color modalBg = Color(0xFF2B2A27);
+  static const Color sheetSurface = Color(0xFF34322E);
+  static const Color sheetElevated = Color(0xFF3A3935);
   static const Color toastBg = Color(0xF2141419); // ~95%
-  static const Color fieldBg = Color(0xFF111115);
-  static const Color fieldHover = Color(0xFF16161B);
-  static const Color fieldFocus = Color(0xFF14141A);
-  static const Color checkboxHoverBg = Color(0xFF18181F);
+  static const Color fieldBg = Color(0xFF2B2A27);
+  static const Color fieldHover = Color(0xFF34322E);
+  static const Color fieldFocus = Color(0xFF34322E);
+  static const Color checkboxHoverBg = Color(0xFF3A3935);
 
   // ── Bordes translúcidos de precisión ───────────────────────────────────────
   static const Color fieldBorder = Color(0x18FFFFFF); // ~9.5%
@@ -36,28 +37,28 @@ class V5Colors {
   static const Color checkboxBorder = Color(0x33FFFFFF); // ~20%
 
   // ── Jerarquía tipográfica sobre oscuro ─────────────────────────────────────
-  static const Color white = Color(0xFFFFFFFF);
-  static const Color textLabel = Color(0xF2FFFFFF); // white/95
-  static const Color textSubtitle = Color(0xBAFFFFFF); // white/73
-  static const Color textModalBody = Color(0xFFB8B8C3);
-  static const Color textCheckbox = Color(0xFFA5A5B0);
-  static const Color textMuted = Color(0xFF8E8E98);
-  static const Color placeholder = Color(0xFF63636E);
-  static const Color placeholderMono = Color(0xFF5A5A68);
-  static const Color dotInactive = Color(0xFF52525B);
+  static const Color white = Color(0xFFFAF9F5);
+  static const Color textLabel = Color(0xF2FAF9F5); // white/95
+  static const Color textSubtitle = Color(0xBAA8A59B); // white/73
+  static const Color textModalBody = Color(0xFFA8A59B);
+  static const Color textCheckbox = Color(0xFFA8A59B);
+  static const Color textMuted = Color(0xFF8B887F);
+  static const Color placeholder = Color(0xFF77746C);
+  static const Color placeholderMono = Color(0xFF77746C);
+  static const Color dotInactive = Color(0xFF77746C);
 
   // ── Atmósfera y acento violeta característico de v5.0 ──────────────────────
-  static const Color violet200 = Color(0xFFE9D5FF);
-  static const Color violet300 = Color(0xFFD8B4FE);
-  static const Color violet400 = Color(0xFFC084FC);
-  static const Color violet500 = Color(0xFFA855F7);
-  static const Color violet600 = Color(0xFF9333EA);
-  static const Color violet700 = Color(0xFF7E22CE);
-  static const Color violet800 = Color(0xFF6B21A8);
-  static const Color violet900 = Color(0xFF4C1D95);
-  static const Color violet950 = Color(0xFF2E1065);
+  static const Color violet200 = Color(0xFFF1D8CC);
+  static const Color violet300 = Color(0xFFE7B6A3);
+  static const Color violet400 = Color(0xFFD4896E);
+  static const Color violet500 = Color(0xFFCC785C);
+  static const Color violet600 = Color(0xFFB5583C);
+  static const Color violet700 = Color(0xFFA64F38);
+  static const Color violet800 = Color(0xFF85412F);
+  static const Color violet900 = Color(0xFF633224);
+  static const Color violet950 = Color(0xFF3B2922);
 
-  static const Color focusBorder = Color(0xCCA855F7); // ~80%
+  static const Color focusBorder = Color(0xCCB5583C); // ~80%
   static const Color focusRing = Color(0x36A855F7); // ~21%
 
   // ── Estados semánticos (Esmeralda, Coral, Ámbar) ───────────────────────────
@@ -77,7 +78,7 @@ class V5Colors {
   static const Color amber400 = Color(0xFFFBBF24);
 
   // ── Botón primario CTA de alto contraste ───────────────────────────────────
-  static const Color ctaBg = Color(0xFFFFFFFF);
+  static const Color ctaBg = Color(0xFFFAF9F5);
   static const Color ctaBgHover = Color(0xFFEAEAEF);
   static const Color ctaText = Color(0xFF050507);
 }
@@ -88,9 +89,6 @@ class V5Colors {
 class V5Typography {
   V5Typography._();
 
-  static final Map<FontWeight, TextStyle> _sansCache = {};
-  static final Map<FontWeight, TextStyle> _monoCache = {};
-
   static TextStyle sans({
     double fontSize = 14,
     FontWeight fontWeight = FontWeight.w400,
@@ -99,20 +97,15 @@ class V5Typography {
     double? height,
     TextDecoration? decoration,
     Color? decorationColor,
-  }) {
-    final base = _sansCache.putIfAbsent(
-      fontWeight,
-      () => GoogleFonts.inter(fontWeight: fontWeight),
-    );
-    return base.copyWith(
-      fontSize: fontSize,
-      color: color,
-      letterSpacing: letterSpacing,
-      height: height,
-      decoration: decoration,
-      decorationColor: decorationColor,
-    );
-  }
+  }) => AppFont.primary(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    letterSpacing: letterSpacing,
+    height: height,
+    decoration: decoration,
+    decorationColor: decorationColor,
+  );
 
   static TextStyle mono({
     double fontSize = 14,
@@ -120,35 +113,27 @@ class V5Typography {
     Color color = V5Colors.white,
     double? letterSpacing,
     double? height,
-  }) {
-    final base = _monoCache.putIfAbsent(
-      fontWeight,
-      () => GoogleFonts.jetBrainsMono(
-        fontWeight: fontWeight,
-        fontFeatures: const [ui.FontFeature.tabularFigures()],
-      ),
-    );
-    return base.copyWith(
-      fontSize: fontSize,
-      color: color,
-      letterSpacing: letterSpacing,
-      height: height,
-    );
-  }
+  }) => AppFont.mono(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    letterSpacing: letterSpacing,
+    height: height,
+  );
 }
 
 /// Curvas físicas y duraciones calibradas de Pivote v5.0.
 class V5Motion {
   V5Motion._();
 
-  static const Curve springOut = Cubic(0.16, 1.0, 0.3, 1.0);
-  static const Curve sheetSpring = Cubic(0.22, 1.0, 0.36, 1.0);
-  static const Duration hover = Duration(milliseconds: 170);
-  static const Duration modalIn = Duration(milliseconds: 320);
-  static const Duration toastIn = Duration(milliseconds: 260);
-  static const Duration shake = Duration(milliseconds: 260);
-  static const Duration viewSwitch = Duration(milliseconds: 340);
-  static const Duration entrance = Duration(milliseconds: 520);
+  static const Curve springOut = AppMotion.enter;
+  static const Curve sheetSpring = AppMotion.enter;
+  static const Duration hover = AppMotion.micro;
+  static const Duration modalIn = AppMotion.panel;
+  static const Duration toastIn = AppMotion.standard;
+  static const Duration shake = AppMotion.standard;
+  static const Duration viewSwitch = AppMotion.standard;
+  static const Duration entrance = AppMotion.panel;
 }
 
 /// Elemento con entrada escalonada suave (fade + desplazamiento vertical sutil + micro-escala).
@@ -259,10 +244,10 @@ class _V5AtmospherePainter extends CustomPainter {
               const Color(0x00000000),
             ]
           : const [
-              Color(0xCCA855F7), // 0.80 — corona intensa superior
-              Color(0x857E22CE), // 0.52 — difusión media rica
-              Color(0x42581C87), // 0.26 — caída envolvente sobre el formulario
-              Color(0x172E1065), // 0.09 — transición sedosa hacia obsidiana
+              Color(0xCCB5583C), // 0.80 — corona intensa superior
+              Color(0x85CC785C), // 0.52 — difusión media rica
+              Color(0x42A64F38), // 0.26 — caída envolvente sobre el formulario
+              Color(0x173B2922), // 0.09 — transición sedosa hacia obsidiana
               Color(0x00000000),
             ],
       stops: const [0.0, 0.28, 0.56, 0.80, 1.0],
@@ -282,9 +267,9 @@ class _V5AtmospherePainter extends CustomPainter {
               const Color(0x00000000),
             ]
           : const [
-              Color(0x8AC084FC), // rgba(192, 132, 252, 0.54)
-              Color(0x2E9333EA), // rgba(147, 51, 234, 0.18)
-              Color(0x007E22CE),
+              Color(0x8AD4896E), // rgba(192, 132, 252, 0.54)
+              Color(0x2EB5583C), // rgba(147, 51, 234, 0.18)
+              Color(0x00B5583C),
             ],
       stops: const [0.0, 0.48, 0.88],
     );
@@ -347,7 +332,7 @@ class V5BrandHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x667DD3FA),
+                color: Color(0x66D4896E),
                 blurRadius: 16,
                 spreadRadius: 0,
               ),
@@ -935,23 +920,23 @@ class V5CountryBadge extends StatelessWidget {
   static List<Color> _nationalPalette(String iso) {
     switch (iso.toUpperCase()) {
       case 'AR':
-        return const [Color(0xFF74ACDF), Color(0xFFFFFFFF), Color(0xFF74ACDF)];
+        return const [Color(0xFF74ACDF), Color(0xFFFAF9F5), Color(0xFF74ACDF)];
       case 'BR':
         return const [Color(0xFF009B3A), Color(0xFFFEDF00), Color(0xFF002776)];
       case 'UY':
-        return const [Color(0xFF0038A8), Color(0xFFFFFFFF), Color(0xFFFCD116)];
+        return const [Color(0xFF0038A8), Color(0xFFFAF9F5), Color(0xFFFCD116)];
       case 'CL':
-        return const [Color(0xFF0039A6), Color(0xFFFFFFFF), Color(0xFFD52B1E)];
+        return const [Color(0xFF0039A6), Color(0xFFFAF9F5), Color(0xFFD52B1E)];
       case 'CO':
       case 'EC':
       case 'VE':
         return const [Color(0xFFFCD116), Color(0xFF003893), Color(0xFFCE1126)];
       case 'PY':
-        return const [Color(0xFFD52B1E), Color(0xFFFFFFFF), Color(0xFF0038A8)];
+        return const [Color(0xFFD52B1E), Color(0xFFFAF9F5), Color(0xFF0038A8)];
       case 'PE':
       case 'CA':
       case 'AT':
-        return const [Color(0xFFD91023), Color(0xFFFFFFFF), Color(0xFFD91023)];
+        return const [Color(0xFFD91023), Color(0xFFFAF9F5), Color(0xFFD91023)];
       case 'BO':
       case 'GH':
       case 'SN':
@@ -959,7 +944,7 @@ class V5CountryBadge extends StatelessWidget {
         return const [Color(0xFFD52B1E), Color(0xFFF9E300), Color(0xFF007934)];
       case 'MX':
       case 'IT':
-        return const [Color(0xFF006847), Color(0xFFFFFFFF), Color(0xFFCE1126)];
+        return const [Color(0xFF006847), Color(0xFFFAF9F5), Color(0xFFCE1126)];
       case 'US':
       case 'FR':
       case 'NL':
@@ -967,7 +952,7 @@ class V5CountryBadge extends StatelessWidget {
       case 'GB':
       case 'CR':
       case 'PA':
-        return const [Color(0xFF002654), Color(0xFFFFFFFF), Color(0xFFED2939)];
+        return const [Color(0xFF002654), Color(0xFFFAF9F5), Color(0xFFED2939)];
       case 'ES':
         return const [Color(0xFFAA151B), Color(0xFFF1BF00), Color(0xFFAA151B)];
       case 'PT':
@@ -976,23 +961,23 @@ class V5CountryBadge extends StatelessWidget {
       case 'BE':
         return const [Color(0xFF27272A), Color(0xFFDD0000), Color(0xFFFFCE00)];
       case 'ENG':
-        return const [Color(0xFFFFFFFF), Color(0xFFCE1124), Color(0xFFFFFFFF)];
+        return const [Color(0xFFFAF9F5), Color(0xFFCE1124), Color(0xFFFAF9F5)];
       case 'SCT':
-        return const [Color(0xFF005EB8), Color(0xFFFFFFFF), Color(0xFF005EB8)];
+        return const [Color(0xFF005EB8), Color(0xFFFAF9F5), Color(0xFF005EB8)];
       case 'WLS':
-        return const [Color(0xFFFFFFFF), Color(0xFFD30731), Color(0xFF00AB39)];
+        return const [Color(0xFFFAF9F5), Color(0xFFD30731), Color(0xFF00AB39)];
       case 'JP':
-        return const [Color(0xFFFFFFFF), Color(0xFFBC002D), Color(0xFFFFFFFF)];
+        return const [Color(0xFFFAF9F5), Color(0xFFBC002D), Color(0xFFFAF9F5)];
       case 'MA':
       case 'TR':
       case 'CH':
       case 'DK':
-        return const [Color(0xFFC1272D), Color(0xFFFFFFFF), Color(0xFFC1272D)];
+        return const [Color(0xFFC1272D), Color(0xFFFAF9F5), Color(0xFFC1272D)];
       case 'SE':
       case 'UA':
         return const [Color(0xFF006AA7), Color(0xFFFECC02), Color(0xFF006AA7)];
       default:
-        return const [Color(0xFFA855F7), Color(0xFFE9D5FF), Color(0xFF7E22CE)];
+        return const [Color(0xFFCC785C), Color(0xFFF1D8CC), Color(0xFFA64F38)];
     }
   }
 
