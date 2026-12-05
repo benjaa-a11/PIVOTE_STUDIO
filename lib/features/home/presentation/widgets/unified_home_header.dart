@@ -66,7 +66,7 @@ class UnifiedHomeHeader extends StatelessWidget {
                         boxShadow: isDark
                             ? const [
                                 BoxShadow(
-                                  color: Color(0x527DD3FA),
+                                  color: AppTheme.accent(context).withValues(alpha: 0.24),
                                   blurRadius: 12,
                                 ),
                               ]
@@ -79,8 +79,8 @@ class UnifiedHomeHeader extends StatelessWidget {
                         fit: BoxFit.contain,
                         colorFilter: isDark
                             ? null
-                            : const ColorFilter.mode(
-                                Color(0xFF0030D8),
+                            : ColorFilter.mode(
+                                AppTheme.accent(context),
                                 BlendMode.srcIn,
                               ),
                       ),
