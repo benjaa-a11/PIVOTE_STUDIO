@@ -1,61 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:pivote/core/theme/app_colors.dart';
+import 'package:pivote/core/theme/app_motion.dart';
+import 'package:pivote/core/theme/app_radius.dart';
+import 'package:pivote/core/theme/app_spacing.dart';
+
+export 'package:pivote/core/theme/app_motion.dart';
+export 'package:pivote/core/theme/app_radius.dart';
+export 'package:pivote/core/theme/app_spacing.dart';
 
 /// Tokens de diseño de Pivote — única fuente de verdad para radios, espaciados,
 /// bordes, sombras, gradientes, materiales y grillas adaptativas.
-class AppRadius {
-  AppRadius._();
-
-  static const double xxs = 6; // micro-badges
-  static const double xs = 8; // controles compactos, badges en vivo
-  static const double sm = 12; // botones secundarios, chips, inputs compactos
-  static const double md = 16; // inputs estándar, tarjetas compactas, diálogos
-  static const double card = 18; // referencia: ChannelCard
-  static const double lg = 22; // contenedores destacados, tarjetas grandes
-  static const double hero = 24; // referencia: MatchCard / MatchesHero
-  static const double sheet = 24; // referencia: bottom sheets
-  static const double xl = 28; // bottom sheets, contenedores modales
-  static const double xxl = 32; // headers principales
-  static const double pill = 999;
-
-  static BorderRadius get xsAll => BorderRadius.circular(xs);
-  static BorderRadius get sAll => BorderRadius.circular(sm);
-  static BorderRadius get mAll => BorderRadius.circular(md);
-  static BorderRadius get cardAll => BorderRadius.circular(card);
-  static BorderRadius get lAll => BorderRadius.circular(lg);
-  static BorderRadius get heroAll => BorderRadius.circular(hero);
-  static BorderRadius get sheetAll => const BorderRadius.vertical(top: Radius.circular(sheet));
-  static BorderRadius get xlAll => BorderRadius.circular(xl);
-  static BorderRadius get pillAll => BorderRadius.circular(pill);
-
-  static const BorderRadius topXl = BorderRadius.vertical(
-    top: Radius.circular(xl),
-  );
-  static const BorderRadius bottomXxl = BorderRadius.vertical(
-    bottom: Radius.circular(xxl),
-  );
-}
-
-class AppSpacing {
-  AppSpacing._();
-
-  static const double xxs = 2;
-  static const double xs = 4;
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 20;
-  static const double xxl = 24;
-  static const double xxxl = 32;
-  static const double section = 28;
-
-  /// Padding horizontal estándar para pantallas.
-  static const EdgeInsets screenH = EdgeInsets.symmetric(horizontal: lg);
-
-  /// Padding de tarjeta estándar.
-  static const EdgeInsets cardPadding = EdgeInsets.all(lg);
-}
-
 class AppBorders {
   AppBorders._();
 
@@ -194,8 +148,8 @@ class AppGradients {
         center: Alignment(0.0, -1.08),
         radius: 1.25,
         colors: [
-          Color(0x52A855F7),
-          Color(0x1F7E22CE),
+          Color(0x40D4896E),
+          Color(0x18D4896E),
           AppColors.darkBg,
         ],
         stops: [0.0, 0.55, 1.0],
@@ -358,20 +312,6 @@ class AppResponsive {
       mainAxisSpacing: spacing,
     );
   }
-}
-
-class AppMotion {
-  AppMotion._();
-
-  static const Duration fast = Duration(milliseconds: 150);
-  static const Duration normal = Duration(milliseconds: 250);
-  static const Duration slow = Duration(milliseconds: 350);
-
-  static const Curve easeOut = Curves.easeOutCubic;
-  static const Curve easeInOut = Curves.easeInOutCubic;
-  static const Curve curveOut = Curves.easeOutCubic;
-  static const Curve springSnappy = Curves.easeOutCubic;
-  static const Curve springBouncy = Curves.easeOutBack;
 }
 
 extension ThemeBrightnessX on ThemeData {
