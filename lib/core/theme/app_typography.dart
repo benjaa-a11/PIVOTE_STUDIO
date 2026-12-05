@@ -46,7 +46,7 @@ class AppFont {
       background: background,
       shadows: shadows,
       fontFeatures: fontFeatures,
-      fontVariations: [
+      fontVariations: fontVariations ?? [
         ui.FontVariation('wght', (fontWeight ?? FontWeight.w400).value.toDouble()),
         if (family == 'Inter') ui.FontVariation('opsz', fontSize ?? 14),
       ],
@@ -223,6 +223,7 @@ class AppFont {
     Paint? background,
     List<Shadow>? shadows,
     List<ui.FontFeature>? fontFeatures,
+    List<ui.FontVariation>? fontVariations,
     TextDecoration? decoration,
     Color? decorationColor,
     TextDecorationStyle? decorationStyle,
