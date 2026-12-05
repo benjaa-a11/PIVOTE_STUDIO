@@ -1348,23 +1348,19 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                     boxShadow: [
                       const BoxShadow(
                         color: Color(0xB81F1E1D),
-                        blurRadius: 36,
+                        blurRadius: 10,
                         spreadRadius: -4,
                         offset: Offset(0, 14),
                       ),
                       BoxShadow(
                         color: iconColor.withValues(alpha: 0.14),
-                        blurRadius: 20,
+                        blurRadius: 0,
                         spreadRadius: -4,
                         offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                      child: Container(
+                  child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 11.5,
@@ -1424,8 +1420,6 @@ class _V5FloatingToastWidgetState extends State<_V5FloatingToastWidget>
                             ),
                           ],
                         ),
-                      ),
-                    ),
                   ),
                 ),
               ),

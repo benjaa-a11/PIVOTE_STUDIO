@@ -445,8 +445,8 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                     BoxShadow(
                       color:
                           Colors.black.withValues(alpha: isDark ? 0.62 : 0.14),
-                      blurRadius: 12,
-                      spreadRadius: -12,
+                      blurRadius: 8,
+                      spreadRadius: -6,
                       offset: const Offset(0, 20),
                     ),
                     BoxShadow(
@@ -466,13 +466,11 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-                    child: CustomPaint(
+                  child: CustomPaint(
                       foregroundPainter: LiquidGlassRimPainter(
                         borderRadius: 999,
                         isDark: isDark,
-                        intensity: 1.05,
+                        intensity: 0.28,
                       ),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -493,7 +491,7 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                                       radius: 1.2,
                                       colors: [
                                         accent.withValues(
-                                          alpha: isDark ? 0.07 : 0.03,
+                                          alpha: 0,
                                         ),
                                         Colors.transparent,
                                       ],
@@ -657,7 +655,6 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                           ],
                         ),
                       ),
-                    ),
                   ),
                 ),
               ),

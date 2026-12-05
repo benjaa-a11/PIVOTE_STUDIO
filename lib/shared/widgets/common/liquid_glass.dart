@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -201,54 +200,20 @@ class LiquidGlassSurface extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
+        color: isDark ? V5Colors.sheetSurface : AppTheme.surface1(context),
         borderRadius: radius,
-        boxShadow: shadows ??
-            [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.10),
-                blurRadius: 28,
-                spreadRadius: -8,
-                offset: const Offset(0, 12),
-              ),
-              if (tintColor != null)
-                BoxShadow(
-                  color: accent.withValues(alpha: isDark ? 0.22 : 0.10),
-                  blurRadius: 20,
-                  spreadRadius: -6,
-                  offset: const Offset(0, 4),
-                ),
-            ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: CustomPaint(
-            foregroundPainter: LiquidGlassRimPainter(
-              borderRadius: borderRadius,
-              isDark: isDark,
-              tintColor: tintColor,
-              intensity: rimIntensity,
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: fillStops,
-                ),
-              ),
-              child: Padding(
-                padding: padding ?? EdgeInsets.zero,
-                child: child,
-              ),
-            ),
-          ),
+        border: Border.all(
+          color: isDark
+              ? V5Colors.white.withValues(alpha: 0.10)
+              : AppTheme.border(context),
+          width: 1,
         ),
       ),
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: child,
+      ),
     );
-  }
 }
 
 /// Botón circular **Liquid Glass** (iOS 26 Toolbar / Navigation Glass Button).
