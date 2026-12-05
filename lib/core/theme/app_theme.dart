@@ -560,7 +560,7 @@ class AppTheme {
           return AppFont.primary(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: lightAccent,
+            color: AppColors.lightAccentButton,
           );
         }
         return AppFont.primary(
@@ -661,7 +661,7 @@ class AppTheme {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: lightAccent,
+        foregroundColor: AppColors.lightAccentButton,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(44, 44),
         animationDuration: const Duration(milliseconds: 180),
