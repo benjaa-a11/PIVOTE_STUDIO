@@ -821,7 +821,7 @@ class AppTheme {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
-      todayForegroundColor: const WidgetStatePropertyAll<Color?>(lightAccent),
+      todayForegroundColor: const WidgetStatePropertyAll<Color?>(AppColors.lightAccentText),
       todayBackgroundColor: const WidgetStatePropertyAll<Color?>(lightAccentDim),
     ),
     timePickerTheme: TimePickerThemeData(
