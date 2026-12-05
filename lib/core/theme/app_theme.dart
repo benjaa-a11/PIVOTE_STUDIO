@@ -212,6 +212,15 @@ class AppTheme {
         );
       }),
     ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: darkAccent,
+      unselectedLabelColor: darkText2,
+      indicatorColor: darkAccent,
+      dividerColor: darkBorder,
+      indicatorSize: TabBarIndicatorSize.label,
+      labelStyle: AppFont.primary(fontWeight: FontWeight.w600),
+      unselectedLabelStyle: AppFont.primary(fontWeight: FontWeight.w500),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: darkBg2,
@@ -571,6 +580,15 @@ class AppTheme {
           color: lightText2,
         );
       }),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: AppColors.lightAccentText,
+      unselectedLabelColor: lightText2,
+      indicatorColor: lightAccent,
+      dividerColor: lightBorder,
+      indicatorSize: TabBarIndicatorSize.label,
+      labelStyle: AppFont.primary(fontWeight: FontWeight.w600),
+      unselectedLabelStyle: AppFont.primary(fontWeight: FontWeight.w500),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
