@@ -1,6 +1,26 @@
 import 'package:flutter/material.dart';
 
 /// Escala única de espaciado. Todos los valores son múltiplos de 4.
+/// Shared component dimensions. Heights are also the minimum interactive
+/// targets used by the component library.
+class AppMetrics {
+  AppMetrics._();
+
+  static const double buttonHeight = 48;
+  static const double minimumTouchTarget = 44;
+  static const double circularIconButtonSize = 48;
+  static const double iconSize = 20;
+  static const double smallIconSize = 16;
+  static const double progressIndicatorSize = 16;
+  static const double progressStrokeWidth = 2;
+  static const double borderWidth = 1;
+  static const double skeletonLineHeight = 16;
+  static const double stateIconContainer = 64;
+  static const double stateIconSize = 28;
+  static const double dialogMaxWidth = 480;
+  static const double stateContentMaxWidth = 420;
+}
+
 class AppSpacing {
   AppSpacing._();
 
