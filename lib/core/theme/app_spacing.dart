@@ -12,6 +12,7 @@ class AppSpacing {
   static const double xl = 32;
   static const double xxl = 48;
   static const double xxxl = 64;
+  static const double section = 32;
 
   static const EdgeInsets screenH = EdgeInsets.symmetric(horizontal: md);
   static const EdgeInsets cardPadding = EdgeInsets.all(md);
