@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_typography.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/home/presentation/widgets/search_radio_tile.dart';
@@ -85,11 +86,11 @@ class _RadiosScreenState extends State<RadiosScreen> {
         children: [
           Text(
             'Radio',
-            style: AppFont.primary(
+            style: AppFont.display(
               fontSize: 28,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.8,
-              height: 1.05,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.55,
+              height: 1.12,
               color: AppTheme.textPrimary(context),
             ),
           ),

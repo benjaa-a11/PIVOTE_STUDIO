@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_typography.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/home/data/services/search_service.dart';
@@ -110,11 +111,11 @@ class _SearchScreenState extends State<SearchScreen>
     super.initState();
     _entranceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 320),
     );
     _headerFade = CurvedAnimation(
       parent: _entranceController,
-      curve: Curves.easeOut,
+      curve: Curves.easeOutCubic,
     );
     _headerSlide = Tween<Offset>(
       begin: const Offset(0, -0.04),
@@ -540,10 +541,10 @@ class _SearchScreenState extends State<SearchScreen>
               decoration: BoxDecoration(
                 color: hasFocus
                     ? (isDark
-                        ? const Color(0xBD1E1830)
+                        ? V5Colors.obsidian.withValues(alpha: 0.92)
                         : AppTheme.surface1(context))
                     : (isDark
-                        ? const Color(0x9E141022)
+                        ? V5Colors.canvas.withValues(alpha: 0.92)
                         : AppTheme.surface1(context).withValues(alpha: 0.90)),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 boxShadow: hasFocus

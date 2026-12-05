@@ -13,6 +13,7 @@ import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/core/theme/app_typography.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
@@ -254,11 +255,11 @@ class _ProfileScreenState extends State<ProfileScreen>
               children: [
                 Text(
                   'Perfil',
-                  style: V5Typography.sans(
+                  style: AppFont.display(
                     fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.75,
-                    height: 1.06,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.55,
+                    height: 1.12,
                     color: pal.text,
                   ),
                 ),
