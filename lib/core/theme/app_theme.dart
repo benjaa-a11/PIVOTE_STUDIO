@@ -57,7 +57,7 @@ class AppTheme {
 
   // Acento modo claro v5.0 (Violeta Profundo #7E22CE)
   static const Color lightAccent = AppColors.lightAccent;
-  static const Color lightAccentDim = Color(0x264D6276);
+  static const Color lightAccentDim = Color(0x26CC785C);
   static const Color lightAccentGlow = Color(0x40CC785C);
 
   // Estados semánticos modo claro
