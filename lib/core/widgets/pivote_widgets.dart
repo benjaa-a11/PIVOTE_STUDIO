@@ -1,4 +1,4 @@
-/// Public exports for Pivote's reusable core UI components.
+// Public exports for Pivote's reusable core UI components.
 export 'pivote_buttons.dart';
 export 'pivote_feedback.dart';
 export 'pivote_inputs.dart';

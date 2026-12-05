@@ -16,7 +16,7 @@ class PivoteModalSheet {
     bool showDragHandle = true,
     bool useSafeArea = true,
   }) {
-    final shape = const ContinuousRectangleBorder(
+    const shape = ContinuousRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(AppRadius.sheet),
       ),
