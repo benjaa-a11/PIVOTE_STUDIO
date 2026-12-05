@@ -8,7 +8,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
-import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
@@ -863,130 +862,61 @@ class ProfileAvatarWithRing extends StatefulWidget {
   State<ProfileAvatarWithRing> createState() => _ProfileAvatarWithRingState();
 }
 
-class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 12),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
+class _ProfileAvatarWithRingState extends State<ProfileAvatarWithRing> {
   @override
   Widget build(BuildContext context) {
     final pal = ProfilePalette.of(context);
-    final reduceAnimations = context.select<ThemeProvider, bool>(
-      (p) => p.reduceAnimations,
-    );
-    final disableSystem = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    if ((reduceAnimations || disableSystem) && _controller.isAnimating) {
-      _controller.stop();
-    } else if (!reduceAnimations && !disableSystem && !_controller.isAnimating) {
-      _controller.repeat();
-    }
-
     ImageProvider<Object>? imageProvider;
     if (widget.avatarBytes != null && widget.avatarBytes!.isNotEmpty) {
       imageProvider = MemoryImage(widget.avatarBytes!);
     } else if (!kIsWeb &&
         widget.imagePath != null &&
         widget.imagePath!.isNotEmpty) {
-      final f = File(widget.imagePath!);
-      if (f.existsSync()) imageProvider = FileImage(f);
+      final file = File(widget.imagePath!);
+      if (file.existsSync()) imageProvider = FileImage(file);
     } else if (widget.photoUrl != null && widget.photoUrl!.isNotEmpty) {
       imageProvider = NetworkImage(widget.photoUrl!);
     }
 
-    final ringPad = widget.size >= 96 ? 2.8 : 2.2;
-    final gapPad = widget.size >= 96 ? 3.2 : 2.4;
-
+    final inset = widget.size >= 96 ? 3.2 : 2.4;
     return GestureDetector(
       onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final angle = _controller.value * 2 * math.pi;
-          return Container(
-            width: widget.size,
-            height: widget.size,
-            padding: EdgeInsets.all(ringPad),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: SweepGradient(
-                colors: pal.isDark
-                    ? const [
-                        V5Colors.violet400,
-                        Color(0x457E22CE),
-                        V5Colors.violet500,
-                        V5Colors.violet400,
-                      ]
-                    : [
-                        pal.accent,
-                        pal.accent.withValues(alpha: 0.22),
-                        pal.accent.withValues(alpha: 0.72),
-                        pal.accent,
-                      ],
-                transform: GradientRotation(angle),
-              ),
-              boxShadow: pal.isDark
-                  ? [
-                      BoxShadow(
-                        color: V5Colors.violet500.withValues(alpha: 0.22),
-                        blurRadius: 0,
-                        spreadRadius: 0,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: child,
-          );
-        },
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        padding: EdgeInsets.all(inset),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: pal.card,
+          border: Border.all(
+            color: pal.borderStrong,
+            width: 1,
+          ),
+        ),
         child: Container(
-          padding: EdgeInsets.all(gapPad),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: pal.card,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: pal.avatarPlaceholderBg,
-              image: imageProvider != null
-                  ? DecorationImage(
-                      image: imageProvider,
-                      fit: BoxFit.cover,
-                    )
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: imageProvider == null
-                ? Text(
-                    widget.fallbackInitial,
-                    style: V5Typography.sans(
-                      fontSize: widget.size * 0.36,
-                      fontWeight: FontWeight.w700,
-                      color: pal.accent,
-                    ),
-                  )
+            color: pal.avatarPlaceholderBg,
+            image: imageProvider != null
+                ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
                 : null,
           ),
+          alignment: Alignment.center,
+          child: imageProvider == null
+              ? Text(
+                  widget.fallbackInitial,
+                  style: V5Typography.sans(
+                    fontSize: widget.size * 0.36,
+                    fontWeight: FontWeight.w700,
+                    color: pal.accent,
+                  ),
+                )
+              : null,
         ),
       ),
     );
   }
 }
-
 /// Píldora moderna v5.0 de estado de plan (Admin / VIP / Estándar).
 class ProfilePlanBadge extends StatelessWidget {
   final bool isVip;

@@ -470,7 +470,7 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                       foregroundPainter: LiquidGlassRimPainter(
                         borderRadius: 999,
                         isDark: isDark,
-                        intensity: 0.28,
+                        intensity: 0.18,
                       ),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -505,8 +505,7 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
                             Positioned.fill(
                               child: IgnorePointer(
                                 child: AnimatedOpacity(
-                                  opacity:
-                                      (_isPressed || _isHovering) ? 1.0 : 0.0,
+                                  opacity: 0,
                                   duration: const Duration(milliseconds: 240),
                                   child: CustomPaint(
                                     painter: _PointerGlowPainter(

@@ -198,120 +198,10 @@ class V5AtmosphereBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(
-          child: CustomPaint(
-            painter: _V5AtmospherePainter(
-              primaryGlowOverride: primaryGlowOverride,
-            ),
-          ),
-        ),
-        child,
-      ],
+    return ColoredBox(
+      color: V5Colors.canvas,
+      child: child,
     );
-  }
-}
-
-class _V5AtmospherePainter extends CustomPainter {
-  final Color? primaryGlowOverride;
-
-  const _V5AtmospherePainter({this.primaryGlowOverride});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = V5Colors.canvas);
-
-    if (size.width <= 0 || size.height <= 0) return;
-
-    final basePrimary = primaryGlowOverride;
-
-    // 1. Manto atmosférico profundo extendido (~68% de la altura de pantalla)
-    _drawEllipticalRadialGradient(
-      canvas: canvas,
-      bounds: rect,
-      center: Offset(size.width * 0.50, -size.height * 0.05),
-      rx: size.width * 1.15,
-      ry: math.max(size.height * 0.68, 490.0),
-      colors: basePrimary != null
-          ? [
-              basePrimary.withValues(alpha: 0.64),
-              basePrimary.withValues(alpha: 0.36),
-              basePrimary.withValues(alpha: 0.16),
-              basePrimary.withValues(alpha: 0.05),
-              const Color(0x00000000),
-            ]
-          : const [
-              Color(0xCCB5583C), // 0.80 — corona intensa superior
-              Color(0x85CC785C), // 0.52 — difusión media rica
-              Color(0x42A64F38), // 0.26 — caída envolvente sobre el formulario
-              Color(0x173B2922), // 0.09 — transición sedosa hacia obsidiana
-              Color(0x00000000),
-            ],
-      stops: const [0.0, 0.28, 0.56, 0.80, 1.0],
-    );
-
-    // 2. Núcleo luminoso central superior (~36% de altura) para dar brillo cristalino al logo
-    _drawEllipticalRadialGradient(
-      canvas: canvas,
-      bounds: rect,
-      center: Offset(size.width * 0.50, -size.height * 0.03),
-      rx: size.width * 0.68,
-      ry: math.max(size.height * 0.36, 250.0),
-      colors: basePrimary != null
-          ? [
-              basePrimary.withValues(alpha: 0.44),
-              basePrimary.withValues(alpha: 0.14),
-              const Color(0x00000000),
-            ]
-          : const [
-              Color(0x8AD4896E), // rgba(192, 132, 252, 0.54)
-              Color(0x2EB5583C), // rgba(147, 51, 234, 0.18)
-              Color(0x00B5583C),
-            ],
-      stops: const [0.0, 0.48, 0.88],
-    );
-  }
-
-  void _drawEllipticalRadialGradient({
-    required Canvas canvas,
-    required Rect bounds,
-    required Offset center,
-    required double rx,
-    required double ry,
-    required List<Color> colors,
-    required List<double> stops,
-  }) {
-    if (rx <= 0 || ry <= 0) return;
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.scale(rx, ry);
-
-    final unitRect = Rect.fromLTRB(
-      (bounds.left - center.dx) / rx,
-      (bounds.top - center.dy) / ry,
-      (bounds.right - center.dx) / rx,
-      (bounds.bottom - center.dy) / ry,
-    );
-
-    final shader = ui.Gradient.radial(
-      Offset.zero,
-      1.0,
-      colors,
-      stops,
-      TileMode.clamp,
-    );
-
-    canvas.drawRect(unitRect, Paint()..shader = shader);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _V5AtmospherePainter oldDelegate) {
-    return oldDelegate.primaryGlowOverride != primaryGlowOverride;
   }
 }
 
@@ -330,13 +220,10 @@ class V5BrandHeader extends StatelessWidget {
           height: 28,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x66D4896E),
-                blurRadius: 16,
-                spreadRadius: 0,
-              ),
-            ],
+            border: Border.all(
+              color: V5Colors.white.withValues(alpha: 0.08),
+              width: 1,
+            ),
           ),
           child: SvgPicture.asset(
             'assets/logo-sin-fondo.svg',
