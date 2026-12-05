@@ -146,6 +146,7 @@ class AppTheme {
   // ==================== TEMA OSCURO ====================
   static ThemeData darkTheme = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Inter',
     brightness: Brightness.dark,
     colorScheme: const ColorScheme.dark(
       primary: darkAccent,
@@ -505,6 +506,7 @@ class AppTheme {
   // ==================== TEMA CLARO ====================
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Inter',
     brightness: Brightness.light,
     colorScheme: const ColorScheme.light(
       primary: lightAccent,
@@ -597,7 +599,7 @@ class AppTheme {
       hintStyle: AppFont.primary(color: lightText3, fontSize: 13.5, fontWeight: FontWeight.w500),
       labelStyle: AppFont.primary(color: lightText2, fontSize: 14, fontWeight: FontWeight.w500),
       floatingLabelStyle: AppFont.primary(
-        color: lightAccent,
+        color: AppColors.lightAccentButton,
         fontSize: 13.5,
         fontWeight: FontWeight.w700,
       ),
