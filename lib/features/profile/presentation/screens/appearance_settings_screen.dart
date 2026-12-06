@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 
@@ -14,9 +14,9 @@ class AppearanceSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     final themeProvider = context.watch<ThemeProvider>();
     final wakelockService = context.watch<WakelockService>();
+    final accent = AppTheme.accent(context);
     final scalePct = (themeProvider.textScaleFactor * 100).round();
 
     return ProfileSubsectionScaffold(
@@ -94,30 +94,28 @@ class AppearanceSettingsScreen extends StatelessWidget {
                           children: [
                             Text(
                               'Tamaño de texto',
-                              style: V5Typography.sans(
+                              style: AppFont.primary(
                                 fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                color: pal.text,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary(context),
                               ),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 9.5,
-                                vertical: 3.5,
+                                horizontal: 9,
+                                vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: pal.accentSoft,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: pal.accent.withValues(alpha: 0.30),
-                                ),
+                                color: AppTheme.accentDim(context),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
                               ),
                               child: Text(
                                 '$scalePct%',
-                                style: V5Typography.mono(
-                                  fontSize: 11.2,
-                                  fontWeight: FontWeight.w700,
-                                  color: pal.accent,
+                                style: AppFont.mono(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
                                 ),
                               ),
                             ),
@@ -128,22 +126,19 @@ class AppearanceSettingsScreen extends StatelessWidget {
                           children: [
                             Text(
                               'A',
-                              style: V5Typography.sans(
+                              style: AppFont.primary(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: pal.muted,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textTertiary(context),
                               ),
                             ),
                             Expanded(
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor: pal.accent,
-                                  inactiveTrackColor: pal.switchOff,
-                                  thumbColor: pal.isDark
-                                      ? V5Colors.white
-                                      : pal.accent,
-                                  overlayColor:
-                                      pal.accent.withValues(alpha: 0.16),
+                                  activeTrackColor: accent,
+                                  inactiveTrackColor: AppTheme.surface4(context),
+                                  thumbColor: accent,
+                                  overlayColor: accent.withValues(alpha: 0.14),
                                   trackHeight: 4,
                                   thumbShape: const RoundSliderThumbShape(
                                     enabledThumbRadius: 8.5,
@@ -163,10 +158,10 @@ class AppearanceSettingsScreen extends StatelessWidget {
                             ),
                             Text(
                               'A',
-                              style: V5Typography.sans(
+                              style: AppFont.primary(
                                 fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: pal.text,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary(context),
                               ),
                             ),
                           ],
@@ -187,7 +182,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
                   ),
                   ProfileGroupRow(
                     title: 'Pantalla siempre activa',
-                    subtitle: 'Evita que la pantalla se apague mientras usás la app',
+                    subtitle: 'Evita que la pantalla se apague en la app',
                     onTap: () => wakelockService.toggle(),
                     trailing: ProfileSwitch(
                       value: wakelockService.keepScreenOn,
@@ -220,36 +215,37 @@ class _ThemePreviewOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
+    final accent = AppTheme.accent(context);
+    final onAccent = AppTheme.onAccent(context);
 
     return ApplePressable(
       scaleDownFactor: 0.96,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onTap,
       child: Column(
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: AppMotion.fast,
             height: 82,
             width: double.infinity,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: selected ? pal.accent : pal.border,
-                width: selected ? 1.8 : 1,
+                color: selected ? accent : AppTheme.border(context),
+                width: selected ? 2 : 1,
               ),
               color: mode == ThemeMode.light
                   ? AppColors.lightBg
                   : mode == ThemeMode.dark
-                      ? V5Colors.canvas
+                      ? AppColors.darkBg
                       : null,
               gradient: mode == ThemeMode.system
                   ? const LinearGradient(
                       colors: [
                         AppColors.lightBg,
                         AppColors.lightBg,
-                        V5Colors.canvas,
-                        V5Colors.canvas,
+                        AppColors.darkBg,
+                        AppColors.darkBg,
                       ],
                       stops: [0.0, 0.5, 0.5, 1.0],
                     )
@@ -258,51 +254,56 @@ class _ThemePreviewOption extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Stack(
               children: [
+                // Mini difuminación radial de acento en la esquina superior derecha
                 Positioned(
                   top: -18,
                   right: -18,
                   child: Container(
-                    width: 58,
-                    height: 58,
+                    width: 56,
+                    height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
                         colors: [
-                          V5Colors.violet500.withValues(alpha: 0.34),
+                          (mode == ThemeMode.light
+                                  ? AppColors.lightAccent
+                                  : AppColors.darkAccent)
+                              .withValues(alpha: 0.28),
                           Colors.transparent,
                         ],
                       ),
                     ),
                   ),
                 ),
+                // Mini barras de tarjeta simulada
                 Positioned(
                   left: 10,
                   right: 10,
                   top: 14,
-                  height: 7,
+                  height: 8,
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(4),
                       color: mode == ThemeMode.dark
-                          ? V5Colors.sheetSurface
+                          ? AppColors.darkBg3
                           : AppColors.lightBorder2,
                     ),
                   ),
                 ),
                 Positioned(
                   left: 10,
-                  top: 29,
+                  top: 30,
                   height: 30,
                   right: 26,
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       color: mode == ThemeMode.dark
-                          ? V5Colors.obsidian
+                          ? AppColors.darkBg2
                           : AppColors.lightBg1,
                       border: Border.all(
                         color: mode == ThemeMode.dark
-                            ? const Color(0x18FFFFFF)
+                            ? AppColors.darkBorder
                             : AppColors.lightBorder,
                       ),
                     ),
@@ -316,15 +317,13 @@ class _ThemePreviewOption extends StatelessWidget {
                       width: 20,
                       height: 20,
                       decoration: BoxDecoration(
-                        color: pal.accent,
+                        color: accent,
                         shape: BoxShape.circle,
                       ),
-                      alignment: Alignment.center,
-                      child: const V5VectorIcon(
-                        kind: V5IconKind.check,
-                        size: 11.5,
-                        strokeWidth: 2.3,
-                        color: Colors.white,
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 13,
+                        color: onAccent,
                       ),
                     ),
                   ),
@@ -334,10 +333,12 @@ class _ThemePreviewOption extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             label,
-            style: V5Typography.sans(
-              fontSize: 12.8,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? pal.text : pal.muted,
+            style: AppFont.primary(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected
+                  ? AppTheme.textPrimary(context)
+                  : AppTheme.textTertiary(context),
             ),
           ),
         ],

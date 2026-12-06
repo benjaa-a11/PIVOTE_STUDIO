@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/firebase_service.dart';
-import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 
 /// Service to track and persist app usage statistics and active session time.
@@ -75,74 +74,58 @@ class AppActivityService with ChangeNotifier, WidgetsBindingObserver {
 
   // ─── Firestore sync (`users/{uid}/datos/preferencias`) ──────────
 
-  /// Hidrata estadísticas desde un documento `users/{uid}/datos/preferencias` ya descargado.
-  Future<void> hydrateFromCloudData(Map<String, dynamic>? data) async {
-    if (data == null) return;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await _applyRemoteStats(prefs, data);
-      notifyListeners();
-    } catch (e) {
-      debugPrint('⚠️ AppActivityService: Error hidratando desde nube: $e');
-    }
-  }
-
   /// Pull stats from Firestore and merge by keeping the maximum value.
   Future<void> _mergeFromFirestore(SharedPreferences prefs) async {
     try {
       final uid = AuthService.currentUserId;
       if (uid == null || !FirebaseService.isInitialized) return;
 
-      final data = await UserPreferencesSyncService.fetchPreferencesDoc(uid);
-      if (data == null) return;
-      await _applyRemoteStats(prefs, data);
+      final doc = await FirebaseService.userPrefsDoc(uid).get();
+
+      if (!doc.exists || doc.data() == null) return;
+      final data = doc.data()!;
+
+      final remoteSeconds = (data['totalActiveSeconds'] as num?)?.toInt() ?? 0;
+      final remoteSessions = (data['sessionCount'] as num?)?.toInt() ?? 0;
+      final remoteChannels = (data['channelsWatched'] as num?)?.toInt() ?? 0;
+      final remoteRadios = (data['radiosListened'] as num?)?.toInt() ?? 0;
+      final remoteMatches = (data['matchesViewed'] as num?)?.toInt() ?? 0;
+      final remoteFirstActive = data['firstActiveDate'] as String?;
+
+      if (remoteSeconds > _totalActiveSeconds) {
+        _totalActiveSeconds = remoteSeconds;
+        await prefs.setInt(_keyActiveSeconds, _totalActiveSeconds);
+      }
+      if (remoteSessions > _sessionCount) {
+        _sessionCount = remoteSessions;
+        await prefs.setInt(_keySessionCount, _sessionCount);
+      }
+      if (remoteChannels > _channelsWatched) {
+        _channelsWatched = remoteChannels;
+        await prefs.setInt(_keyChannelsWatched, _channelsWatched);
+      }
+      if (remoteRadios > _radiosListened) {
+        _radiosListened = remoteRadios;
+        await prefs.setInt(_keyRadiosListened, _radiosListened);
+      }
+      if (remoteMatches > _matchesViewed) {
+        _matchesViewed = remoteMatches;
+        await prefs.setInt(_keyMatchesViewed, _matchesViewed);
+      }
+      if (remoteFirstActive != null) {
+        final remoteDate = DateTime.tryParse(remoteFirstActive);
+        if (remoteDate != null &&
+            (_firstActiveDate == null ||
+                remoteDate.isBefore(_firstActiveDate!))) {
+          _firstActiveDate = remoteDate;
+          await prefs.setString(_keyFirstActive, remoteFirstActive);
+        }
+      }
+
+      debugPrint('✅ AppActivityService: Stats merged from Firestore');
     } catch (e) {
       debugPrint('⚠️ AppActivityService: Could not merge from Firestore: $e');
     }
-  }
-
-  Future<void> _applyRemoteStats(
-    SharedPreferences prefs,
-    Map<String, dynamic> data,
-  ) async {
-    final remoteSeconds = (data['totalActiveSeconds'] as num?)?.toInt() ?? 0;
-    final remoteSessions = (data['sessionCount'] as num?)?.toInt() ?? 0;
-    final remoteChannels = (data['channelsWatched'] as num?)?.toInt() ?? 0;
-    final remoteRadios = (data['radiosListened'] as num?)?.toInt() ?? 0;
-    final remoteMatches = (data['matchesViewed'] as num?)?.toInt() ?? 0;
-    final remoteFirstActive = data['firstActiveDate'] as String?;
-
-    if (remoteSeconds > _totalActiveSeconds) {
-      _totalActiveSeconds = remoteSeconds;
-      await prefs.setInt(_keyActiveSeconds, _totalActiveSeconds);
-    }
-    if (remoteSessions > _sessionCount) {
-      _sessionCount = remoteSessions;
-      await prefs.setInt(_keySessionCount, _sessionCount);
-    }
-    if (remoteChannels > _channelsWatched) {
-      _channelsWatched = remoteChannels;
-      await prefs.setInt(_keyChannelsWatched, _channelsWatched);
-    }
-    if (remoteRadios > _radiosListened) {
-      _radiosListened = remoteRadios;
-      await prefs.setInt(_keyRadiosListened, _radiosListened);
-    }
-    if (remoteMatches > _matchesViewed) {
-      _matchesViewed = remoteMatches;
-      await prefs.setInt(_keyMatchesViewed, _matchesViewed);
-    }
-    if (remoteFirstActive != null) {
-      final remoteDate = DateTime.tryParse(remoteFirstActive);
-      if (remoteDate != null &&
-          (_firstActiveDate == null ||
-              remoteDate.isBefore(_firstActiveDate!))) {
-        _firstActiveDate = remoteDate;
-        await prefs.setString(_keyFirstActive, remoteFirstActive);
-      }
-    }
-
-    debugPrint('✅ AppActivityService: Stats merged from Firestore');
   }
 
   /// Write current stats to Firestore (throttled to max once per 60 s unless forced).

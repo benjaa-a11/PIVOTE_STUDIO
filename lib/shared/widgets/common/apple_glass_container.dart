@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 
@@ -48,7 +49,9 @@ class AppleGlassContainer extends StatelessWidget {
     Widget glassCard = ClipRRect(
       borderRadius: effectiveRadius,
       clipBehavior: clipBehavior,
-      child: Container(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: Container(
           padding: padding,
           decoration: BoxDecoration(
             color: effectiveBgColor,
@@ -69,6 +72,7 @@ class AppleGlassContainer extends StatelessWidget {
           ),
           child: child,
         ),
+      ),
     );
 
     if (shadows != null || margin != null) {

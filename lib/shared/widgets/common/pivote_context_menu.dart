@@ -2,12 +2,11 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 
-/// Barra contextual de selección de texto **Pivote v5.0** (100% en español,
-/// cristal obsidiana esmerilado, respuesta háptica, hover sutil y posicionamiento
-/// inteligente sobre/debajo de la selección).
+/// Menú contextual de selección de texto de Pivote (100% en español, cristal
+/// esmerilado adaptativo, respuesta háptica y posicionamiento inteligente).
 class PivoteContextMenu {
   PivoteContextMenu._();
 
@@ -118,33 +117,27 @@ class _PivoteSelectionToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paddingAbove = MediaQuery.paddingOf(context).top + 14.0;
-    final fitsAbove = anchors.primaryAnchor.dy >= paddingAbove + 54.0;
+    final paddingAbove = MediaQuery.paddingOf(context).top + 12.0;
 
     return CustomSingleChildLayout(
       delegate: TextSelectionToolbarLayoutDelegate(
-        anchorAbove: anchors.primaryAnchor - const Offset(0, 12),
+        anchorAbove: anchors.primaryAnchor - const Offset(0, 10),
         anchorBelow:
             (anchors.secondaryAnchor ?? anchors.primaryAnchor) +
-                const Offset(0, 16),
-        fitsAbove: fitsAbove,
+                const Offset(0, 14),
+        fitsAbove: anchors.primaryAnchor.dy >= paddingAbove + 52.0,
       ),
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0.0, end: 1.0),
-        duration: const Duration(milliseconds: 180),
-        curve: V5Motion.springOut,
+        duration: const Duration(milliseconds: 170),
+        curve: AppAnimations.appleSpringEase,
         builder: (context, value, child) {
-          final t = value.clamp(0.0, 1.0);
           return Opacity(
-            opacity: t,
-            child: Transform.translate(
-              offset: Offset(0, (fitsAbove ? 6.0 : -6.0) * (1.0 - t)),
-              child: Transform.scale(
-                scale: 0.94 + (0.06 * t),
-                alignment:
-                    fitsAbove ? Alignment.bottomCenter : Alignment.topCenter,
-                child: child,
-              ),
+            opacity: value.clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: 0.92 + (0.08 * value),
+              alignment: Alignment.bottomCenter,
+              child: child,
             ),
           );
         },
@@ -162,9 +155,9 @@ class _ToolbarGlassBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final borderRadius = BorderRadius.circular(16);
-    final maxWidth =
-        (MediaQuery.sizeOf(context).width - 24).clamp(180.0, 460.0);
+    final accent = AppTheme.accent(context);
+    final borderRadius = BorderRadius.circular(14);
+    final maxWidth = (MediaQuery.sizeOf(context).width - 24).clamp(180.0, 440.0);
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -173,14 +166,14 @@ class _ToolbarGlassBar extends StatelessWidget {
           borderRadius: borderRadius,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.68 : 0.16),
-              blurRadius: 28,
+              color: Colors.black.withValues(alpha: isDark ? 0.56 : 0.14),
+              blurRadius: 24,
               spreadRadius: -4,
-              offset: const Offset(0, 12),
+              offset: const Offset(0, 10),
             ),
             BoxShadow(
-              color: V5Colors.violet500.withValues(alpha: isDark ? 0.16 : 0.08),
-              blurRadius: 18,
+              color: accent.withValues(alpha: isDark ? 0.12 : 0.06),
+              blurRadius: 16,
               spreadRadius: -4,
               offset: const Offset(0, 4),
             ),
@@ -189,16 +182,16 @@ class _ToolbarGlassBar extends StatelessWidget {
         child: ClipRRect(
           borderRadius: borderRadius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Material(
               color: isDark
-                  ? const Color(0xF2111118)
-                  : AppColors.lightBg1.withValues(alpha: 0.97),
+                  ? AppColors.darkBg2.withValues(alpha: 0.94)
+                  : AppColors.lightBg1.withValues(alpha: 0.96),
               shape: RoundedRectangleBorder(
                 borderRadius: borderRadius,
                 side: BorderSide(
                   color: isDark
-                      ? V5Colors.white.withValues(alpha: 0.14)
+                      ? AppColors.darkBorder2
                       : AppColors.lightBorder2,
                   width: 1.0,
                 ),
@@ -206,7 +199,7 @@ class _ToolbarGlassBar extends StatelessWidget {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4.5),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: IntrinsicHeight(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -216,11 +209,9 @@ class _ToolbarGlassBar extends StatelessWidget {
                           VerticalDivider(
                             width: 1,
                             thickness: 1,
-                            indent: 6,
-                            endIndent: 6,
-                            color: isDark
-                                ? V5Colors.white.withValues(alpha: 0.09)
-                                : AppColors.lightBorder,
+                            indent: 7,
+                            endIndent: 7,
+                            color: AppTheme.border(context),
                           ),
                         _ToolbarActionChip(item: buttonItems[i]),
                       ],
@@ -246,88 +237,59 @@ class _ToolbarActionChip extends StatefulWidget {
 }
 
 class _ToolbarActionChipState extends State<_ToolbarActionChip> {
-  bool _hovered = false;
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     final label = PivoteContextMenu._spanishLabelFor(widget.item);
     final icon = PivoteContextMenu._iconFor(widget.item.type);
-    final isPaste = widget.item.type == ContextMenuButtonType.paste;
-    final active = _pressed || _hovered;
+    final accent = AppTheme.accent(context);
+    final isPrimaryPaste = widget.item.type == ContextMenuButtonType.paste;
 
-    final Color chipBg;
-    final Color iconCol;
-    final Color textCol;
-
-    if (isDark) {
-      chipBg = _pressed
-          ? V5Colors.violet500.withValues(alpha: 0.24)
-          : (_hovered
-              ? V5Colors.white.withValues(alpha: 0.08)
-              : Colors.transparent);
-      iconCol = active || isPaste ? V5Colors.violet300 : V5Colors.textModalBody;
-      textCol = _pressed ? V5Colors.violet200 : V5Colors.white;
-    } else {
-      final accent = AppTheme.accent(context);
-      chipBg = _pressed
-          ? accent.withValues(alpha: 0.14)
-          : (_hovered
-              ? Colors.black.withValues(alpha: 0.04)
-              : Colors.transparent);
-      iconCol = active || isPaste ? accent : AppTheme.textSecondary(context);
-      textCol = _pressed ? accent : AppTheme.textPrimary(context);
-    }
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          widget.item.onPressed?.call();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 11.5, vertical: 7.5),
-          decoration: BoxDecoration(
-            color: chipBg,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 14,
-                  color: iconCol,
-                ),
-                const SizedBox(width: 5.5),
-              ],
-              Text(
-                label,
-                textHeightBehavior: const TextHeightBehavior(
-                  applyHeightToFirstAscent: false,
-                  applyHeightToLastDescent: false,
-                ),
-                style: AppFont.primary(
-                  fontSize: 12.6,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.1,
-                  color: textCol,
-                ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.item.onPressed?.call();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        decoration: BoxDecoration(
+          color: _pressed
+              ? AppTheme.accentDim(context)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 14.5,
+                color: _pressed || isPrimaryPaste
+                    ? accent
+                    : AppTheme.textSecondary(context),
               ),
+              const SizedBox(width: 5.5),
             ],
-          ),
+            Text(
+              label,
+              style: AppFont.primary(
+                fontSize: 12.8,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1,
+                color: _pressed
+                    ? accent
+                    : AppTheme.textPrimary(context),
+              ),
+            ),
+          ],
         ),
       ),
     );

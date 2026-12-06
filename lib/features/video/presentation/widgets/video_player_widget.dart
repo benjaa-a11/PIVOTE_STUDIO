@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pivote/core/theme/app_colors.dart';
@@ -10,6 +9,7 @@ import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/data/services/stream_token_service.dart';
 import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
+import 'package:pivote/features/video/presentation/widgets/player_enums.dart';
 import 'package:pivote/features/video/presentation/widgets/stream_url_resolver.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
@@ -47,16 +47,15 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   // ── State ─────────────────────────────────────────────────────────────────
   StreamSource? _currentStream;
   bool _isFullScreen = false;
+  AspectRatioType _aspectRatio = AspectRatioType.ratio16_9;
   int _serverIndex = 0;
   bool _disposed = false;
   bool _allServersFailed = false;
   bool _isFailoverInProgress = false;
 
-  Timer? _nativeMountTimer;
+  Timer? _orientationTimer;
   Timer? _serverTimeout;
-  bool _mountNativeSurface = kIsWeb;
   int _lastObservedRetryCount = 0;
-  bool _lastVideoVisible = false;
   String? _currentlyObservedSourcePage;
   bool _isReResolvingCurrentServer = false;
 
@@ -83,23 +82,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onPlayerState);
 
-    // Iniciar resolución de stream inmediatamente en paralelo
     _playCurrentServer();
-
-    // En Android diferimos la inflación JNI del PlatformView unos milisegundos tras el
-    // primer frame para que la animación de entrada de PlayerScreen corra a 120 fps sin tirones.
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_disposed || !mounted) return;
-        _nativeMountTimer = Timer(const Duration(milliseconds: 55), () {
-          if (!_disposed && mounted && !_mountNativeSurface) {
-            setState(() => _mountNativeSurface = true);
-          }
-        });
-      });
-    } else {
-      _mountNativeSurface = true;
-    }
+    _startOrientationMonitor();
   }
 
   @override
@@ -135,12 +119,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   void dispose() {
     _disposed = true;
     if (_currentlyObservedSourcePage != null) {
-      StreamUrlResolver.removeRenewalListener(
-          _currentlyObservedSourcePage!, _onStreamAutoRenewed);
+      StreamUrlResolver.removeRenewalListener(_currentlyObservedSourcePage!, _onStreamAutoRenewed);
       _currentlyObservedSourcePage = null;
     }
     WidgetsBinding.instance.removeObserver(this);
-    _nativeMountTimer?.cancel();
+    _orientationTimer?.cancel();
     _serverTimeout?.cancel();
     _controller.removeListener(_onPlayerState);
     _controller.dispose();
@@ -149,8 +132,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   void _onStreamAutoRenewed(ResolveResult newResult) {
     if (_disposed || !mounted) return;
-    debugPrint(
-        '🔄 VideoPlayerWidget: Recibida renovación automática para stream en segundo plano.');
+    debugPrint('🔄 VideoPlayerWidget: Recibida renovación automática para stream en segundo plano.');
     // Si el reproductor está activo y reproduciendo sin problemas, ExoPlayer seguirá
     // con los segmentos actuales; actualizamos el caché interno para que cualquier
     // reconexión inmediata o seek use el token fresco.
@@ -159,11 +141,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   void _onPlayerState() {
     if (_disposed || !mounted) return;
 
-    final isVisible = _controller.firstFrameRendered ||
+    if (_controller.firstFrameRendered ||
         _controller.isReady ||
-        _controller.isPlaying;
-
-    if (isVisible) {
+        _controller.isPlaying) {
       _allServersFailed = false;
       _isFailoverInProgress = false;
       _serverTimeout?.cancel();
@@ -184,12 +164,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       return;
     }
 
-    // Evita reconstruir todo el reproductor en cada actualización de posición:
-    // los controles escuchan al controlador por su cuenta.
-    if (isVisible != _lastVideoVisible) {
-      _lastVideoVisible = isVisible;
-      setState(() {});
-    }
+    setState(() {});
   }
 
   void _handlePlaybackError() async {
@@ -226,40 +201,18 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       }
     }
 
-    // Los manifiestos Twitch son firmados y pueden expirar: pedir uno nuevo al Worker.
-    if (_currentStream != null &&
-        _isTwitchChannelUrl(_currentStream!.url) &&
-        (_controller.tokenExpired ||
-            _controller.httpStatus == 401 ||
-            _controller.httpStatus == 403 ||
-            _controller.httpStatus == 404 ||
-            _controller.httpStatus == 410)) {
-      final lastRefresh = _tokenRefreshAt[_serverIndex];
-      final canRefresh = lastRefresh == null ||
-          DateTime.now().difference(lastRefresh) > _tokenRefreshCooldown;
-      if (canRefresh) {
-        _tokenRefreshAt[_serverIndex] = DateTime.now();
-        await _playCurrentServer(forceRefresh: true);
-        return;
-      }
-    }
-
     // Si el error es de token expirado o HTTP 401/403 y este servidor provino de una página
     // resoluble, intentamos re-resolverlo en caliente antes de cambiar de servidor.
-    if ((_controller.tokenExpired ||
-            _controller.httpStatus == 401 ||
-            _controller.httpStatus == 403) &&
+    if ((_controller.tokenExpired || _controller.httpStatus == 401 || _controller.httpStatus == 403) &&
         _currentStream != null &&
         !_isReResolvingCurrentServer &&
         !_currentStream!.isTokenized &&
-        !_currentStream!.hasDrm &&
-        !_isTwitchChannelUrl(_currentStream!.url)) {
+        !_currentStream!.hasDrm) {
       final (cleanUrl, _) = StreamSource.splitPipeHeaders(_currentStream!.url);
       if (cleanUrl.toLowerCase().contains('.php') ||
           !StreamSource.isDirectMediaUrl(cleanUrl)) {
         _isReResolvingCurrentServer = true;
-        debugPrint(
-            '🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
+        debugPrint('🔄 Intentando re-resolución forzada de token para servidor actual: $cleanUrl');
         StreamUrlResolver.invalidate(cleanUrl);
         await _playCurrentServer(forceRefresh: true);
         _isReResolvingCurrentServer = false;
@@ -304,19 +257,6 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     });
   }
 
-  /// Acepta URLs públicas de canales Twitch, no páginas de VOD.
-  bool _isTwitchChannelUrl(String rawUrl) {
-    final uri = Uri.tryParse(rawUrl.trim());
-    if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http') ||
-        !{'twitch.tv', 'www.twitch.tv', 'm.twitch.tv'}
-            .contains(uri.host.toLowerCase()) ||
-        uri.pathSegments.length != 1) {
-      return false;
-    }
-    return RegExp(r'^[a-zA-Z0-9_]{1,25}$').hasMatch(uri.pathSegments.single);
-  }
-
   Future<void> _playCurrentServer({bool forceRefresh = false}) async {
     if (_disposed || widget.channel.streamUrl.isEmpty) return;
 
@@ -329,16 +269,12 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     _resolutionErrorMessage = null;
     _lastObservedRetryCount = 0;
     _serverTimeout?.cancel();
-    // Refresca de inmediato para quitar el overlay de error/loader obsoleto
-    // cuando el usuario reintenta o se conmuta de servidor.
-    if (mounted) setState(() {});
     final requestId = ++_playRequestId;
     bool isStale() => _disposed || requestId != _playRequestId;
 
     _currentStream = widget.channel.streamUrl[_serverIndex];
     final (cleanInitialUrl, pipeHeaders) =
         StreamSource.splitPipeHeaders(_currentStream!.url);
-
     String url = cleanInitialUrl;
     bool resolvedAsDirectHls = false;
     final Map<String, String> headers = {
@@ -383,21 +319,6 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       } finally {
         if (!isStale()) _isResolvingSource = false;
       }
-    } else if (_isTwitchChannelUrl(cleanInitialUrl)) {
-      // El Worker resuelve el token firmado y redirige al HLS maestro.
-      // ExoPlayer sigue el 302 y mantiene la selección adaptativa de calidad.
-      _isResolvingSource = true;
-      if (mounted) setState(() {});
-      try {
-        url = Uri.https(
-          'pivo-twitch.provip.workers.dev',
-          '/',
-          {'id': cleanInitialUrl},
-        ).toString();
-        headers.clear();
-      } finally {
-        if (!isStale()) _isResolvingSource = false;
-      }
     } else if (!_currentStream!.hasDrm &&
         !url.toLowerCase().contains('.mpd') &&
         !_currentStream!.isHls &&
@@ -407,10 +328,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _isResolvingSource = true;
       if (mounted) setState(() {});
       try {
-        if (_currentlyObservedSourcePage != null &&
-            _currentlyObservedSourcePage != cleanInitialUrl) {
-          StreamUrlResolver.removeRenewalListener(
-              _currentlyObservedSourcePage!, _onStreamAutoRenewed);
+        if (_currentlyObservedSourcePage != null && _currentlyObservedSourcePage != cleanInitialUrl) {
+          StreamUrlResolver.removeRenewalListener(_currentlyObservedSourcePage!, _onStreamAutoRenewed);
           _currentlyObservedSourcePage = null;
         }
 
@@ -426,8 +345,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           if (resolved.isRefreshable &&
               _currentlyObservedSourcePage != cleanInitialUrl) {
             _currentlyObservedSourcePage = cleanInitialUrl;
-            StreamUrlResolver.onStreamRenewed(
-                cleanInitialUrl, _onStreamAutoRenewed);
+            StreamUrlResolver.onStreamRenewed(cleanInitialUrl, _onStreamAutoRenewed);
           }
 
           final (cleanResolvedUrl, resolvedPipe) =
@@ -512,25 +430,30 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     );
   }
 
-  // ── Fullscreen & Aspect Ratio ─────────────────────────────────────────────
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    if (landscape != _isFullScreen) {
-      _isFullScreen = landscape;
+  List<ServerInfo> _buildServerInfoList() {
+    final list = <ServerInfo>[];
+    for (int i = 0; i < widget.channel.streamUrl.length; i++) {
+      final s = widget.channel.streamUrl[i];
+      final rawLabel = s.label?.trim() ?? '';
+      final label = rawLabel.isNotEmpty ? rawLabel : 'Opción ${i + 1}';
+      final ServerType type = s.isDash
+          ? ServerType.dash
+          : (s.isHls
+              ? ServerType.hls
+              : (s.isFlv ? ServerType.flv : ServerType.unknown));
+      list.add(ServerInfo(index: i, label: label, type: type));
     }
+    return list;
   }
 
-  @override
-  void didChangeMetrics() {
-    if (_disposed || !mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+  // ── Fullscreen & Aspect Ratio ─────────────────────────────────────────────
+
+  void _startOrientationMonitor() {
+    _orientationTimer?.cancel();
+    _orientationTimer = Timer.periodic(const Duration(milliseconds: 350), (_) {
       if (_disposed || !mounted) return;
       final landscape =
-          MediaQuery.orientationOf(context) == Orientation.landscape;
+          MediaQuery.of(context).orientation == Orientation.landscape;
       if (landscape != _isFullScreen) {
         setState(() => _isFullScreen = landscape);
       }
@@ -560,21 +483,20 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     }
   }
 
-  void _toggleMute() {
-    _controller.toggleMute();
+  void _changeAspectRatio() {
+    setState(() {
+      _aspectRatio = _aspectRatio.next;
+    });
+
+    if (_aspectRatio == AspectRatioType.stretch) {
+      _controller.setResizeMode('stretch');
+    } else {
+      _controller.setResizeMode('fit');
+    }
   }
 
-  void _syncToLiveEdge() {
-    if (_disposed) return;
-    if (_controller.hasError ||
-        (!_controller.isReady && !_controller.isBuffering)) {
-      unawaited(_playCurrentServer(forceRefresh: true));
-      return;
-    }
-    unawaited(_controller.seekToLiveEdge());
-    if (!_controller.isPlaying) {
-      unawaited(_controller.play());
-    }
+  void _toggleMute() {
+    _controller.toggleMute();
   }
 
   // ── UI Build ──────────────────────────────────────────────────────────────
@@ -598,7 +520,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
         }
       },
       child: ClipRRect(
-        borderRadius: BorderRadius.zero,
+        borderRadius:
+            _isFullScreen ? BorderRadius.zero : BorderRadius.circular(16),
         child: Container(
           color: Colors.black,
           width: double.infinity,
@@ -606,14 +529,13 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Capa de Video Nativo ExoPlayer (GlobalKey fijo para preservar el surface)
-              if (_mountNativeSurface)
-                Positioned.fill(
-                  child: PivotePlayerView(
-                    key: _nativeViewKey,
-                    controller: _controller,
-                  ),
+              // 1. Capa de Video Nativo (Con GlobalKey fijo para preservar el surface)
+              Positioned.fill(
+                child: PivotePlayerView(
+                  key: _nativeViewKey,
+                  controller: _controller,
                 ),
+              ),
 
               // 2. Loader limpio inicial (SOLO mientras conecta por primera vez)
               if (!isVideoVisible && !_allServersFailed)
@@ -627,7 +549,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
               // 3. Pantalla de Error si todos los servidores fallaron
               if (_allServersFailed) _buildErrorOverlay(),
 
-              // 4. Controles personalizados de Video para ExoPlayer nativo
+              // 4. Controles personalizados de Video
               if (!_allServersFailed)
                 Positioned.fill(
                   child: widget.controlsBuilder != null
@@ -642,9 +564,22 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                           channelName: widget.channel.name,
                           onFullScreenToggle: _toggleFullScreen,
                           isFullScreen: _isFullScreen,
+                          aspectRatioLabel: _aspectRatio.label,
+                          onAspectRatioChange: _changeAspectRatio,
                           onMuteToggle: _toggleMute,
                           isMuted: _controller.isMuted,
-                          onGoLive: _syncToLiveEdge,
+                          currentServer: _serverIndex + 1,
+                          totalServers: widget.channel.streamUrl.length,
+                          serverList: _buildServerInfoList(),
+                          onServerSelect: (idx) {
+                            if (idx == _serverIndex && !_allServersFailed) {
+                              return;
+                            }
+                            _serverIndex = idx;
+                            _allServersFailed = false;
+                            _isFailoverInProgress = false;
+                            _playCurrentServer();
+                          },
                         ),
                 ),
             ],
@@ -656,7 +591,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   Widget _buildErrorOverlay() {
     return Container(
-      color: const Color(0xF5050508),
+      color: AppColors.ink0.withValues(alpha: 0.94),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -664,30 +599,30 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 50,
-                height: 50,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   color: AppColors.error.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                   border: Border.all(
-                    color: AppColors.error.withValues(alpha: 0.30),
+                    color: AppColors.error.withValues(alpha: 0.32),
                     width: 1,
                   ),
                 ),
                 child: const Icon(
                   Icons.wifi_tethering_error_rounded,
                   color: AppColors.error,
-                  size: 24,
+                  size: 26,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 'Señal temporalmente no disponible',
                 style: AppFont.primary(
-                  color: Colors.white,
+                  color: AppColors.darkText,
                   fontSize: 15.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.25,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -698,16 +633,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                     _controller.userMessage ??
                     'No se pudo conectar con los servidores de este canal.',
                 style: AppFont.primary(
-                  color: AppColors.slate400,
-                  fontSize: 12.8,
-                  fontWeight: FontWeight.w400,
+                  color: AppColors.slate,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 2,
               ),
               const SizedBox(height: 16),
               Material(
-                color: Colors.white,
+                color: AppColors.accent,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: InkWell(
                   onTap: () {
@@ -728,16 +663,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                       children: [
                         const Icon(
                           Icons.refresh_rounded,
-                          size: 16,
-                          color: Color(0xFF050507),
+                          size: 17,
+                          color: AppColors.ink0,
                         ),
                         const SizedBox(width: 7),
                         Text(
                           'Reintentar conexión',
                           style: AppFont.primary(
-                            color: const Color(0xFF050507),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink0,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],

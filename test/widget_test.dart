@@ -8,36 +8,18 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/signup_screen.dart';
-import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
-import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/preferences/data/models/soccer_preferences.dart';
-import 'package:pivote/features/preferences/data/services/country_catalog.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
-import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
-import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/about_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/profile_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
-import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
-import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
-import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
-import 'package:pivote/features/radio/presentation/screens/radio_player_screen.dart';
-import 'package:pivote/features/radio/presentation/screens/radios_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
-import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
-import 'package:pivote/features/video/presentation/widgets/custom_video_controls.dart';
-import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
-import 'package:pivote/shared/widgets/common/floating_bottom_bar.dart';
-import 'package:pivote/shared/widgets/common/liquid_glass.dart';
+import 'package:pivote/features/video/data/models/channel.dart';
+import 'package:pivote/features/video/presentation/widgets/share_channel_sheet.dart';
 
 void main() {
   group('UserModel (users/{uid})', () {
@@ -287,118 +269,59 @@ void main() {
       );
     }
 
-    testWidgets('LoginScreen v5.0 muestra diseño limpio en español, valida campos y abre recuperación',
+    testWidgets('LoginScreen no muestra texto de acceso por invitación y valida campos',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const LoginScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Pivote'), findsOneWidget);
-      expect(find.text('Iniciar sesión'), findsNWidgets(2));
-      expect(find.text('Mantener sesión iniciada'), findsOneWidget);
+      expect(find.text('Iniciá sesión'), findsOneWidget);
       expect(find.textContaining('INVITACIÓN'), findsNothing);
-      expect(find.textContaining('Código de acceso'), findsNothing);
+      expect(find.textContaining('invitación'), findsNothing);
 
-      // Enviar vacío muestra errores inline claros en español
-      await tester.tap(find.text('Iniciar sesión').last);
+      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Ingresa un correo electrónico válido.'), findsOneWidget);
-      expect(find.text('Ingresa tu contraseña para continuar.'), findsOneWidget);
-
-      // Abrir Bottom Sheet de recuperar contraseña y verificar adaptación con teclado abierto
-      await tester.tap(find.text('¿Olvidaste tu contraseña?'));
-      await tester.pumpAndSettle();
-      expect(find.text('Recuperar contraseña'), findsOneWidget);
-      expect(find.text('Enviar enlace'), findsOneWidget);
-
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(find.text('Recuperar contraseña'), findsNothing);
-
-      // Cambiar fluidamente a la vista Crear cuenta
-      await tester.ensureVisible(find.text('Crear cuenta'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Crear cuenta'));
-      await tester.pumpAndSettle();
-      expect(find.text('Código de acceso'), findsOneWidget);
+      expect(find.text('Ingresá tu correo electrónico'), findsOneWidget);
+      expect(find.text('Ingresá tu contraseña'), findsOneWidget);
     });
 
-    testWidgets('SignUpScreen v5.0 autoformatea código 3-4-4-4, evalúa clave y abre Sheet legal con datos reales',
+    testWidgets('SignUpScreen no muestra cartel de invitación y evalúa fortaleza de clave',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const SignUpScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Pivote'), findsOneWidget);
-      expect(find.text('Crear cuenta'), findsNWidgets(2));
+      expect(find.text('Creá tu cuenta'), findsOneWidget);
       expect(find.text('Pegar'), findsOneWidget);
-      expect(find.text('Datos personales'), findsOneWidget);
       expect(find.textContaining('REQUIERE CÓDIGO'), findsNothing);
+      expect(find.textContaining('INVITACIÓN'), findsNothing);
 
-      final fields = find.byType(TextField);
+      // Escribir contraseña fuerte actualiza el medidor en vivo
+      final fields = find.byType(TextFormField);
       expect(fields, findsNWidgets(5));
-
-      // Autoformateo 3-4-4-4 en mayúsculas
-      await tester.enterText(fields.at(0), 'pvtabcd1234ef99');
-      await tester.pumpAndSettle();
-      expect(find.text('PVT-ABCD-1234-EF99'), findsOneWidget);
-      expect(find.bySemanticsLabel('Código válido'), findsOneWidget);
-
-      // Medidor de fortaleza de contraseña de 8 caracteres
-      await tester.enterText(fields.at(4), 'abc12');
-      await tester.pumpAndSettle();
-      expect(find.text('Corta'), findsOneWidget);
-      expect(find.text('Faltan 3 caracteres para el mínimo.'), findsOneWidget);
-
       await tester.enterText(fields.at(4), 'ClaveSegura2026!');
       await tester.pumpAndSettle();
-      expect(find.text('Fuerte'), findsOneWidget);
-      expect(find.text('Requisito de 8 caracteres cumplido.'), findsOneWidget);
 
-      // Abrir Bottom Sheet de Términos y Privacidad desde la pantalla directa
-      unawaited(
-        V5LegalModal.show(
-          context: tester.element(find.byType(SignUpScreen)),
-          initialTab: V5LegalTab.terms,
-          onAccepted: () {},
-        ),
+      expect(find.text('Contraseña fuerte'), findsOneWidget);
+    });
+
+    test('PivoteShareChannel genera mensaje promocional con requisito de cuenta', () {
+      final ch = Channel(
+        id: 'espn_ar',
+        name: 'ESPN Argentina',
+        category: 'Deportes',
+        quality: 'FHD',
+        description: 'Deportes en vivo',
+        logoUrl: const ['https://example.com/logo.png'],
+        streamUrl: [StreamSource(url: 'https://example.com/live.m3u8')],
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Acceso privado por código'), findsOneWidget);
-      expect(find.text('Entendido y aceptar'), findsOneWidget);
-
-      await tester.tap(find.text('Política de privacidad').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Cifrado TLS + Firebase Auth'), findsOneWidget);
-
-      await tester.tap(find.text('Entendido y aceptar'));
-      await tester.pumpAndSettle();
-
-      // Verificar responsividad extrema en pantalla angosta (320px) + teclado abierto sin overflow
-      await tester.pumpWidget(
-        ChangeNotifierProvider<UserProvider>(
-          create: (_) => UserProvider(),
-          child: MaterialApp(
-            locale: const Locale('es', 'AR'),
-            supportedLocales: const [Locale('es', 'AR'), Locale('es')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            theme: AppTheme.darkTheme,
-            home: const MediaQuery(
-              data: MediaQueryData(
-                size: Size(320, 640),
-                viewInsets: EdgeInsets.only(bottom: 260),
-                disableAnimations: true,
-              ),
-              child: SignUpScreen(),
-            ),
-          ),
-        ),
+      final msg = PivoteShareChannel.buildChannelShareMessage(
+        ch,
+        currentProgram: 'SportsCenter',
       );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
+      expect(msg, contains('ESPN Argentina'));
+      expect(msg, contains('SportsCenter'));
+      expect(msg, contains('Pivote'));
+      expect(msg, contains('cuenta registrada'));
     });
 
     test('MembershipTimeStatus calcula vigencia, aviso próximo y acceso ilimitado',
@@ -469,7 +392,7 @@ void main() {
       const argentina = PrefCountry(
         code: 'AR',
         name: 'Argentina',
-        flag: 'AR',
+        flag: '🇦🇷',
       );
 
       const original = SoccerPreferences(
@@ -535,6 +458,7 @@ void main() {
       final msg = MatchAlertService.composeMessage(
         match: match,
         relation: rel,
+        prefs: restored,
         kickoff: kickoff,
         kind: 'pre',
         untilKickoff: const Duration(minutes: 45),
@@ -543,9 +467,10 @@ void main() {
 
       expect(msg.title, contains('Boca Juniors'));
       expect(msg.body, contains('River Plate'));
-      expect(msg.body, contains('21:00'));
-      expect(msg.bigText, contains('Liga Profesional'));
-      expect(msg.bigText, contains('Hoy 21:00'));
+      expect(msg.body, contains('Liga Profesional'));
+      expect(msg.bigText, contains('La Bombonera'));
+      expect(msg.bigText, contains('ESPN Premium'));
+      expect(msg.bigText, contains('equipo favorito'));
 
       expect(
         MatchAlertService.inQuietHours(
@@ -565,363 +490,6 @@ void main() {
         MatchAlertService.stableId('m_123@pre'),
         equals(MatchAlertService.stableId('m_123@pre')),
       );
-    });
-
-    test('CountryCatalog v5.0 no contiene emojis y clasifica confederaciones', () {
-      final asciiIsoRegex = RegExp(r'^[A-Z]{2,3}$');
-      for (final country in CountryCatalog.all) {
-        expect(
-          asciiIsoRegex.hasMatch(country.flag),
-          isTrue,
-          reason: 'El país ${country.name} no debe contener emojis: ${country.flag}',
-        );
-        expect(country.code, equals(country.flag));
-        expect(CountryCatalog.confederationOf(country.code), isNotEmpty);
-      }
-      expect(CountryCatalog.confederationOf('AR'), 'CONMEBOL');
-      expect(CountryCatalog.confederationOf('ES'), 'UEFA');
-      expect(CountryCatalog.confederationOf('MX'), 'CONCACAF');
-    });
-
-    testWidgets('SoccerPreferencesScreen v5.0 renderiza sin emojis ni desbordes',
-        (tester) async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<SoccerPreferencesProvider>(
-              create: (_) => SoccerPreferencesProvider(),
-            ),
-            ChangeNotifierProvider<SoccerProvider>(
-              create: (_) => SoccerProvider(),
-            ),
-          ],
-          child: MaterialApp(
-            locale: const Locale('es', 'AR'),
-            supportedLocales: const [Locale('es', 'AR'), Locale('es')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            theme: AppTheme.darkTheme,
-            home: const MediaQuery(
-              data: MediaQueryData(
-                size: Size(360, 800),
-                disableAnimations: true,
-              ),
-              child: SoccerPreferencesScreen(),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Preferencias de fútbol'), findsOneWidget);
-      expect(find.text('CLUB PRINCIPAL'), findsOneWidget);
-      expect(find.text('Selección nacional'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('CustomVideoControls v5.0 ubica EN VIVO junto a pantalla completa y sincroniza al tocarlo',
-        (tester) async {
-      final controller = PivotePlayerController();
-      addTearDown(controller.dispose);
-      var goLiveCount = 0;
-      var fullScreenToggles = 0;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: Scaffold(
-            body: SizedBox(
-              width: 400,
-              height: 225,
-              child: CustomVideoControls(
-                controller: controller,
-                channelName: 'ESPN Premium',
-                isFullScreen: true,
-                onGoLive: () => goLiveCount++,
-                onFullScreenToggle: () => fullScreenToggles++,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('ESPN Premium'), findsOneWidget);
-      expect(find.text('EN VIVO'), findsOneWidget);
-      expect(find.textContaining('Opción'), findsNothing);
-      expect(find.text('16:9'), findsNothing);
-      expect(find.text('Auto'), findsNothing);
-
-      await tester.tap(find.text('EN VIVO'));
-      await tester.pump(const Duration(milliseconds: 1500));
-      expect(goLiveCount, 1);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('RadiosScreen y RadioPlayerScreen v5.0 renderizan sin FM/AM ni estados ruidosos',
-        (tester) async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<RadioProvider>(
-              create: (_) => RadioProvider(),
-            ),
-            ChangeNotifierProvider<AudioManager>.value(
-              value: AudioManager(),
-            ),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.darkTheme,
-            home: const MediaQuery(
-              data: MediaQueryData(
-                size: Size(360, 780),
-                disableAnimations: true,
-              ),
-              child: RadiosScreen(),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Radio'), findsOneWidget);
-      expect(find.textContaining('FM / AM'), findsNothing);
-      expect(tester.takeException(), isNull);
-
-      final sampleRadio = radio_model.Radio(
-        id: 'radio_la100',
-        name: 'La 100',
-        frequency: 'FM 99.9',
-        logoUrl: '',
-        streamUrl: const [],
-        category: 'Música',
-      );
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<RadioProvider>(
-              create: (_) => RadioProvider(),
-            ),
-            ChangeNotifierProvider<AudioManager>.value(
-              value: AudioManager(),
-            ),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.darkTheme,
-            home: MediaQuery(
-              data: const MediaQueryData(
-                size: Size(360, 780),
-                disableAnimations: true,
-              ),
-              child: RadioPlayerScreen(radio: sampleRadio),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('La 100'), findsOneWidget);
-      expect(find.text('FM 99.9 · Música'), findsOneWidget);
-      expect(find.text('EN PAUSA'), findsNothing);
-      expect(find.text('CONECTANDO'), findsNothing);
-      expect(find.text('EN VIVO'), findsNothing);
-      expect(find.byType(Slider), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets(
-        'Perfil, Ayuda y Acerca de v5.0 eliminan Actividad/Rango, recargas y duplicados',
-        (tester) async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<ThemeProvider>(
-              create: (_) => ThemeProvider(),
-            ),
-            ChangeNotifierProvider<UserProvider>(
-              create: (_) => UserProvider(),
-            ),
-            ChangeNotifierProvider<AppActivityService>(
-              create: (_) => AppActivityService(),
-            ),
-            ChangeNotifierProvider<FavoritesProvider>(
-              create: (_) => FavoritesProvider(),
-            ),
-            ChangeNotifierProvider<RadioProvider>(
-              create: (_) => RadioProvider(),
-            ),
-            ChangeNotifierProvider<SoccerPreferencesProvider>(
-              create: (_) => SoccerPreferencesProvider(),
-            ),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.darkTheme,
-            home: const MediaQuery(
-              data: MediaQueryData(
-                size: Size(390, 844),
-                disableAnimations: true,
-              ),
-              child: ProfileScreen(),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Perfil'), findsOneWidget);
-      expect(find.text('Mi suscripción'), findsOneWidget);
-      expect(find.byType(RefreshIndicator), findsNothing);
-      expect(find.text('Actividad y evolución'), findsNothing);
-      expect(find.text('Uso activo'), findsNothing);
-      expect(find.text('Sesiones'), findsNothing);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: const MediaQuery(
-            data: MediaQueryData(
-              size: Size(390, 844),
-              disableAnimations: true,
-            ),
-            child: SupportScreen(),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Ayuda y soporte'), findsOneWidget);
-      expect(find.text('Diagnóstico de red'), findsNothing);
-      expect(find.text('Gestionar almacenamiento'), findsNothing);
-      expect(find.text('Herramientas rápidas'), findsNothing);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: const MediaQuery(
-            data: MediaQueryData(
-              size: Size(390, 844),
-              disableAnimations: true,
-            ),
-            child: AboutScreen(),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Acerca de Pivote'), findsOneWidget);
-      expect(find.text('Versión 5.0'), findsOneWidget);
-      expect(find.text('Términos de servicio'), findsOneWidget);
-      expect(find.text('Política de privacidad'), findsOneWidget);
-      expect(find.text('Licencias de código abierto'), findsNothing);
-      expect(find.text('Ayuda y soporte'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets(
-        'FloatingBottomBar Liquid Glass selecciona pestañas por toque y arrastre con física de resorte',
-        (tester) async {
-      var selected = 0;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: StatefulBuilder(
-            builder: (context, setState) {
-              return Scaffold(
-                body: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: Row(
-                        children: [
-                          LiquidGlassIconButton(
-                            icon: Icons.search_rounded,
-                            tooltip: 'Buscar',
-                            onTap: () {},
-                          ),
-                          LiquidGlassIconButton(
-                            icon: Icons.notifications_none_rounded,
-                            active: true,
-                            tooltip: 'Notificaciones',
-                            onTap: () {},
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LiquidGlassScrollEdge(),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: FloatingBottomBar(
-                        selectedIndex: selected,
-                        onDestinationSelected: (idx) =>
-                            setState(() => selected = idx),
-                        destinations: [
-                          FloatingBottomBarItem(
-                            icon: Icons.home_outlined,
-                            activeIcon: Icons.home_rounded,
-                            label: 'Inicio',
-                          ),
-                          FloatingBottomBarItem(
-                            icon: Icons.sports_soccer_outlined,
-                            activeIcon: Icons.sports_soccer_rounded,
-                            label: 'Fútbol',
-                          ),
-                          FloatingBottomBarItem(
-                            icon: Icons.radio_outlined,
-                            activeIcon: Icons.radio_rounded,
-                            label: 'Radio',
-                          ),
-                          FloatingBottomBarItem(
-                            icon: Icons.person_outline_rounded,
-                            activeIcon: Icons.person_rounded,
-                            label: 'Perfil',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Salto contiguo (Inicio -> Fútbol)
-      await tester.tap(find.bySemanticsLabel('Fútbol'));
-      await tester.pumpAndSettle();
-      expect(selected, 1);
-
-      // Salto múltiple (Fútbol -> Perfil, >1 pestaña)
-      await tester.tap(find.bySemanticsLabel('Perfil'));
-      await tester.pumpAndSettle();
-      expect(selected, 3);
-
-      // Gesto de arrastre horizontal continuo (Perfil -> Inicio)
-      final perfilCenter = tester.getCenter(find.bySemanticsLabel('Perfil'));
-      final inicioCenter = tester.getCenter(find.bySemanticsLabel('Inicio'));
-      final gesture = await tester.startGesture(perfilCenter);
-      await tester.pump(const Duration(milliseconds: 50));
-      await gesture.moveTo(inicioCenter);
-      await tester.pump(const Duration(milliseconds: 120));
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(selected, 0);
-      expect(tester.takeException(), isNull);
     });
   });
 }

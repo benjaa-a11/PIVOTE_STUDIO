@@ -381,20 +381,6 @@ class PivotePlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> stop() async {
-    if (_disposed || _methodChannel == null) return;
-    try {
-      await _methodChannel!.invokeMethod('stop');
-      isPlaying = false;
-      isBuffering = false;
-      isReady = false;
-      firstFrameRendered = false;
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error in stop: $e');
-    }
-  }
-
   Future<void> togglePlayPause() async {
     if (isPlaying) {
       await pause();

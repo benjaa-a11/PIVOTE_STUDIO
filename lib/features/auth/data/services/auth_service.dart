@@ -607,8 +607,8 @@ class AuthService {
     _requireFirebase();
     final identity = await DeviceIdentityService.getDeviceIdentity();
 
-    // 1. Dispositivo ya autorizado (ID estable actual o ID legado del mismo equipo)
-    if (identity.isAuthorizedIn(user.effectiveDevices)) {
+    // 1. Dispositivo ya autorizado -> solo refrescar metadatos legibles en preferencias
+    if (user.isDeviceAuthorized(identity.id)) {
       _saveDeviceMetadataSilently(user.uid, identity);
       return user;
     }

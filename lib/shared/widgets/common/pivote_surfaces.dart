@@ -1,17 +1,16 @@
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
-import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 
-/// Fondo ambiental **Pivote v5.0** con descenso elíptico violeta desde la parte superior.
+/// Fondo ambiental con difuminación radial inspirada en `MatchesHero`.
 ///
-/// En modo oscuro utiliza el shader elíptico de alta precisión de [V5AtmosphereBackdrop]
-/// aislado en `RepaintBoundary` (0 costo durante el scroll). En modo claro aplica
-/// una bruma amatista sutil sobre porcelana.
+/// Aplica un halo de luz ultra sutil en la esquina superior derecha y una
+/// contra-difuminación discreta en la zona inferior izquierda, unificando la
+/// atmósfera de todas las pantallas en modo claro y modo oscuro sin ruido visual.
 class PivoteAmbientBackdrop extends StatelessWidget {
   final Widget child;
   final Color? accentColor;
@@ -27,41 +26,54 @@ class PivoteAmbientBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-
-    if (isDark) {
-      return V5AtmosphereBackdrop(
-        primaryGlowOverride: accentColor,
-        child: child,
-      );
-    }
-
     final accent = accentColor ?? AppTheme.accent(context);
     final bg = AppTheme.bg(context);
-    final primaryAlpha = (0.09 * intensity).clamp(0.0, 0.25);
+
+    final primaryAlpha = (isDark ? 0.11 : 0.075) * intensity;
+    final secondaryAlpha = (isDark ? 0.05 : 0.04) * intensity;
 
     return ColoredBox(
       color: bg,
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // Halo radial superior derecho (identidad de marca)
           Positioned(
-            top: -140,
-            left: -60,
-            right: -60,
-            height: 380,
+            top: -130,
+            right: -95,
             child: IgnorePointer(
-              child: RepaintBoundary(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0.0, -0.55),
-                      radius: 1.05,
-                      colors: [
-                        accent.withValues(alpha: primaryAlpha),
-                        accent.withValues(alpha: 0.0),
-                      ],
-                      stops: const [0.0, 0.78],
-                    ),
+              child: Container(
+                width: 340,
+                height: 340,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      accent.withValues(alpha: primaryAlpha.clamp(0.0, 0.35)),
+                      accent.withValues(alpha: 0.0),
+                    ],
+                    stops: const [0.0, 0.72],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Halo sutil inferior izquierdo para profundidad equilibrada
+          Positioned(
+            bottom: -140,
+            left: -110,
+            child: IgnorePointer(
+              child: Container(
+                width: 300,
+                height: 300,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      accent.withValues(alpha: secondaryAlpha.clamp(0.0, 0.25)),
+                      accent.withValues(alpha: 0.0),
+                    ],
+                    stops: const [0.0, 0.75],
                   ),
                 ),
               ),
@@ -74,8 +86,14 @@ class PivoteAmbientBackdrop extends StatelessWidget {
   }
 }
 
-/// Tarjeta insignia de Pivote con superficie obsidiana, borde hairline de 1px
-/// y difuminación radial superior suave.
+/// Tarjeta insignia de Pivote inspirada directamente en la estética de
+/// difuminación radial del `MatchesHero` (`MatchCard`).
+///
+/// Combina:
+/// - Superficie limpia adaptativa al tema (`darkBg1` / `lightBg1`)
+/// - Borde hairline de 1px con acento opcional
+/// - Difuminación radial suave (1 o 2 focos cromáticos)
+/// - Elevación natural + respuesta táctil opcional con `ApplePressable`
 class PivoteDiffusedCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -115,41 +133,106 @@ class PivoteDiffusedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final accent = glowColor ?? AppTheme.accent(context);
+    final accent = AppTheme.accent(context);
+    final effectiveGlow = glowColor ?? accent;
     final radius = BorderRadius.circular(borderRadius);
+
+    final baseAlpha = (isDark ? 0.14 : 0.08) * glowOpacity;
+    final secondAlpha = (isDark ? 0.12 : 0.07) * glowOpacity;
+
     final effectiveBorderColor = borderColor ??
         (highlighted
-            ? accent.withValues(alpha: isDark ? 0.34 : 0.28)
+            ? effectiveGlow.withValues(alpha: isDark ? 0.45 : 0.36)
             : AppTheme.border(context));
 
-    final card = Container(
+    Widget card = Container(
       margin: margin,
       decoration: BoxDecoration(
         color: backgroundColor ?? AppTheme.surface1(context),
         borderRadius: radius,
         border: Border.all(
           color: effectiveBorderColor,
-          width: highlighted ? 1.15 : 1,
+          width: highlighted ? 1.3 : 1.0,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: highlighted
+                ? effectiveGlow.withValues(alpha: isDark ? 0.16 : 0.10)
+                : Colors.black.withValues(alpha: isDark ? 0.34 : 0.055),
+            blurRadius: highlighted ? 22 : 16,
+            spreadRadius: -4,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: padding ?? EdgeInsets.zero,
-        child: child,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius - 0.5),
+        child: Stack(
+          children: [
+            if (showGlow)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: glowAlignment,
+                        radius: glowRadius,
+                        colors: [
+                          effectiveGlow.withValues(
+                            alpha: baseAlpha.clamp(0.0, 0.36),
+                          ),
+                          effectiveGlow.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.74],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (showGlow && secondaryGlowColor != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: secondaryGlowAlignment,
+                        radius: glowRadius,
+                        colors: [
+                          secondaryGlowColor!.withValues(
+                            alpha: secondAlpha.clamp(0.0, 0.36),
+                          ),
+                          secondaryGlowColor!.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.74],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: padding ?? EdgeInsets.zero,
+              child: child,
+            ),
+          ],
+        ),
       ),
     );
 
     if (onTap != null) {
       return ApplePressable(
-        scaleDownFactor: 0.972,
+        scaleDownFactor: 0.975,
+        borderRadius: radius,
         onTap: onTap,
         child: card,
       );
     }
+
     return card;
   }
 }
 
-/// Superficie de cristal esmerilado v5.0 con difuminación ambiental.
+/// Superficie de cristal esmerilado con difuminación ambiental para paneles
+/// flotantes, barras de control, bottom sheets y encabezados translúcidos.
 class PivoteGlassSurface extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -179,28 +262,74 @@ class PivoteGlassSurface extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
     final radius = borderRadius ?? BorderRadius.circular(AppRadius.xl);
     final baseColor = tintColor ?? AppTheme.surface1(context);
+    final alpha = opacity ?? (isDark ? 0.86 : 0.92);
+    final glow = glowColor ?? AppTheme.accent(context);
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: baseColor,
         borderRadius: radius,
-        border: showBorder
-            ? Border.all(
-                color: isDark ? AppColors.darkBorder2 : AppColors.lightBorder,
-                width: 1,
-              )
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.10),
+            blurRadius: 28,
+            spreadRadius: -6,
+            offset: const Offset(0, 12),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: padding ?? EdgeInsets.zero,
-        child: child,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: Container(
+            decoration: BoxDecoration(
+              color: baseColor.withValues(alpha: alpha),
+              borderRadius: radius,
+              border: showBorder
+                  ? Border.all(
+                      color: isDark
+                          ? AppColors.darkBorder2
+                          : AppColors.lightBorder,
+                      width: 1.0,
+                    )
+                  : null,
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0.0, -1.1),
+                          radius: 1.15,
+                          colors: [
+                            glow.withValues(alpha: isDark ? 0.10 : 0.06),
+                            glow.withValues(alpha: 0.0),
+                          ],
+                          stops: const [0.0, 0.72],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: padding ?? EdgeInsets.zero,
+                  child: child,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Encabezado de sección unificado en toda la app (Pivote v5.0).
+/// Encabezado de sección unificado en toda la app (misma identidad exacta
+/// que el encabezado de `MatchesHero`: barra vertical con brillo + título +
+/// contador opcional + acción derecha opcional).
 class PivoteSectionHeader extends StatelessWidget {
   final String title;
   final String? badgeText;
@@ -225,7 +354,6 @@ class PivoteSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final accent = isLive ? AppTheme.danger(context) : AppTheme.accent(context);
-    final actionColor = isDark ? V5Colors.violet300 : accent;
 
     return Padding(
       padding: padding,
@@ -233,13 +361,17 @@ class PivoteSectionHeader extends StatelessWidget {
         children: [
           Container(
             width: 3.5,
-            height: 17,
+            height: 18,
             decoration: BoxDecoration(
-              color: isLive
-                  ? accent
-                  : (isDark ? V5Colors.violet400 : accent),
+              color: accent,
               borderRadius: BorderRadius.circular(4),
-              
+              boxShadow: [
+                if (isDark || isLive)
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.42),
+                    blurRadius: 8,
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 10),
@@ -252,8 +384,8 @@ class PivoteSectionHeader extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppFont.primary(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
                       letterSpacing: -0.35,
                       color: AppTheme.textPrimary(context),
                     ),
@@ -269,28 +401,20 @@ class PivoteSectionHeader extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isLive
                           ? AppTheme.dangerDim(context)
-                          : (isDark
-                              ? V5Colors.white.withValues(alpha: 0.07)
-                              : AppTheme.surface2(context)),
+                          : AppTheme.surface2(context),
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
                         color: isLive
-                            ? accent.withValues(alpha: 0.32)
-                            : (isDark
-                                ? V5Colors.white.withValues(alpha: 0.10)
-                                : AppTheme.border(context)),
+                            ? accent.withValues(alpha: 0.30)
+                            : AppTheme.border(context),
                       ),
                     ),
                     child: Text(
                       badgeText!,
                       style: AppFont.mono(
                         fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: isLive
-                            ? accent
-                            : (isDark
-                                ? V5Colors.violet200
-                                : AppTheme.textTertiary(context)),
+                        fontWeight: FontWeight.w700,
+                        color: isLive ? accent : AppTheme.textTertiary(context),
                       ),
                     ),
                   ),
@@ -307,17 +431,11 @@ class PivoteSectionHeader extends StatelessWidget {
               onTap: onActionTap,
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? V5Colors.white.withValues(alpha: 0.06)
-                      : AppTheme.surface2(context),
+                  color: AppTheme.surface2(context),
                   borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                    color: isDark
-                        ? V5Colors.white.withValues(alpha: 0.11)
-                        : AppTheme.border(context),
-                  ),
+                  border: Border.all(color: AppTheme.border(context)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -326,15 +444,15 @@ class PivoteSectionHeader extends StatelessWidget {
                       actionLabel!,
                       style: AppFont.primary(
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: actionColor,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.accent(context),
                       ),
                     ),
                     const SizedBox(width: 2),
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 15,
-                      color: actionColor,
+                      color: AppTheme.accent(context),
                     ),
                   ],
                 ),
@@ -346,10 +464,9 @@ class PivoteSectionHeader extends StatelessWidget {
   }
 }
 
-/// Botón de icono circular **Liquid Glass** unificado (Pivote v5.0 / iOS 26).
+/// Botón de icono cuadrado-redondeado unificado (42x42) para cabeceras y acciones.
 class PivoteIconButton extends StatelessWidget {
   final IconData icon;
-  final Widget? customIcon;
   final VoidCallback onTap;
   final double size;
   final double iconSize;
@@ -361,10 +478,9 @@ class PivoteIconButton extends StatelessWidget {
   const PivoteIconButton({
     super.key,
     required this.icon,
-    this.customIcon,
     required this.onTap,
     this.size = 42,
-    this.iconSize = 19.5,
+    this.iconSize = 20,
     this.active = false,
     this.danger = false,
     this.tooltip,
@@ -373,27 +489,56 @@ class PivoteIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LiquidGlassIconButton(
-      icon: icon,
-      customIcon: customIcon,
+    final accent = danger ? AppTheme.danger(context) : AppTheme.accent(context);
+    final bg = danger
+        ? AppTheme.dangerDim(context)
+        : active
+            ? AppTheme.accentDim(context)
+            : AppTheme.surface1(context);
+    final borderCol = danger
+        ? accent.withValues(alpha: 0.35)
+        : active
+            ? accent.withValues(alpha: 0.45)
+            : AppTheme.border(context);
+    final iconCol = danger
+        ? accent
+        : active
+            ? accent
+            : AppTheme.textPrimary(context);
+
+    Widget iconWidget = Icon(icon, size: iconSize, color: iconCol);
+    if (heroTag != null) {
+      iconWidget = Hero(tag: heroTag!, child: iconWidget);
+    }
+
+    final btn = ApplePressable(
+      scaleDownFactor: 0.92,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
-      size: size,
-      iconSize: iconSize,
-      active: active,
-      danger: danger,
-      tooltip: tooltip,
-      heroTag: heroTag,
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: borderCol, width: 1.0),
+          boxShadow: AppShadows.card(context),
+        ),
+        alignment: Alignment.center,
+        child: iconWidget,
+      ),
     );
+
+    if (tooltip != null) {
+      return Tooltip(message: tooltip!, child: btn);
+    }
+    return btn;
   }
 }
 
-/// Píldora de filtro/categoría **Pivote v5.0** para Home, Search, Radio y Fútbol.
-///
-/// En modo oscuro, el filtro activo destaca en blanco puro de alto contraste
-/// (`#FFFFFF` con texto `#050507` y sutil halo violeta) sobre las cápsulas
-/// translúcidas obsidiana (`#121218`), logrando jerarquía inmediata bajo la
-/// atmósfera violeta superior.
-class PivoteFilterPill extends StatefulWidget {
+/// Píldora de filtro/categoría unificada para Home, Search, Radio y Fútbol.
+class PivoteFilterPill extends StatelessWidget {
   final String label;
   final IconData? icon;
   final bool selected;
@@ -412,138 +557,89 @@ class PivoteFilterPill extends StatefulWidget {
   });
 
   @override
-  State<PivoteFilterPill> createState() => _PivoteFilterPillState();
-}
-
-class _PivoteFilterPillState extends State<PivoteFilterPill> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final selected = widget.selected;
+    final accent = AppTheme.accent(context);
+    final onAccent = AppTheme.onAccent(context);
 
-    final Color bg;
-    final Color border;
-    final Color fg;
-    final List<BoxShadow>? shadows;
-
-    if (isDark) {
-      if (selected) {
-        bg = V5Colors.white;
-        border = V5Colors.white;
-        fg = V5Colors.ctaText;
-        shadows = const [
-          BoxShadow(
-            color: Color(0x42A855F7),
-            blurRadius: 16,
-            spreadRadius: -3,
-            offset: Offset(0, 5),
+    return ApplePressable(
+      scaleDownFactor: 0.95,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? accent : AppTheme.surface1(context),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(
+            color: selected ? accent : AppTheme.border(context),
+            width: 1.0,
           ),
-        ];
-      } else {
-        bg = _hovered
-            ? const Color(0xEB1A1A24)
-            : const Color(0xD6121219);
-        border = V5Colors.white.withValues(alpha: _hovered ? 0.18 : 0.10);
-        fg = _hovered ? V5Colors.white : const Color(0xFFB4B4C2);
-        shadows = null;
-      }
-    } else {
-      final accent = AppTheme.accent(context);
-      final onAccent = AppTheme.onAccent(context);
-      bg = selected ? accent : AppTheme.surface1(context);
-      border = selected ? accent : AppTheme.border(context);
-      fg = selected ? onAccent : AppTheme.textSecondary(context);
-      shadows = selected
-          ? [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.22),
-                blurRadius: 14,
-                spreadRadius: -3,
-                offset: const Offset(0, 4),
-              ),
-            ]
-          : null;
-    }
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: ApplePressable(
-        scaleDownFactor: 0.95,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: () {
-          if (!selected) HapticFeedback.selectionClick();
-          widget.onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: V5Motion.springOut,
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(color: border, width: 1.0),
-            boxShadow: shadows,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                Icon(
-                  widget.icon,
-                  size: 14.5,
-                  color: selected
-                      ? fg
-                      : (widget.liveIcon
-                          ? AppTheme.danger(context)
-                          : AppTheme.textTertiary(context)),
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                widget.label,
-                style: AppFont.primary(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: -0.15,
-                  color: fg,
-                ),
-              ),
-              if (widget.count != null && widget.count! > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? fg.withValues(alpha: 0.12)
-                        : (isDark
-                            ? V5Colors.white.withValues(alpha: 0.08)
-                            : AppTheme.surface2(context)),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: accent.withValues(alpha: isDark ? 0.22 : 0.16),
+                    blurRadius: 14,
+                    spreadRadius: -3,
+                    offset: const Offset(0, 4),
                   ),
-                  child: Text(
-                    '${widget.count}',
-                    style: AppFont.mono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? fg : AppTheme.textTertiary(context),
-                    ),
-                  ),
-                ),
-              ],
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 14.5,
+                color: selected
+                    ? onAccent
+                    : (liveIcon
+                        ? AppTheme.danger(context)
+                        : AppTheme.textTertiary(context)),
+              ),
+              const SizedBox(width: 6),
             ],
-          ),
+            Text(
+              label,
+              style: AppFont.primary(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                letterSpacing: -0.15,
+                color: selected ? onAccent : AppTheme.textSecondary(context),
+              ),
+            ),
+            if (count != null && count! > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? onAccent.withValues(alpha: 0.15)
+                      : AppTheme.surface2(context),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  '$count',
+                  style: AppFont.mono(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? onAccent : AppTheme.textTertiary(context),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-/// Control segmentado moderno (Pivote v5.0) con indicador deslizante suave.
+/// Control segmentado moderno (estilo Apple/Linear) con indicador sólido en acento.
 class PivoteSegmentedBar extends StatelessWidget {
   final List<PivoteSegmentItem> items;
   final int selectedIndex;
@@ -558,28 +654,20 @@ class PivoteSegmentedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
     final onAccent = AppTheme.onAccent(context);
 
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF121218) : AppTheme.surface1(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark
-              ? V5Colors.white.withValues(alpha: 0.09)
-              : AppTheme.border(context),
-        ),
+        color: AppTheme.surface1(context),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppTheme.border(context)),
       ),
       child: Row(
         children: List.generate(items.length, (i) {
           final item = items[i];
           final selected = i == selectedIndex;
-          final activeBg = isDark ? V5Colors.white : accent;
-          final activeFg = isDark ? V5Colors.ctaText : onAccent;
-
           return Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -588,13 +676,13 @@ class PivoteSegmentedBar extends StatelessWidget {
                 onChanged(i);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: V5Motion.springOut,
+                duration: AppMotion.fast,
+                curve: Curves.easeOutCubic,
                 padding:
                     const EdgeInsets.symmetric(vertical: 9.5, horizontal: 6),
                 decoration: BoxDecoration(
-                  color: selected ? activeBg : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
+                  color: selected ? accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -605,7 +693,7 @@ class PivoteSegmentedBar extends StatelessWidget {
                         item.icon,
                         size: 13.5,
                         color: selected
-                            ? activeFg
+                            ? onAccent
                             : AppTheme.textTertiary(context),
                       ),
                       const SizedBox(width: 5),
@@ -618,9 +706,9 @@ class PivoteSegmentedBar extends StatelessWidget {
                         style: AppFont.primary(
                           fontSize: 12.8,
                           fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w500,
+                              selected ? FontWeight.w800 : FontWeight.w600,
                           color: selected
-                              ? activeFg
+                              ? onAccent
                               : AppTheme.textSecondary(context),
                         ),
                       ),
@@ -673,7 +761,7 @@ class PivoteSubHeader extends StatelessWidget {
               onTap: onBack ?? () => Navigator.of(context).maybePop(),
             )
           else
-            const SizedBox(width: 41, height: 41),
+            const SizedBox(width: 42, height: 42),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -686,9 +774,9 @@ class PivoteSubHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppFont.primary(
-                    fontSize: 18.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.35,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
                     color: AppTheme.textPrimary(context),
                   ),
                 ),
@@ -701,7 +789,7 @@ class PivoteSubHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppFont.primary(
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textTertiary(context),
                     ),
                   ),
@@ -710,7 +798,7 @@ class PivoteSubHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          trailing ?? const SizedBox(width: 41, height: 41),
+          trailing ?? const SizedBox(width: 42, height: 42),
         ],
       ),
     );
@@ -749,7 +837,7 @@ class PivoteSheetHeader extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               color: badgeBg,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               border: Border.all(color: accent.withValues(alpha: 0.28)),
             ),
             alignment: Alignment.center,
@@ -767,8 +855,8 @@ class PivoteSheetHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppFont.primary(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 18.5,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: -0.35,
                   color: AppTheme.textPrimary(context),
                 ),
@@ -781,7 +869,7 @@ class PivoteSheetHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppFont.primary(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.textTertiary(context),
                   ),
                 ),

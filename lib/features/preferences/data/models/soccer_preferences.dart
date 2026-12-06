@@ -214,19 +214,8 @@ class SoccerPreferences {
   bool get isEmpty =>
       mainTeam == null && teams.isEmpty && country == null && leagues.isEmpty;
 
-  bool followsLeague(String leagueId, {String leagueName = ''}) {
-    if (leagueId.isNotEmpty && leagues.any((l) => l.id == leagueId)) {
-      return true;
-    }
-    if (leagueName.isNotEmpty) {
-      final norm = normalizeSoccerText(leagueName);
-      if (norm.isNotEmpty &&
-          leagues.any((l) => normalizeSoccerText(l.name) == norm)) {
-        return true;
-      }
-    }
-    return false;
-  }
+  bool followsLeague(String leagueId) =>
+      leagueId.isNotEmpty && leagues.any((l) => l.id == leagueId);
 
   SoccerPreferences copyWith({
     Object? mainTeam = _unset,
@@ -264,15 +253,8 @@ class SoccerPreferences {
       if (mainTeam?.id == teamId) return 2;
       if (teamIds.contains(teamId)) return 1;
     }
-    final normName = teamName.isNotEmpty ? normalizeSoccerText(teamName) : '';
-    if (normName.isNotEmpty) {
-      if (mainTeam != null && normalizeSoccerText(mainTeam!.name) == normName) {
-        return 2;
-      }
-      if (allTeams.any((t) => normalizeSoccerText(t.name) == normName)) {
-        return 1;
-      }
-      if (hasNationalTarget && country!.normalizedNames.contains(normName)) {
+    if (hasNationalTarget && teamName.isNotEmpty) {
+      if (country!.normalizedNames.contains(normalizeSoccerText(teamName))) {
         return 3;
       }
     }

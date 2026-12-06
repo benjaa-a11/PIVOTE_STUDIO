@@ -73,9 +73,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   borderRadius: AppRadius.hero,
                   glowColor: accent,
                   glowAlignment: const Alignment(-0.85, -0.7),
-                  glowOpacity: 0,
+                  glowOpacity: 1.35,
                   highlighted: true,
-                  showGlow: false,
                   padding: const EdgeInsets.all(18),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,8 +154,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
                 const PivoteDiffusedCard(
                   borderRadius: AppRadius.lg,
-                  glowOpacity: 0,
-                  showGlow: false,
+                  glowOpacity: 0.65,
                   child: Column(
                     children: [
                       _AnnouncementTile(
@@ -200,8 +198,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   const SizedBox(height: 12),
                   PivoteDiffusedCard(
                     borderRadius: AppRadius.lg,
-                    glowOpacity: 0,
-                    showGlow: false,
+                    glowOpacity: 0.55,
                     child: Column(
                       children: [
                         for (int i = 0; i < dynamicItems.length; i++)

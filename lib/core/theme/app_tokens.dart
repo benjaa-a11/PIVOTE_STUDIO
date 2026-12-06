@@ -1,12 +1,61 @@
 import 'package:flutter/material.dart';
 import 'package:pivote/core/theme/app_colors.dart';
 
-export 'package:pivote/core/theme/app_motion.dart';
-export 'package:pivote/core/theme/app_radius.dart';
-export 'package:pivote/core/theme/app_spacing.dart';
-
 /// Tokens de diseño de Pivote — única fuente de verdad para radios, espaciados,
 /// bordes, sombras, gradientes, materiales y grillas adaptativas.
+class AppRadius {
+  AppRadius._();
+
+  static const double xxs = 6; // micro-badges
+  static const double xs = 8; // controles compactos, badges en vivo
+  static const double sm = 12; // botones secundarios, chips, inputs compactos
+  static const double md = 16; // inputs estándar, tarjetas compactas, diálogos
+  static const double card = 18; // referencia: ChannelCard
+  static const double lg = 22; // contenedores destacados, tarjetas grandes
+  static const double hero = 24; // referencia: MatchCard / MatchesHero
+  static const double sheet = 24; // referencia: bottom sheets
+  static const double xl = 28; // bottom sheets, contenedores modales
+  static const double xxl = 32; // headers principales
+  static const double pill = 999;
+
+  static BorderRadius get xsAll => BorderRadius.circular(xs);
+  static BorderRadius get sAll => BorderRadius.circular(sm);
+  static BorderRadius get mAll => BorderRadius.circular(md);
+  static BorderRadius get cardAll => BorderRadius.circular(card);
+  static BorderRadius get lAll => BorderRadius.circular(lg);
+  static BorderRadius get heroAll => BorderRadius.circular(hero);
+  static BorderRadius get sheetAll => const BorderRadius.vertical(top: Radius.circular(sheet));
+  static BorderRadius get xlAll => BorderRadius.circular(xl);
+  static BorderRadius get pillAll => BorderRadius.circular(pill);
+
+  static const BorderRadius topXl = BorderRadius.vertical(
+    top: Radius.circular(xl),
+  );
+  static const BorderRadius bottomXxl = BorderRadius.vertical(
+    bottom: Radius.circular(xxl),
+  );
+}
+
+class AppSpacing {
+  AppSpacing._();
+
+  static const double xxs = 2;
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
+  static const double xxl = 24;
+  static const double xxxl = 32;
+  static const double section = 28;
+
+  /// Padding horizontal estándar para pantallas.
+  static const EdgeInsets screenH = EdgeInsets.symmetric(horizontal: lg);
+
+  /// Padding de tarjeta estándar.
+  static const EdgeInsets cardPadding = EdgeInsets.all(lg);
+}
+
 class AppBorders {
   AppBorders._();
 
@@ -60,10 +109,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.025),
-        blurRadius: 8,
-        spreadRadius: -3,
-        offset: const Offset(0, 2),
+        color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.06),
+        blurRadius: 20,
+        spreadRadius: -4,
+        offset: const Offset(0, 8),
       ),
     ];
   }
@@ -73,10 +122,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.04),
-        blurRadius: 12,
-        spreadRadius: -4,
-        offset: const Offset(0, 4),
+        color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.12),
+        blurRadius: 28,
+        spreadRadius: -6,
+        offset: const Offset(0, 12),
       ),
     ];
   }
@@ -86,10 +135,10 @@ class AppShadows {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.035),
-        blurRadius: 16,
-        spreadRadius: -6,
-        offset: const Offset(0, 4),
+        color: Colors.black.withValues(alpha: isDark ? 0.60 : 0.10),
+        blurRadius: 34,
+        spreadRadius: -10,
+        offset: const Offset(0, 10),
       ),
     ];
   }
@@ -115,15 +164,15 @@ class AppShadows {
     return [
       BoxShadow(
         color: Colors.black
-            .withValues(alpha: isDark ? 0.12 * elevation : 0.025 * elevation),
-        blurRadius: 8 * elevation,
+            .withValues(alpha: isDark ? 0.25 * elevation : 0.045 * elevation),
+        blurRadius: 18 * elevation,
         spreadRadius: 0,
-        offset: Offset(0, elevation),
+        offset: Offset(0, 4 * elevation),
       ),
       BoxShadow(
         color: Colors.black
-            .withValues(alpha: isDark ? 0.07 * elevation : 0.015 * elevation),
-        blurRadius: 4 * elevation,
+            .withValues(alpha: isDark ? 0.14 * elevation : 0.025 * elevation),
+        blurRadius: 6 * elevation,
         spreadRadius: -2 * elevation,
         offset: Offset(0, 2 * elevation),
       ),
@@ -134,7 +183,7 @@ class AppShadows {
 class AppGradients {
   AppGradients._();
 
-  /// Fondo ambiental radial / mesh cinematográfico v5.0.
+  /// Fondo ambiental radial / mesh cinematográfico (CSS: #app).
   static BoxDecoration ambientAppBackground(bool isDark) {
     if (!isDark) {
       return const BoxDecoration(color: AppColors.lightBg);
@@ -142,14 +191,14 @@ class AppGradients {
     return const BoxDecoration(
       color: AppColors.darkBg,
       gradient: RadialGradient(
-        center: Alignment(0.0, -1.08),
-        radius: 1.25,
+        center: Alignment(0.7, -1.1),
+        radius: 1.1,
         colors: [
-          Color(0x40D4896E),
-          Color(0x18D4896E),
+          Color(0x17C8FF47),
+          Color(0x00C8FF47),
           AppColors.darkBg,
         ],
-        stops: [0.0, 0.55, 1.0],
+        stops: [0.0, 0.6, 1.0],
       ),
     );
   }
@@ -265,16 +314,16 @@ class AppResponsive {
   /// Padding horizontal adaptativo para pantallas.
   static EdgeInsets screenHorizontalPadding(BuildContext context) {
     final w = widthOf(context);
-    if (w >= 900) return const EdgeInsets.symmetric(horizontal: 24);
-    if (w >= 600) return const EdgeInsets.symmetric(horizontal: 24);
+    if (w >= 900) return const EdgeInsets.symmetric(horizontal: 28);
+    if (w >= 600) return const EdgeInsets.symmetric(horizontal: 20);
     return const EdgeInsets.symmetric(horizontal: 16);
   }
 
   /// Valor numérico double del padding horizontal adaptativo.
   static double horizontalPadding(BuildContext context) {
     final w = widthOf(context);
-    if (w >= 900) return 24.0;
-    if (w >= 600) return 24.0;
+    if (w >= 900) return 28.0;
+    if (w >= 600) return 20.0;
     return 16.0;
   }
 
@@ -309,6 +358,20 @@ class AppResponsive {
       mainAxisSpacing: spacing,
     );
   }
+}
+
+class AppMotion {
+  AppMotion._();
+
+  static const Duration fast = Duration(milliseconds: 150);
+  static const Duration normal = Duration(milliseconds: 250);
+  static const Duration slow = Duration(milliseconds: 350);
+
+  static const Curve easeOut = Curves.easeOutCubic;
+  static const Curve easeInOut = Curves.easeInOutCubic;
+  static const Curve curveOut = Curves.easeOutCubic;
+  static const Curve springSnappy = Curves.easeOutCubic;
+  static const Curve springBouncy = Curves.easeOutBack;
 }
 
 extension ThemeBrightnessX on ThemeData {

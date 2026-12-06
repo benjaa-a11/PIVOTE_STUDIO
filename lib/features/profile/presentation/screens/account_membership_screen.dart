@@ -5,10 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/core/services/notification_service.dart';
+import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
@@ -16,6 +19,7 @@ import 'package:pivote/features/soccer/presentation/providers/soccer_provider.da
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 /// Estado calculado en tiempo real sobre la membresía y vigencia del usuario.
 class MembershipTimeStatus {
@@ -194,27 +198,56 @@ class AccountMembershipScreen extends StatefulWidget {
 
 class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
   Timer? _countdownTimer;
+  bool _syncing = false;
+  bool _notificationsEnabled = false;
 
   @override
   void initState() {
     super.initState();
-    // Sincronización silenciosa automática al abrir la subsección
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(
-          context.read<UserProvider>().refreshUser().catchError((_) {}),
-        );
-      }
-    });
+    _checkNotifications();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+  }
+
+  Future<void> _checkNotifications() async {
+    try {
+      final enabled = await NotificationService.areNotificationsEnabled();
+      if (mounted) {
+        setState(() => _notificationsEnabled = enabled);
+      }
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _syncAccountStatus() async {
+    if (_syncing) return;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _syncing = true);
+    try {
+      await context.read<UserProvider>().refreshUser();
+      await _checkNotifications();
+      if (mounted) {
+        AppNotifications.showSuccess(
+          context,
+          'Estado y vigencia sincronizados con el servidor',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppNotifications.showWarning(
+          context,
+          'No se pudo conectar al servidor. Mostrando datos en caché.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   void _copyValue(String label, String value) {
@@ -241,7 +274,6 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     final userProvider = context.watch<UserProvider>();
     final activityService = context.watch<AppActivityService>();
     final channelProvider = context.watch<ChannelProvider>();
@@ -255,204 +287,228 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
       fallbackMemberSince: activityService.firstActiveDate,
     );
 
-    final isAlert = status.isExpiringSoon || status.isExpired;
-    final highlightColor = isAlert ? pal.danger : pal.accent;
-    final highlightBg = isAlert ? pal.dangerBg : pal.accentSoft;
+    final accent = AppTheme.accent(context);
+    final danger = AppTheme.danger(context);
+    final highlightColor =
+        (status.isExpiringSoon || status.isExpired) ? danger : accent;
 
     final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
     final linkedDevices = user?.effectiveDevices.length ?? 1;
     final isVip = user?.isVip == true;
 
     return ProfileSubsectionScaffold(
-      title: 'Mi suscripción',
-      subtitle: 'Vigencia en tiempo real y detalles de tu acceso',
+      title: 'Mi cuenta y vigencia',
+      subtitle: 'Estado en tiempo real, suscripción y seguridad',
+      trailing: PivoteIconButton(
+        icon: Icons.sync_rounded,
+        active: _syncing,
+        tooltip: 'Sincronizar estado',
+        onTap: _syncAccountStatus,
+      ),
       children: [
         // 1. Hero de cuenta regresiva / estado de vigencia
         AppAnimations.staggeredSlideIn(
           index: 0,
-          child: ProfileGroupCard(
-            highlighted: true,
+          child: PivoteDiffusedCard(
+            borderRadius: AppRadius.hero,
             glowColor: highlightColor,
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: highlightBg,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: highlightColor.withValues(alpha: 0.34),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6.5,
-                          height: 6.5,
-                          decoration: BoxDecoration(
-                            color: highlightColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          status.statusPillLabel,
-                          style: V5Typography.mono(
-                            fontSize: 10.2,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.65,
-                            color: highlightColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  ProfilePlanBadge(
-                    isVip: isVip,
-                    plan: user?.plan,
-                    compact: true,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              if (status.isUnlimited) ...[
-                Text(
-                  'VIGENCIA',
-                  style: V5Typography.mono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.0,
-                    color: pal.muted,
-                  ),
-                ),
-                const SizedBox(height: 8),
+            glowAlignment: const Alignment(0.0, -0.85),
+            glowOpacity: 1.35,
+            highlighted: true,
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.all_inclusive_rounded,
-                      size: 32,
-                      color: pal.accent,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Acceso permanente',
-                        style: V5Typography.sans(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.55,
-                          color: pal.text,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: highlightColor == danger
+                            ? AppTheme.dangerDim(context)
+                            : AppTheme.accentDim(context),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(
+                          color: highlightColor.withValues(alpha: 0.34),
                         ),
                       ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6.5,
+                            height: 6.5,
+                            decoration: BoxDecoration(
+                              color: highlightColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            status.statusPillLabel,
+                            style: AppFont.mono(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: highlightColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    ProfilePlanBadge(
+                      isVip: isVip,
+                      plan: user?.plan,
+                      compact: true,
                     ),
                   ],
                 ),
-              ] else ...[
-                Text(
-                  'TIEMPO EXACTO RESTANTE',
-                  style: V5Typography.mono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.0,
-                    color: pal.muted,
+                const SizedBox(height: 18),
+                if (status.isUnlimited) ...[
+                  Text(
+                    'TIEMPO RESTANTE',
+                    style: AppFont.mono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                      color: AppTheme.textTertiary(context),
+                    ),
                   ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.all_inclusive_rounded,
+                        size: 34,
+                        color: accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Acceso permanente',
+                          style: AppFont.primary(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            color: AppTheme.textPrimary(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  Text(
+                    'TIEMPO EXACTO RESTANTE',
+                    style: AppFont.mono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                      color: AppTheme.textTertiary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _CountdownCell(
+                        value: status.days.toString().padLeft(2, '0'),
+                        unit: status.days == 1 ? 'DÍA' : 'DÍAS',
+                        accentColor: highlightColor,
+                        emphasized: true,
+                      ),
+                      const SizedBox(width: 8),
+                      _CountdownCell(
+                        value: status.hours.toString().padLeft(2, '0'),
+                        unit: 'HORAS',
+                        accentColor: highlightColor,
+                      ),
+                      const SizedBox(width: 8),
+                      _CountdownCell(
+                        value: status.minutes.toString().padLeft(2, '0'),
+                        unit: 'MIN',
+                        accentColor: highlightColor,
+                      ),
+                      const SizedBox(width: 8),
+                      _CountdownCell(
+                        value: status.seconds.toString().padLeft(2, '0'),
+                        unit: 'SEG',
+                        accentColor: highlightColor,
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(
+                      begin: 0.0,
+                      end: status.progressFraction,
+                    ),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, val, _) {
+                      return LinearProgressIndicator(
+                        value: val,
+                        minHeight: 7,
+                        backgroundColor: AppTheme.surface3(context),
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(highlightColor),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  status.helperMessage,
+                  style: AppFont.primary(
+                    fontSize: 12.6,
+                    height: 1.42,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.textSecondary(context),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppTheme.border(context),
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    _CountdownCell(
-                      value: status.days.toString().padLeft(2, '0'),
-                      unit: status.days == 1 ? 'DÍA' : 'DÍAS',
-                      accentColor: highlightColor,
-                      emphasized: true,
+                    Expanded(
+                      child: _DateMetaColumn(
+                        label: 'MIEMBRO DESDE',
+                        value: status.createdAt != null
+                            ? MembershipTimeStatus.formatDate(status.createdAt!)
+                            : activityService.getFormattedStartDate(),
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    _CountdownCell(
-                      value: status.hours.toString().padLeft(2, '0'),
-                      unit: 'HORAS',
-                      accentColor: highlightColor,
+                    Container(
+                      width: 1,
+                      height: 28,
+                      color: AppTheme.border(context),
                     ),
-                    const SizedBox(width: 8),
-                    _CountdownCell(
-                      value: status.minutes.toString().padLeft(2, '0'),
-                      unit: 'MIN',
-                      accentColor: highlightColor,
-                    ),
-                    const SizedBox(width: 8),
-                    _CountdownCell(
-                      value: status.seconds.toString().padLeft(2, '0'),
-                      unit: 'SEG',
-                      accentColor: highlightColor,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _DateMetaColumn(
+                        label: 'VENCIMIENTO',
+                        value: status.expiresAt != null
+                            ? MembershipTimeStatus.formatDateTime(
+                                status.expiresAt!,
+                              )
+                            : 'Sin caducidad',
+                        highlight: status.isExpiringSoon,
+                      ),
                     ),
                   ],
                 ),
               ],
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(
-                    begin: 0.0,
-                    end: status.progressFraction,
-                  ),
-                  duration: const Duration(milliseconds: 500),
-                  curve: V5Motion.springOut,
-                  builder: (context, val, _) {
-                    return LinearProgressIndicator(
-                      value: val,
-                      minHeight: 6.5,
-                      backgroundColor: pal.cardElevated,
-                      valueColor: AlwaysStoppedAnimation<Color>(highlightColor),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                status.helperMessage,
-                style: V5Typography.sans(
-                  fontSize: 12.8,
-                  height: 1.48,
-                  fontWeight: FontWeight.w400,
-                  color: pal.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 15),
-              Divider(height: 1, thickness: 1, color: pal.divider),
-              const SizedBox(height: 13),
-              Row(
-                children: [
-                  Expanded(
-                    child: _DateMetaColumn(
-                      label: 'MIEMBRO DESDE',
-                      value: status.createdAt != null
-                          ? MembershipTimeStatus.formatDate(status.createdAt!)
-                          : activityService.getFormattedStartDate(),
-                    ),
-                  ),
-                  Container(width: 1, height: 28, color: pal.divider),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _DateMetaColumn(
-                      label: 'VENCIMIENTO',
-                      value: status.expiresAt != null
-                          ? MembershipTimeStatus.formatDateTime(
-                              status.expiresAt!,
-                            )
-                          : 'Sin caducidad',
-                      highlight: isAlert,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
 
@@ -467,19 +523,16 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                 children: [
                   ProfileGroupRow(
                     leading: const ProfileSettingIconBox(
-                      v5Icon: V5IconKind.shield,
+                      icon: Icons.verified_user_outlined,
                       highlight: true,
                     ),
                     title: 'Estado de acceso',
-                    subtitle: 'Actualización automática en segundo plano',
+                    subtitle: 'Monitoreo automático en tiempo real',
                     valueText: user?.activo == true ? 'Habilitado' : 'Inactivo',
-                    valueColor: user?.activo == true ? pal.emerald : pal.danger,
-                    valueBgColor:
-                        user?.activo == true ? pal.emeraldBg : pal.dangerBg,
                   ),
                   ProfileGroupRow(
                     leading: const ProfileSettingIconBox(
-                      v5Icon: V5IconKind.star,
+                      icon: Icons.workspace_premium_outlined,
                     ),
                     title: 'Nivel de suscripción',
                     subtitle: 'Beneficios y catálogo desbloqueado',
@@ -487,7 +540,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                   ),
                   ProfileGroupRow(
                     leading: const ProfileSettingIconBox(
-                      v5Icon: V5IconKind.mail,
+                      icon: Icons.alternate_email_rounded,
                     ),
                     title: 'Correo registrado',
                     subtitle: user?.email.isNotEmpty == true
@@ -503,7 +556,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                     leading: const ProfileSettingIconBox(
                       icon: Icons.fingerprint_rounded,
                     ),
-                    title: 'Identificador (UID)',
+                    title: 'Identificador de usuario (UID)',
                     subtitle: MembershipTimeStatus.shortUid(user?.uid),
                     trailing: user?.uid.isNotEmpty == true
                         ? _MiniCopyPill(
@@ -515,11 +568,22 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                       user!.codigoInvitacion!.trim().isNotEmpty)
                     ProfileGroupRow(
                       leading: const ProfileSettingIconBox(
-                        v5Icon: V5IconKind.key,
+                        icon: Icons.confirmation_number_outlined,
                       ),
-                      title: 'Código de invitación',
-                      subtitle: 'Clave asociada a tu alta',
+                      title: 'Código de alta',
+                      subtitle: 'Invitación asociada a tu registro',
                       valueText: user.codigoInvitacion!.trim(),
+                    ),
+                  if (user?.actualizadoEn != null)
+                    ProfileGroupRow(
+                      leading: const ProfileSettingIconBox(
+                        icon: Icons.history_toggle_off_rounded,
+                      ),
+                      title: 'Última actualización',
+                      subtitle: 'Sincronización de perfil en la nube',
+                      valueText: MembershipTimeStatus.formatDateTime(
+                        user!.actualizadoEn!,
+                      ),
                     ),
                 ],
               ),
@@ -527,13 +591,13 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
           ),
         ),
 
-        // 3. Dispositivo vinculado
+        // 3. Seguridad y cupo de dispositivos
         AppAnimations.staggeredSlideIn(
           index: 2,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ProfileSectionTitle('Dispositivo vinculado'),
+              const ProfileSectionTitle('Dispositivos y sesión'),
               ProfileGroupCard(
                 children: [
                   ProfileGroupRow(
@@ -549,7 +613,32 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                         currentDevice!.osVersion,
                       'ID ${DeviceIdentityService.shortId(currentDevice?.id ?? user?.deviceId)}',
                     ].join(' · '),
+                    valueText: 'Autorizado',
+                  ),
+                  ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      icon: Icons.devices_other_rounded,
+                    ),
+                    title: 'Cupo de pantallas simultáneas',
+                    subtitle: linkedDevices >= maxDevices
+                        ? 'Todos los cupos de tu plan están vinculados'
+                        : 'Tenés ${maxDevices - linkedDevices} cupo disponible',
                     valueText: '$linkedDevices / $maxDevices',
+                    showChevron: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      AppAnimations.createRoute(const PrivacySecurityScreen()),
+                    ),
+                  ),
+                  ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      icon: Icons.notifications_active_outlined,
+                    ),
+                    title: 'Alertas push del sistema',
+                    subtitle: _notificationsEnabled
+                        ? 'Recibiendo avisos de partidos y novedades'
+                        : 'Permiso desactivado en este dispositivo',
+                    valueText: _notificationsEnabled ? 'Activas' : 'Pausadas',
                   ),
                 ],
               ),
@@ -568,7 +657,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                 children: [
                   Expanded(
                     child: _CatalogStatTile(
-                      v5Icon: V5IconKind.tv,
+                      icon: Icons.live_tv_rounded,
                       value: '${channelProvider.allChannels.length}',
                       label: 'Canales TV',
                     ),
@@ -578,13 +667,13 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                     child: _CatalogStatTile(
                       icon: Icons.radio_rounded,
                       value: '${radioProvider.radios.length}',
-                      label: 'Emisoras',
+                      label: 'Emisoras FM/AM',
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _CatalogStatTile(
-                      v5Icon: V5IconKind.soccerBall,
+                      icon: Icons.sports_soccer_rounded,
                       value: '${soccerProvider.soccerData?.matches.length ?? 0}',
                       label: 'Partidos hoy',
                     ),
@@ -595,19 +684,38 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
           ),
         ),
 
-        // 5. Acción contextual únicamente si está próxima a vencer o vencida
-        if (isAlert)
-          AppAnimations.staggeredSlideIn(
-            index: 4,
-            child: ProfileActionButton(
-              label: 'Consultar renovación',
-              variant: ProfileButtonVariant.primary,
-              onTap: () => Navigator.push(
-                context,
-                AppAnimations.createRoute(const SupportScreen()),
+        // 5. Acciones rápidas (Sincronizar / Soporte)
+        AppAnimations.staggeredSlideIn(
+          index: 4,
+          child: Column(
+            children: [
+              ProfileActionButton(
+                label: 'Sincronizar estado ahora',
+                loading: _syncing,
+                leadingIcon: Icon(
+                  Icons.sync_rounded,
+                  size: 19,
+                  color: AppTheme.onAccent(context),
+                ),
+                onTap: _syncAccountStatus,
               ),
-            ),
+              const SizedBox(height: 4),
+              ProfileActionButton(
+                label: 'Consultar renovación o soporte',
+                variant: ProfileButtonVariant.soft,
+                leadingIcon: Icon(
+                  Icons.support_agent_rounded,
+                  size: 19,
+                  color: accent,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppAnimations.createRoute(const SupportScreen()),
+                ),
+              ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -628,17 +736,16 @@ class _CountdownCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
         decoration: BoxDecoration(
-          color: pal.cardElevated,
-          borderRadius: BorderRadius.circular(14),
+          color: AppTheme.surface2(context),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
             color: emphasized
-                ? accentColor.withValues(alpha: 0.40)
-                : pal.border,
+                ? accentColor.withValues(alpha: 0.38)
+                : AppTheme.border(context),
           ),
         ),
         child: Column(
@@ -646,21 +753,21 @@ class _CountdownCell extends StatelessWidget {
           children: [
             Text(
               value,
-              style: V5Typography.mono(
+              style: AppFont.mono(
                 fontSize: 22,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
-                color: emphasized ? accentColor : pal.text,
+                color: emphasized ? accentColor : AppTheme.textPrimary(context),
               ),
             ),
             const SizedBox(height: 3),
             Text(
               unit,
-              style: V5Typography.mono(
+              style: AppFont.mono(
                 fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.65,
-                color: pal.muted,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: AppTheme.textTertiary(context),
               ),
             ),
           ],
@@ -683,28 +790,29 @@ class _DateMetaColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: V5Typography.mono(
+          style: AppFont.mono(
             fontSize: 9.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.7,
-            color: pal.muted,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+            color: AppTheme.textTertiary(context),
           ),
         ),
-        const SizedBox(height: 3.5),
+        const SizedBox(height: 3),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: V5Typography.mono(
+          style: AppFont.mono(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: highlight ? pal.danger : pal.text,
+            fontWeight: FontWeight.w700,
+            color: highlight
+                ? AppTheme.danger(context)
+                : AppTheme.textPrimary(context),
           ),
         ),
       ],
@@ -719,29 +827,29 @@ class _MiniCopyPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
+    final accent = AppTheme.accent(context);
     return ApplePressable(
       scaleDownFactor: 0.93,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.xs),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: pal.accentSoft,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: pal.accent.withValues(alpha: 0.30)),
+          color: AppTheme.accentDim(context),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          border: Border.all(color: accent.withValues(alpha: 0.32)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.copy_rounded, size: 12, color: pal.accent),
+            Icon(Icons.copy_rounded, size: 12.5, color: accent),
             const SizedBox(width: 4.5),
             Text(
               'Copiar',
-              style: V5Typography.sans(
+              style: AppFont.primary(
                 fontSize: 11.2,
-                fontWeight: FontWeight.w600,
-                color: pal.accent,
+                fontWeight: FontWeight.w700,
+                color: accent,
               ),
             ),
           ],
@@ -752,60 +860,46 @@ class _MiniCopyPill extends StatelessWidget {
 }
 
 class _CatalogStatTile extends StatelessWidget {
-  final V5IconKind? v5Icon;
-  final IconData? icon;
+  final IconData icon;
   final String value;
   final String label;
 
   const _CatalogStatTile({
-    this.v5Icon,
-    this.icon,
+    required this.icon,
     required this.value,
     required this.label,
   });
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: pal.border),
-        boxShadow: pal.cardShadow,
-      ),
+    final accent = AppTheme.accent(context);
+    return PivoteDiffusedCard(
+      borderRadius: AppRadius.card,
+      glowOpacity: 0.55,
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (v5Icon != null)
-            V5VectorIcon(
-              kind: v5Icon!,
-              size: 18,
-              strokeWidth: 1.85,
-              color: pal.accent,
-            )
-          else if (icon != null)
-            Icon(icon, size: 19, color: pal.accent),
+          Icon(icon, size: 19, color: accent),
           const SizedBox(height: 8),
           Text(
             value,
-            style: V5Typography.mono(
+            style: AppFont.mono(
               fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: pal.text,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary(context),
             ),
           ),
-          const SizedBox(height: 2.5),
+          const SizedBox(height: 2),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: V5Typography.sans(
-              fontSize: 11.2,
-              fontWeight: FontWeight.w500,
-              color: pal.muted,
+            style: AppFont.primary(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textTertiary(context),
             ),
           ),
         ],

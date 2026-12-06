@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/firebase_service.dart';
-import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 
@@ -112,39 +111,6 @@ class FavoritesProvider extends ChangeNotifier {
     }
   }
 
-  /// Hidrata favoritos desde un documento `users/{uid}/datos/preferencias` ya descargado.
-  Future<void> hydrateFromCloudData(Map<String, dynamic>? data) async {
-    if (data == null || !data.containsKey('favoriteChannels')) return;
-    try {
-      final List<dynamic> remoteFavorites = data['favoriteChannels'] ?? [];
-      final remoteSet = remoteFavorites.map((e) => e.toString()).toSet();
-
-      _favoriteIds = remoteSet;
-
-      final remoteDates = data['favoriteChannelDates'];
-      if (remoteDates is Map) {
-        _favoriteAddedDates = remoteDates.map(
-          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
-        );
-      }
-
-      for (final id in remoteSet) {
-        _favoriteAddedDates.putIfAbsent(
-          id,
-          () => DateTime.now().millisecondsSinceEpoch,
-        );
-      }
-      _favoriteAddedDates.removeWhere((key, _) => !_favoriteIds.contains(key));
-
-      await _saveFavorites();
-      notifyListeners();
-      debugPrint(
-          '✅ Canales favoritos restaurados desde la nube: ${_favoriteIds.length}');
-    } catch (e) {
-      debugPrint('❌ Error hydrating favorites from cloud data: $e');
-    }
-  }
-
   Future<void> _syncFromFirestore() async {
     final uid = AuthService.currentUserId;
     if (uid == null || !FirebaseService.isInitialized) return;
@@ -153,8 +119,37 @@ class FavoritesProvider extends ChangeNotifier {
       _isSyncing = true;
       notifyListeners();
 
-      final data = await UserPreferencesSyncService.fetchPreferencesDoc(uid);
-      await hydrateFromCloudData(data);
+      final doc = await FirebaseService.userPrefsDoc(uid).get();
+      if (doc.exists && doc.data() != null) {
+        final data = doc.data()!;
+        if (data.containsKey('favoriteChannels')) {
+          final List<dynamic> remoteFavorites = data['favoriteChannels'] ?? [];
+          final remoteSet = remoteFavorites.map((e) => e.toString()).toSet();
+
+          _favoriteIds = remoteSet;
+
+          final remoteDates = data['favoriteChannelDates'];
+          if (remoteDates is Map) {
+            _favoriteAddedDates = remoteDates.map(
+              (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+            );
+          }
+
+          for (final id in remoteSet) {
+            _favoriteAddedDates.putIfAbsent(
+              id,
+              () => DateTime.now().millisecondsSinceEpoch,
+            );
+          }
+          _favoriteAddedDates
+              .removeWhere((key, _) => !_favoriteIds.contains(key));
+
+          await _saveFavorites();
+          notifyListeners();
+          debugPrint(
+              '✅ Canales favoritos restaurados desde la nube: ${_favoriteIds.length}');
+        }
+      }
     } catch (e) {
       debugPrint('❌ Error syncing favorites from Firestore: $e');
     } finally {

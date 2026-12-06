@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
-import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
+import 'package:pivote/shared/widgets/common/apple_pressable.dart';
+import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
-/// Pantalla informativa de estado de cuenta — **Pivote v5.0**.
-///
-/// Armonizada con la atmósfera obsidiana + violeta e iconografía vectorial fina
-/// cuando la cuenta está pendiente de aprobación, vencida, revocada o alcanzó
-/// el límite de dispositivos vinculados.
+/// Pantalla informativa de estado de cuenta cuando el perfil está pendiente
+/// de aprobación, vencido, revocado o alcanzó el cupo de dispositivos.
 class AccountStatusScreen extends StatelessWidget {
   final AccountBlockInfo info;
 
@@ -32,141 +32,133 @@ class AccountStatusScreen extends StatelessWidget {
     final isPending = info.reason == AccountBlockReason.pending;
     final isExpired = info.reason == AccountBlockReason.expired;
 
-    final statusColor = isPending ? V5Colors.violet400 : V5Colors.error400;
-    final statusBg = statusColor.withValues(alpha: 0.14);
-    final statusBorder = statusColor.withValues(alpha: 0.30);
+    final accent = AppTheme.accent(context);
+    final danger = AppTheme.danger(context);
+    final onAccent = AppTheme.onAccent(context);
+    final statusColor = isPending ? accent : danger;
+    final statusDim =
+        isPending ? AppTheme.accentDim(context) : AppTheme.dangerDim(context);
 
-    final V5IconKind iconKind;
+    final IconData icon;
     final String badgeText;
     final String title;
     final String body;
 
     if (isPending) {
-      iconKind = V5IconKind.clock;
+      icon = Icons.hourglass_top_rounded;
       badgeText = 'REVISIÓN EN CURSO';
       title = 'Cuenta en activación';
       body =
           'Tu registro se completó con éxito y está aguardando habilitación por parte del administrador.\n\nApenas esté activa podrás ingresar normalmente con tu correo y contraseña.';
     } else if (isExpired) {
-      iconKind = V5IconKind.alertCircle;
+      icon = Icons.event_busy_rounded;
       badgeText = 'SUSCRIPCIÓN VENCIDA';
       title = 'Acceso finalizado';
       final dateStr =
           info.vence != null ? ' el ${_formatDate(info.vence!)}' : '';
       body =
-          'La vigencia de tu plan finalizó$dateStr.\n\nComunícate con el administrador para renovar tu cuenta y continuar disfrutando de Pivote.';
+          'La vigencia de tu plan finalizó$dateStr.\n\nComunicate con el administrador para renovar tu cuenta y continuar disfrutando de Pivote.';
     } else if (info.reason == AccountBlockReason.deviceLimitReached) {
-      iconKind = V5IconKind.devices;
+      icon = Icons.phonelink_lock_rounded;
       badgeText = 'CUPO DE EQUIPOS';
       title = 'Límite de dispositivos';
       final maxD = info.maxDispositivos ?? 1;
       final usedD = info.linkedDevicesCount ?? maxD;
       body =
-          'Tu cuenta ya utiliza $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} permitido${maxD == 1 ? '' : 's'}.\n\nSi cambiaste de teléfono, solicita el restablecimiento de dispositivos al administrador.';
+          'Tu cuenta ya utiliza $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} permitido${maxD == 1 ? '' : 's'}.\n\nSi cambiaste de teléfono, solicitá el restablecimiento de dispositivos al administrador.';
     } else if (info.reason == AccountBlockReason.deviceRevoked) {
-      iconKind = V5IconKind.devices;
+      icon = Icons.devices_other_rounded;
       badgeText = 'EQUIPO DESVINCULADO';
       title = 'Sesión cerrada';
       body =
-          'Este dispositivo fue desvinculado de tu cuenta desde el panel de administración.\n\nPuedes volver a iniciar sesión si cuentas con un cupo disponible.';
+          'Este dispositivo fue desvinculado de tu cuenta desde el panel de administración.\n\nPodés volver a iniciar sesión si contás con un cupo disponible.';
     } else if (info.reason == AccountBlockReason.revoked) {
-      iconKind = V5IconKind.lock;
+      icon = Icons.lock_person_rounded;
       badgeText = 'CUENTA PAUSADA';
       title = 'Acceso suspendido';
       body =
-          'Tu cuenta fue desactivada temporalmente y cerramos la sesión de forma segura.\n\nSi ya fue reactivada, vuelve a iniciar sesión.';
+          'Tu cuenta fue desactivada temporalmente y cerramos la sesión de forma segura.\n\nSi ya fue reactivada, volvé a iniciar sesión.';
     } else {
-      iconKind = V5IconKind.shield;
+      icon = Icons.shield_outlined;
       badgeText = 'PERFIL INCOMPLETO';
       title = 'Cuenta sin habilitar';
       body =
-          'Esta cuenta aún no dispone de un perfil activo asignado en Pivote.\n\nContacta al administrador para completar la habilitación.';
+          'Esta cuenta aún no dispone de un perfil activo asignado en Pivote.\n\nContactá al administrador para completar la habilitación.';
     }
 
-    return Theme(
-      data: AppTheme.darkTheme,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: V5Colors.canvas,
-        systemNavigationBarIconBrightness: Brightness.light,
-      ),
-      child: Scaffold(
-        backgroundColor: V5Colors.canvas,
-        body: V5AtmosphereBackdrop(
-          primaryGlowOverride: isPending ? null : V5Colors.error500,
-          child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 32,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 430),
+    return Scaffold(
+      backgroundColor: AppTheme.bg(context),
+      body: PivoteAmbientBackdrop(
+        accentColor: statusColor,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: AppAnimations.smoothFadeInScale(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const V5BrandHeader(),
-                      const SizedBox(height: 28),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                        decoration: BoxDecoration(
-                          color: V5Colors.modalBg,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: V5Colors.modalBorder,
-                            width: 1,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0xCC000000),
-                              blurRadius: 64,
-                              offset: Offset(0, 20),
-                            ),
-                          ],
+                      // Marca sutil superior
+                      Opacity(
+                        opacity: 0.85,
+                        child: SvgPicture.asset(
+                          'assets/logo.svg',
+                          width: 34,
+                          height: 34,
                         ),
+                      ),
+                      const SizedBox(height: 20),
+                      PivoteDiffusedCard(
+                        borderRadius: AppRadius.hero,
+                        glowColor: statusColor,
+                        glowAlignment: const Alignment(0.0, -0.9),
+                        glowOpacity: 1.35,
+                        highlighted: true,
+                        borderColor: statusColor.withValues(alpha: 0.34),
+                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 64,
-                              height: 64,
+                              width: 74,
+                              height: 74,
                               decoration: BoxDecoration(
-                                color: statusBg,
-                                borderRadius: BorderRadius.circular(18),
+                                color: statusDim,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.lg),
                                 border: Border.all(
-                                  color: statusBorder,
-                                  width: 1,
+                                  color: statusColor.withValues(alpha: 0.38),
+                                  width: 1.2,
                                 ),
                               ),
-                              alignment: Alignment.center,
-                              child: V5VectorIcon(
-                                kind: iconKind,
-                                size: 28,
-                                strokeWidth: 1.9,
+                              child: Icon(
+                                icon,
+                                size: 34,
                                 color: statusColor,
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 18),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 11,
                                 vertical: 4.5,
                               ),
                               decoration: BoxDecoration(
-                                color: statusBg,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: statusBorder),
+                                color: statusDim,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: statusColor.withValues(alpha: 0.32),
+                                ),
                               ),
                               child: Text(
                                 badgeText,
-                                style: V5Typography.mono(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
+                                style: AppFont.mono(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
                                   letterSpacing: 0.9,
                                   color: statusColor,
                                 ),
@@ -176,35 +168,36 @@ class AccountStatusScreen extends StatelessWidget {
                             Text(
                               title,
                               textAlign: TextAlign.center,
-                              style: V5Typography.sans(
+                              style: AppFont.primary(
                                 fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.6,
-                                color: V5Colors.white,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary(context),
+                                letterSpacing: -0.5,
                               ),
                             ),
                             if (info.email != null &&
                                 info.email!.isNotEmpty) ...[
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: V5Colors.fieldBg,
-                                  borderRadius: BorderRadius.circular(999),
+                                  color: AppTheme.surface2(context),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
                                   border: Border.all(
-                                    color: V5Colors.fieldBorder,
+                                    color: AppTheme.border(context),
                                   ),
                                 ),
                                 child: Text(
                                   info.email!,
                                   textAlign: TextAlign.center,
-                                  style: V5Typography.mono(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: V5Colors.textModalBody,
+                                  style: AppFont.mono(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textSecondary(context),
                                   ),
                                 ),
                               ),
@@ -213,25 +206,54 @@ class AccountStatusScreen extends StatelessWidget {
                             Text(
                               body,
                               textAlign: TextAlign.center,
-                              style: V5Typography.sans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400,
-                                height: 1.55,
-                                color: V5Colors.textModalBody,
+                              style: AppFont.primary(
+                                fontSize: 13.8,
+                                height: 1.52,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.textSecondary(context),
                               ),
                             ),
                             const SizedBox(height: 26),
-                            V5PrimaryButton(
-                              label: 'Volver a iniciar sesión',
-                              trailingIcon: const V5VectorIcon(
-                                kind: V5IconKind.arrowRight,
-                                size: 16,
-                                strokeWidth: 2.2,
-                                color: V5Colors.ctaText,
-                              ),
+                            ApplePressable(
+                              scaleDownFactor: 0.975,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.md + 2),
                               onTap: () {
+                                HapticFeedback.lightImpact();
                                 context.read<UserProvider>().returnToLogin();
                               },
+                              child: Container(
+                                width: double.infinity,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md + 2),
+                                  boxShadow:
+                                      AppShadows.glow(accent, alpha: 0.25),
+                                ),
+                                alignment: Alignment.center,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Volver a iniciar sesión',
+                                      style: AppFont.primary(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.15,
+                                        color: onAccent,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 17,
+                                      color: onAccent,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -243,7 +265,6 @@ class AccountStatusScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
       ),
     );
   }

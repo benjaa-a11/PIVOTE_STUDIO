@@ -1,17 +1,61 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
 import 'package:pivote/features/video/presentation/widgets/exo_player_widget.dart';
-import 'package:pivote/shared/widgets/common/liquid_glass.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
 
 // ════════════════════════════════════════
-// CUSTOM VIDEO CONTROLS — Pivote v5.0 Liquid Glass Edition
+// SERVER INFO MODEL
+// ════════════════════════════════════════
+
+enum ServerType { hls, dash, flv, web, unknown }
+
+class ServerInfo {
+  final int index;
+  final String label;
+  final ServerType type;
+
+  const ServerInfo({
+    required this.index,
+    required this.label,
+    required this.type,
+  });
+
+  String get typeLabel {
+    switch (type) {
+      case ServerType.hls:
+        return 'HLS';
+      case ServerType.dash:
+        return 'DASH';
+      case ServerType.flv:
+        return 'FLV';
+      case ServerType.web:
+        return 'WEB';
+      case ServerType.unknown:
+        return 'AUTO';
+    }
+  }
+
+  Color typeColor(BuildContext context) {
+    switch (type) {
+      case ServerType.hls:
+        return AppColors.positive;
+      case ServerType.dash:
+        return AppColors.accent;
+      case ServerType.flv:
+        return AppColors.accentTint;
+      case ServerType.web:
+        return AppColors.warning;
+      case ServerType.unknown:
+        return AppColors.accentTint;
+    }
+  }
+}
+
+// ════════════════════════════════════════
+// CUSTOM VIDEO CONTROLS (Pro Edition)
 // ════════════════════════════════════════
 
 class CustomVideoControls extends StatefulWidget {
@@ -19,9 +63,14 @@ class CustomVideoControls extends StatefulWidget {
   final String channelName;
   final VoidCallback? onFullScreenToggle;
   final bool isFullScreen;
+  final String aspectRatioLabel;
+  final VoidCallback? onAspectRatioChange;
   final bool isMuted;
   final VoidCallback? onMuteToggle;
-  final VoidCallback? onGoLive;
+  final int currentServer;
+  final int totalServers;
+  final List<ServerInfo>? serverList;
+  final ValueChanged<int>? onServerSelect;
 
   const CustomVideoControls({
     super.key,
@@ -29,9 +78,14 @@ class CustomVideoControls extends StatefulWidget {
     required this.channelName,
     this.onFullScreenToggle,
     this.isFullScreen = false,
+    this.aspectRatioLabel = 'Auto',
+    this.onAspectRatioChange,
     this.isMuted = false,
     this.onMuteToggle,
-    this.onGoLive,
+    this.currentServer = 1,
+    this.totalServers = 1,
+    this.serverList,
+    this.onServerSelect,
   });
 
   @override
@@ -42,14 +96,8 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     with SingleTickerProviderStateMixin {
   bool _showControls = true;
   bool _wasVideoActive = false;
-  bool _justSyncedLive = false;
-  bool _lastIsPlaying = false;
-  bool _lastShowRebuffering = false;
-  bool _lastAtLive = false;
-  bool _lastMuted = false;
 
   Timer? _hideTimer;
-  Timer? _syncFeedbackTimer;
 
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
@@ -61,15 +109,13 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     super.initState();
 
     _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 240),
-      reverseDuration: const Duration(milliseconds: 190),
+      duration: const Duration(milliseconds: 220),
       vsync: this,
       value: 1.0,
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
-      curve: V5Motion.springOut,
-      reverseCurve: Curves.easeInCubic,
+      curve: Curves.easeOutCubic,
     );
 
     widget.controller.addListener(_videoListener);
@@ -79,7 +125,9 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   @override
   void didUpdateWidget(covariant CustomVideoControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.channelName != widget.channelName) {
+    if (oldWidget.channelName != widget.channelName ||
+        oldWidget.currentServer != widget.currentServer) {
+      // Al cambiar de canal o servidor, mostrar controles brevemente y programar auto-hide
       _revealControlsAndScheduleHide();
     }
   }
@@ -87,9 +135,11 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   void _videoListener() {
     if (!mounted) return;
 
-    final c = widget.controller;
-    final isVideoActive = c.isPlaying || c.firstFrameRendered || c.isReady;
+    final isVideoActive = widget.controller.isPlaying ||
+        widget.controller.firstFrameRendered ||
+        widget.controller.isReady;
 
+    // Apenas el video comienza a reproducirse por primera vez, iniciar cuenta regresiva de ocultamiento
     if (isVideoActive && !_wasVideoActive) {
       _wasVideoActive = true;
       _scheduleAutoHide();
@@ -97,30 +147,20 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
       _wasVideoActive = false;
     }
 
-    final showRebuffering =
-        c.isBuffering && (c.isReady || c.firstFrameRendered);
-    final atLive = _isAtLiveEdge;
-
-    if (_lastIsPlaying != c.isPlaying ||
-        _lastShowRebuffering != showRebuffering ||
-        _lastAtLive != atLive ||
-        _lastMuted != c.isMuted) {
-      _lastIsPlaying = c.isPlaying;
-      _lastShowRebuffering = showRebuffering;
-      _lastAtLive = atLive;
-      _lastMuted = c.isMuted;
-      setState(() {});
-    }
+    setState(() {});
   }
 
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _syncFeedbackTimer?.cancel();
     _fadeController.dispose();
     widget.controller.removeListener(_videoListener);
     super.dispose();
   }
+
+  // ═══════════════════════════════════════
+  // Visibility & Inactivity Timer
+  // ═══════════════════════════════════════
 
   void _toggleControls() {
     HapticFeedback.selectionClick();
@@ -173,38 +213,9 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     _revealControlsAndScheduleHide();
   }
 
-  bool get _isAtLiveEdge {
-    if (_justSyncedLive) return true;
-    final c = widget.controller;
-    if (!c.isPlaying && !c.firstFrameRendered) return false;
-    final lag = c.buffered - c.position;
-    if (lag.inSeconds > 14) return false;
-    return c.isPlaying;
-  }
-
-  void _handleGoLiveTap() {
-    _onControlInteraction();
-    HapticFeedback.lightImpact();
-    if (widget.onGoLive != null) {
-      widget.onGoLive!();
-    } else {
-      unawaited(widget.controller.seekToLiveEdge());
-      if (!widget.controller.isPlaying) {
-        unawaited(widget.controller.play());
-      }
-    }
-    _syncFeedbackTimer?.cancel();
-    setState(() => _justSyncedLive = true);
-    _syncFeedbackTimer = Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _justSyncedLive = false);
-    });
-  }
-
-  void _handlePlayPauseTap() {
-    _onControlInteraction();
-    HapticFeedback.mediumImpact();
-    unawaited(widget.controller.togglePlayPause());
-  }
+  // ═══════════════════════════════════════
+  // Build
+  // ═══════════════════════════════════════
 
   @override
   Widget build(BuildContext context) {
@@ -214,39 +225,29 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
-      child: ColoredBox(
+      child: Container(
         color: Colors.transparent,
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // Indicador liviano de rebuffering (sin oscurecer el video)
             if (showRebuffering)
               const Center(
                 child: IgnorePointer(
                   child: PivoteLoader(
                     size: 38,
                     strokeWidth: 3.5,
-                    color: V5Colors.violet400,
                   ),
                 ),
               ),
-            AnimatedBuilder(
-              animation: _fadeAnimation,
-              builder: (context, _) {
-                final t = _fadeAnimation.value.clamp(0.0, 1.0);
-                if (t <= 0.001 && !_showControls) {
-                  return const SizedBox.shrink();
-                }
-                final reduce =
-                    MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-                final edgeShift = reduce ? 0.0 : (1.0 - t) * 6.0;
-                return Opacity(
-                  opacity: t,
-                  child: IgnorePointer(
-                    ignoring: !_showControls,
-                    child: _buildControls(edgeShift),
-                  ),
-                );
-              },
+
+            // Controles con animación suave y bloqueo de toques cuando están ocultos
+            FadeTransition(
+              opacity: _fadeAnimation,
+              child: IgnorePointer(
+                ignoring: !_showControls,
+                child: _buildControls(),
+              ),
             ),
           ],
         ),
@@ -254,85 +255,111 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
     );
   }
 
-  Widget _buildControls(double edgeShift) {
-    return DecoratedBox(
+  Widget _buildControls() {
+    return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withValues(alpha: 0.76),
+            Colors.black.withValues(alpha: 0.78),
             Colors.transparent,
             Colors.transparent,
             Colors.black.withValues(alpha: 0.84),
           ],
-          stops: const [0.0, 0.28, 0.68, 1.0],
+          stops: const [0.0, 0.25, 0.72, 1.0],
         ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Transform.translate(
-            offset: Offset(0, -edgeShift),
-            child: _buildHeader(),
-          ),
-          Transform.translate(
-            offset: Offset(0, edgeShift),
-            child: _buildBottomControls(),
-          ),
+          _buildHeader(),
+          _buildBottomControls(),
         ],
       ),
     );
   }
 
   Widget _buildHeader() {
+    final isPlaying = widget.controller.isPlaying ||
+        widget.controller.firstFrameRendered ||
+        widget.controller.isReady;
+
     return SafeArea(
       bottom: false,
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: widget.isFullScreen ? 16 : 14,
-          vertical: widget.isFullScreen ? 12 : 10,
+          horizontal: 16,
+          vertical: widget.isFullScreen ? 10 : 12,
         ),
         child: Row(
           children: [
             if (widget.isFullScreen && widget.onFullScreenToggle != null) ...[
-              LiquidGlassIconButton(
-                size: 38,
-                forceDarkGlass: true,
-                enableHaptics: false,
-                tooltip: 'Salir de pantalla completa',
-                onTap: () {
+              _buildControlButton(
+                icon: Icons.arrow_back_ios_new_rounded,
+                onPressed: () {
                   _onControlInteraction();
-                  HapticFeedback.lightImpact();
                   widget.onFullScreenToggle!();
                 },
-                customIcon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white,
-                  size: 16,
-                ),
+                size: 16,
+                padding: const EdgeInsets.all(10),
               ),
               const SizedBox(width: 12),
             ],
+
+            // Channel name + live indicator
             Expanded(
-              child: Text(
-                widget.channelName,
-                style: V5Typography.sans(
-                  fontSize: widget.isFullScreen ? 16.5 : 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                  letterSpacing: -0.3,
-                ).copyWith(
-                  shadows: const [
-                    Shadow(
-                      color: Color(0x99000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 1),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.channelName,
+                    style: AppFont.primary(
+                      fontSize: widget.isFullScreen ? 17 : 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.4,
                     ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      // Live indicator dot
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isPlaying
+                              ? AppColors.darkAccent
+                              : AppColors.live,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: (isPlaying
+                                      ? AppColors.darkAccent
+                                      : AppColors.live)
+                                  .withValues(alpha: 0.6),
+                              blurRadius: 6,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'EN VIVO',
+                        style: AppFont.primary(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10.5,
+                          color: Colors.white,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -342,142 +369,127 @@ class _CustomVideoControlsState extends State<CustomVideoControls>
   }
 
   Widget _buildBottomControls() {
-    final atLive = _isAtLiveEdge;
-    final dotColor = atLive ? AppColors.live : V5Colors.amber400;
-    final isPlaying = widget.controller.isPlaying;
-
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          widget.isFullScreen ? 16 : 14,
-          8,
-          widget.isFullScreen ? 16 : 14,
-          widget.isFullScreen ? 14 : 12,
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
         child: Row(
           children: [
-            // Play / Pause circular Liquid Glass
-            LiquidGlassIconButton(
-              size: 40,
-              forceDarkGlass: true,
-              enableHaptics: false,
-              tooltip: isPlaying ? 'Pausar' : 'Reproducir',
-              onTap: _handlePlayPauseTap,
-              customIcon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
-                switchInCurve: AppAnimations.appleSpringEase,
-                transitionBuilder: (child, anim) => ScaleTransition(
-                  scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
-                  child: FadeTransition(opacity: anim, child: child),
+            // Mute / Volume Button (SVG)
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  _onControlInteraction();
+                  HapticFeedback.mediumImpact();
+                  widget.onMuteToggle?.call();
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: SvgPicture.asset(
+                    widget.isMuted
+                        ? 'assets/icons/volume_off_16.svg'
+                        : 'assets/icons/volume_16.svg',
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
+                    ),
+                    width: 18,
+                    height: 18,
+                  ),
                 ),
-                child: Icon(
-                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  key: ValueKey<bool>(isPlaying),
-                  color: Colors.white,
-                  size: 20,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            // Audio / Mute circular Liquid Glass
-            LiquidGlassIconButton(
-              size: 40,
-              forceDarkGlass: true,
-              danger: widget.isMuted,
-              enableHaptics: false,
-              tooltip: widget.isMuted ? 'Activar audio' : 'Silenciar',
-              onTap: () {
-                _onControlInteraction();
-                HapticFeedback.mediumImpact();
-                widget.onMuteToggle?.call();
-              },
-              customIcon: SvgPicture.asset(
-                widget.isMuted
-                    ? 'assets/icons/volume_off_16.svg'
-                    : 'assets/icons/volume_16.svg',
-                colorFilter: ColorFilter.mode(
-                  widget.isMuted ? const Color(0xFFFF8591) : Colors.white,
-                  BlendMode.srcIn,
-                ),
-                width: 17.5,
-                height: 17.5,
               ),
             ),
 
             const Spacer(),
 
-            // Píldora interactiva EN VIVO (cápsula Liquid Glass) junto a Pantalla Completa
-            LiquidGlassPillButton(
-              height: 40,
-              forceDarkGlass: true,
-              enableHaptics: false,
-              active: atLive,
-              tintColor: atLive ? AppColors.live : null,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              tooltip: 'Sincronizar en vivo',
-              onTap: _handleGoLiveTap,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: 6.5,
-                    height: 6.5,
+            // Fullscreen Toggle (SVG)
+            if (widget.onFullScreenToggle != null)
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    _onControlInteraction();
+                    HapticFeedback.mediumImpact();
+                    widget.onFullScreenToggle!();
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: dotColor.withValues(alpha: 0.80),
-                          blurRadius: 6,
-                        ),
-                      ],
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: SvgPicture.asset(
+                      widget.isFullScreen
+                          ? 'assets/icons/player/salir-pantalla-completa.svg'
+                          : 'assets/icons/player/pantalla-completa.svg',
+                      colorFilter: const ColorFilter.mode(
+                        Colors.white,
+                        BlendMode.srcIn,
+                      ),
+                      width: 18,
+                      height: 18,
                     ),
                   ),
-                  const SizedBox(width: 6.5),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildControlButton({
+    required IconData icon,
+    required VoidCallback onPressed,
+    double size = 20,
+    String? label,
+    EdgeInsets? padding,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: padding ??
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: size),
+                if (label != null) ...[
+                  const SizedBox(width: 6),
                   Text(
-                    'EN VIVO',
-                    style: V5Typography.mono(
-                      fontSize: 10.2,
+                    label,
+                    style: AppFont.primary(
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 0.65,
+                      fontSize: 11.5,
                       color: Colors.white,
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-
-            if (widget.onFullScreenToggle != null) ...[
-              const SizedBox(width: 8),
-              LiquidGlassIconButton(
-                size: 40,
-                forceDarkGlass: true,
-                enableHaptics: false,
-                tooltip: widget.isFullScreen
-                    ? 'Salir de pantalla completa'
-                    : 'Pantalla completa',
-                onTap: () {
-                  _onControlInteraction();
-                  HapticFeedback.mediumImpact();
-                  widget.onFullScreenToggle!();
-                },
-                customIcon: SvgPicture.asset(
-                  widget.isFullScreen
-                      ? 'assets/icons/player/salir-pantalla-completa.svg'
-                      : 'assets/icons/player/pantalla-completa.svg',
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
-                    BlendMode.srcIn,
-                  ),
-                  width: 17,
-                  height: 17,
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

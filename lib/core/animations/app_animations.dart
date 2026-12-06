@@ -33,22 +33,32 @@ class AppAnimations {
   // Slide Up Transition for Modals (Bottom Sheets, Dialogs) with Apple Spring feel
   static Route<T> slideUpTransition<T>(Widget page, {Duration? duration}) {
     return PageRouteBuilder<T>(
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          RepaintBoundary(child: page),
+      pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (animation.status == AnimationStatus.completed) return child;
-        final t = appleSheetCurve.transform(animation.value);
-        final fade = (animation.value / 0.6).clamp(0.0, 1.0);
-        return FractionalTranslation(
-          translation: Offset(0.0, 1.0 - t),
+        const begin = Offset(0.0, 1.0);
+        const end = Offset.zero;
+
+        var tween = Tween(begin: begin, end: end).chain(
+          CurveTween(curve: appleSheetCurve),
+        );
+
+        var offsetAnimation = animation.drive(tween);
+        var fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
+          ),
+        );
+
+        return SlideTransition(
+          position: offsetAnimation,
           child: FadeTransition(
-            opacity: AlwaysStoppedAnimation<double>(fade),
+            opacity: fadeAnimation,
             child: child,
           ),
         );
       },
-      transitionDuration: duration ?? const Duration(milliseconds: 240),
-      reverseTransitionDuration: const Duration(milliseconds: 190),
+      transitionDuration: duration ?? medium,
     );
   }
 
@@ -152,8 +162,8 @@ class AppAnimations {
   static Widget staggeredSlideIn({
     required int index,
     required Widget child,
-    Duration delay = const Duration(milliseconds: 22),
-    Duration duration = const Duration(milliseconds: 220),
+    Duration delay = const Duration(milliseconds: 50),
+    Duration duration = const Duration(milliseconds: 500),
   }) {
     return _StaggeredAnimation(
       index: index,
@@ -186,65 +196,83 @@ class AppAnimations {
     );
   }
 
-  // Improved Page Transition (iOS-like, zero-jank GPU compositing)
+  // Improved Page Transition (iOS-like)
   static Route<T> createRoute<T>(Widget page) {
     return PageRouteBuilder<T>(
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          RepaintBoundary(child: page),
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (animation.status == AnimationStatus.completed) return child;
-        final curve = animation.status == AnimationStatus.reverse
-            ? Curves.easeInCubic
-            : appleSpringEase;
-        final t = curve.transform(animation.value);
-        final fade = (animation.value / 0.55).clamp(0.0, 1.0);
-        return FractionalTranslation(
-          translation: Offset((1.0 - t) * 0.14, 0.0),
+        var slideTween = Tween(begin: const Offset(1.0, 0.0), end: Offset.zero)
+            .chain(CurveTween(curve: Curves.easeOutCubic));
+
+        var fadeTween = Tween<double>(begin: 0.0, end: 1.0).animate(
+            CurvedAnimation(
+                parent: animation, curve: const Interval(0.0, 0.5)));
+
+        return SlideTransition(
+          position: animation.drive(slideTween),
           child: FadeTransition(
-            opacity: AlwaysStoppedAnimation<double>(fade),
+            opacity: fadeTween,
             child: child,
           ),
         );
       },
+      transitionDuration: const Duration(milliseconds: 400),
     );
   }
 
   // Fade Route
   static Route<T> createFadeRoute<T>(Widget page) {
     return PageRouteBuilder<T>(
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          RepaintBoundary(child: page),
+      pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (animation.status == AnimationStatus.completed) return child;
         return FadeTransition(opacity: animation, child: child);
       },
-      transitionDuration: const Duration(milliseconds: 160),
-      reverseTransitionDuration: const Duration(milliseconds: 140),
+      transitionDuration: fast,
     );
   }
 
-  /// Transición fluida compartida para pantallas rápidas (Search, Notificaciones, Auth)
-  /// sin escalar la pantalla inferior para evitar jank de GPU.
+  /// Transición cinematográfica compartida para pantallas de autenticación
+  /// (Login <-> Crear cuenta) con física fluida estilo iOS/Linear.
   static Route<T> createAuthRoute<T>(Widget page) {
     return PageRouteBuilder<T>(
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          RepaintBoundary(child: page),
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (context, animation, secondaryAnimation) => page,
+      transitionDuration: const Duration(milliseconds: 420),
+      reverseTransitionDuration: const Duration(milliseconds: 340),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (animation.status == AnimationStatus.completed) return child;
-        final curve = animation.status == AnimationStatus.reverse
-            ? Curves.easeInCubic
-            : appleSpringEase;
-        final t = curve.transform(animation.value);
-        final fade = (animation.value / 0.65).clamp(0.0, 1.0);
-        return FractionalTranslation(
-          translation: Offset((1.0 - t) * 0.05, 0.0),
-          child: FadeTransition(
-            opacity: AlwaysStoppedAnimation<double>(fade),
-            child: child,
+        final primaryCurved = CurvedAnimation(
+          parent: animation,
+          curve: appleSpringEase,
+          reverseCurve: Curves.easeInCubic,
+        );
+        final secondaryCurved = CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: appleSpringEase,
+          reverseCurve: Curves.easeInCubic,
+        );
+
+        final inSlide = Tween<Offset>(
+          begin: const Offset(0.06, 0.0),
+          end: Offset.zero,
+        ).animate(primaryCurved);
+
+        final outScale = Tween<double>(
+          begin: 1.0,
+          end: 0.965,
+        ).animate(secondaryCurved);
+
+        final inFade = CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+        );
+
+        return ScaleTransition(
+          scale: outScale,
+          child: SlideTransition(
+            position: inSlide,
+            child: FadeTransition(
+              opacity: inFade,
+              child: child,
+            ),
           ),
         );
       },
@@ -325,21 +353,12 @@ class _StaggeredAnimationState extends State<_StaggeredAnimation>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        if (_controller.isCompleted || _controller.value >= 0.999) {
-          return child!;
-        }
-        return FadeTransition(
-          opacity: _opacity,
-          child: SlideTransition(
-            position: _offset,
-            child: child,
-          ),
-        );
-      },
-      child: widget.child,
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _offset,
+        child: widget.child,
+      ),
     );
   }
 }

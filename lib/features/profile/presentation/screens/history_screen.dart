@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/favorites/data/services/viewing_history_service.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
@@ -13,6 +13,7 @@ import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
+import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/app_state_views.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 
@@ -56,7 +57,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _clear() async {
-    final ok = await showV5ConfirmSheet(
+    final ok = await AppDialogs.showConfirm(
       context: context,
       title: '¿Vaciar historial?',
       message:
@@ -64,14 +65,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       confirmLabel: 'Vaciar historial',
       cancelLabel: 'Cancelar',
       isDestructive: true,
-      v5Icon: V5IconKind.trash,
+      type: AppDialogType.error,
     );
     if (ok != true) return;
     await HapticFeedback.mediumImpact();
-    // ignore: use_build_context_synchronously
-    final channelProvider = context.read<ChannelProvider>();
     await ViewingHistoryService.clearHistory();
-    await channelProvider.refreshViewCounts();
     if (!mounted) return;
     await _load();
     if (!mounted) return;
@@ -82,7 +80,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     return ProfileSubsectionScaffold(
       title: 'Historial',
-      subtitle: 'Canales reproducidos recientemente',
+      subtitle: 'Reproducidos recientemente',
       children: [
         if (_loading)
           const PivoteHistorySkeleton(itemCount: 6)
@@ -117,7 +115,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildChannelRow(BuildContext context, Channel channel) {
-    final pal = ProfilePalette.of(context);
     final isDark = AppTheme.isDark(context);
     final favProvider = context.watch<FavoritesProvider>();
     final isFav = favProvider.isFavorite(channel.id);
@@ -126,13 +123,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return ProfileGroupRow(
       horizontalGap: 14,
       leading: Container(
-        width: 52,
-        height: 40,
+        width: 44,
+        height: 44,
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: pal.cardElevated,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: pal.border),
+          color: AppTheme.surface2(context),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: AppTheme.border(context)),
         ),
         child: logo.isNotEmpty
             ? CachedNetworkImage(
@@ -140,20 +137,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 cacheManager: ImageCacheHelper.logoCacheManager,
                 imageUrl: logo,
                 fit: BoxFit.contain,
-                memCacheWidth: 160,
+                memCacheWidth: 100,
                 placeholder: (_, __) => const PivoteShimmer(
-                  child: PivoteShimmerBone(width: 32, height: 18),
+                  child: PivoteShimmerBone(width: 28, height: 18),
                 ),
-                errorWidget: (_, __, ___) => V5VectorIcon(
-                  kind: V5IconKind.tv,
-                  size: 18,
-                  color: pal.muted,
+                errorWidget: (_, __, ___) => Icon(
+                  Icons.tv_rounded,
+                  size: 20,
+                  color: AppTheme.textTertiary(context),
                 ),
               )
-            : V5VectorIcon(
-                kind: V5IconKind.tv,
-                size: 18,
-                color: pal.muted,
+            : Icon(
+                Icons.tv_rounded,
+                size: 20,
+                color: AppTheme.textTertiary(context),
               ),
       ),
       title: channel.name,
@@ -168,7 +165,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
           child: Icon(
             isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             size: 20,
-            color: isFav ? pal.danger : pal.muted,
+            color: isFav
+                ? AppTheme.danger(context)
+                : AppTheme.textTertiary(context),
           ),
         ),
       ),

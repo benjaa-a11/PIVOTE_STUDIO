@@ -8,7 +8,8 @@ export 'package:pivote/core/theme/app_typography.dart';
 
 /// Sistema de temas centralizado de Pivote (Modo Oscuro y Modo Claro).
 ///
-/// Centraliza la paleta cálida, la tipografía editorial Lora + Inter, radios de borde, botones,
+/// Centraliza la paleta cromática, la tipografía única (`Space Grotesk` +
+/// `Big Shoulders Display` para marcadores), radios de borde, botones,
 /// inputs, tarjetas, diálogos, hojas inferiores y componentes interactivos.
 class AppTheme {
   AppTheme._();
@@ -22,20 +23,20 @@ class AppTheme {
   static const Color darkBorder = AppColors.darkBorder; // Borde discreto (#262C36)
   static const Color darkBorder2 = AppColors.darkBorder2; // Borde enfatizado (#333A45)
 
-  // Acento principal modo oscuro v5.0 (Violeta Eléctrico #A855F7)
+  // Acento principal modo oscuro (CSS: --lime: #C8FF47)
   static const Color darkAccent = AppColors.darkAccent;
-  static const Color darkAccentDim = Color(0x26D4896E);
-  static const Color darkAccentGlow = Color(0x40D4896E);
+  static const Color darkAccentDim = Color(0x1FC8FF47);
+  static const Color darkAccentGlow = Color(0x40C8FF47);
 
-  // Estados semánticos modo oscuro
+  // Estados semánticos modo oscuro (CSS: --red, --amber, --win)
   static const Color darkDanger = AppColors.darkDanger;
   static const Color darkDangerDim = Color(0x26FF4D5E);
   static const Color darkWarning = AppColors.darkWarning;
-  static const Color darkWarningDim = Color(0x26FBBF24);
+  static const Color darkWarningDim = Color(0x26FFC247);
   static const Color darkSuccess = AppColors.darkSuccess;
-  static const Color darkSuccessDim = Color(0x2634D399);
+  static const Color darkSuccessDim = Color(0x2635D07F);
   static const Color darkInfo = AppColors.darkInfo;
-  static const Color darkInfoDim = Color(0x26A8B8C8);
+  static const Color darkInfoDim = Color(0x26D9FF7A);
 
   // Textos modo oscuro
   static const Color darkText = AppColors.darkText;
@@ -55,10 +56,10 @@ class AppTheme {
   static const Color lightBorder = AppColors.lightBorder; // Borde discreto (#DCE2E8)
   static const Color lightBorder2 = AppColors.lightBorder2; // Borde enfatizado (#C4CDD5)
 
-  // Acento modo claro v5.0 (Violeta Profundo #7E22CE)
+  // Acento modo claro (equilibrado y con contraste óptimo sobre fondos claros)
   static const Color lightAccent = AppColors.lightAccent;
-  static const Color lightAccentDim = Color(0x26CC785C);
-  static const Color lightAccentGlow = Color(0x40CC785C);
+  static const Color lightAccentDim = Color(0x1F4D7C0F);
+  static const Color lightAccentGlow = Color(0x334D7C0F);
 
   // Estados semánticos modo claro
   static const Color lightDanger = AppColors.lightDanger;
@@ -66,9 +67,9 @@ class AppTheme {
   static const Color lightWarning = AppColors.lightWarning;
   static const Color lightWarningDim = Color(0x1AB86E00);
   static const Color lightSuccess = AppColors.lightSuccess;
-  static const Color lightSuccessDim = Color(0x1A059669);
+  static const Color lightSuccessDim = Color(0x1A1B9A62);
   static const Color lightInfo = AppColors.lightInfo;
-  static const Color lightInfoDim = Color(0x264D6276);
+  static const Color lightInfoDim = Color(0x1A3F6B0C);
 
   // Textos modo claro
   static const Color lightText = AppColors.lightText;
@@ -146,12 +147,11 @@ class AppTheme {
   // ==================== TEMA OSCURO ====================
   static ThemeData darkTheme = ThemeData(
     useMaterial3: true,
-    fontFamily: 'Inter',
     brightness: Brightness.dark,
     colorScheme: const ColorScheme.dark(
       primary: darkAccent,
       onPrimary: AppColors.onDarkAccent,
-      secondary: darkAccent,
+      secondary: darkSuccess,
       onSecondary: darkBg,
       surface: darkBg1,
       onSurface: darkText,
@@ -212,42 +212,30 @@ class AppTheme {
         );
       }),
     ),
-    tabBarTheme: TabBarThemeData(
-      labelColor: darkAccent,
-      unselectedLabelColor: darkText2,
-      indicatorColor: darkAccent,
-      dividerColor: darkBorder,
-      indicatorSize: TabBarIndicatorSize.label,
-      labelStyle: AppFont.primary(fontWeight: FontWeight.w600),
-      unselectedLabelStyle: AppFont.primary(fontWeight: FontWeight.w500),
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: darkBg2,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: darkBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: darkBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: darkAccent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: darkDanger),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: darkDanger, width: 1.5),
       ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       hintStyle: AppFont.primary(color: darkText3, fontSize: 13.5, fontWeight: FontWeight.w500),
       labelStyle: AppFont.primary(color: darkText2, fontSize: 14, fontWeight: FontWeight.w500),
       floatingLabelStyle: AppFont.primary(
@@ -261,12 +249,12 @@ class AppTheme {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.darkAccentButton,
-        foregroundColor: Colors.white,
+        backgroundColor: darkAccent,
+        foregroundColor: AppColors.onDarkAccent,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -284,7 +272,7 @@ class AppTheme {
         side: const BorderSide(color: darkBorder2),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -298,11 +286,11 @@ class AppTheme {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.darkAccentButton,
-        foregroundColor: Colors.white,
+        backgroundColor: darkAccent,
+        foregroundColor: AppColors.onDarkAccent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -318,7 +306,7 @@ class AppTheme {
         foregroundColor: darkAccent,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(44, 44),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
@@ -470,12 +458,12 @@ class AppTheme {
       ),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       side: const BorderSide(color: darkBorder2, width: 1.4),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? darkAccent : null,
       ),
-      checkColor: const WidgetStatePropertyAll<Color?>(Colors.white),
+      checkColor: const WidgetStatePropertyAll<Color?>(darkBg),
     ),
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith(
@@ -490,8 +478,8 @@ class AppTheme {
       trackHeight: 3,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: AppColors.darkAccentButton,
-      foregroundColor: Colors.white,
+      backgroundColor: darkAccent,
+      foregroundColor: AppColors.onDarkAccent,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -508,9 +496,9 @@ class AppTheme {
       textStyle: AppFont.primary(fontSize: 12, color: darkText, fontWeight: FontWeight.w500),
     ),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: Color(0xFFA855F7),
-      selectionColor: Color(0x4DA855F7), // purple-500 @ 30%
-      selectionHandleColor: Color(0xFFA855F7),
+      cursorColor: darkAccent,
+      selectionColor: Color(0x3DC8FF47),
+      selectionHandleColor: darkAccent,
     ),
     pageTransitionsTheme: _pageTransitionsTheme,
   );
@@ -518,13 +506,12 @@ class AppTheme {
   // ==================== TEMA CLARO ====================
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
-    fontFamily: 'Inter',
     brightness: Brightness.light,
     colorScheme: const ColorScheme.light(
       primary: lightAccent,
       onPrimary: AppColors.onLightAccent,
-      secondary: lightAccent,
-      onSecondary: AppColors.onLightAccent,
+      secondary: lightSuccess,
+      onSecondary: Colors.white,
       surface: lightBg1,
       onSurface: lightText,
       error: lightDanger,
@@ -574,7 +561,7 @@ class AppTheme {
           return AppFont.primary(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: AppColors.lightAccentText,
+            color: lightAccent,
           );
         }
         return AppFont.primary(
@@ -584,46 +571,34 @@ class AppTheme {
         );
       }),
     ),
-    tabBarTheme: TabBarThemeData(
-      labelColor: AppColors.lightAccentText,
-      unselectedLabelColor: lightText2,
-      indicatorColor: lightAccent,
-      dividerColor: lightBorder,
-      indicatorSize: TabBarIndicatorSize.label,
-      labelStyle: AppFont.primary(fontWeight: FontWeight.w600),
-      unselectedLabelStyle: AppFont.primary(fontWeight: FontWeight.w500),
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: lightBg1,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: lightBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: lightBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: lightAccent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: lightDanger),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: const BorderSide(color: lightDanger, width: 1.5),
       ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       hintStyle: AppFont.primary(color: lightText3, fontSize: 13.5, fontWeight: FontWeight.w500),
       labelStyle: AppFont.primary(color: lightText2, fontSize: 14, fontWeight: FontWeight.w500),
       floatingLabelStyle: AppFont.primary(
-        color: AppColors.lightAccentButton,
+        color: lightAccent,
         fontSize: 13.5,
         fontWeight: FontWeight.w700,
       ),
@@ -633,12 +608,12 @@ class AppTheme {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.lightAccentButton,
-        foregroundColor: Colors.white,
+        backgroundColor: lightAccent,
+        foregroundColor: AppColors.onLightAccent,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -656,7 +631,7 @@ class AppTheme {
         side: const BorderSide(color: lightBorder2),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -670,11 +645,11 @@ class AppTheme {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.lightAccentButton,
-        foregroundColor: Colors.white,
+        backgroundColor: lightAccent,
+        foregroundColor: AppColors.onLightAccent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         minimumSize: const Size(0, 48),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -687,10 +662,10 @@ class AppTheme {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.lightAccentText,
+        foregroundColor: lightAccent,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(44, 44),
-        animationDuration: AppMotion.standard,
+        animationDuration: const Duration(milliseconds: 180),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
@@ -827,7 +802,7 @@ class AppTheme {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
-      todayForegroundColor: const WidgetStatePropertyAll<Color?>(AppColors.lightAccentText),
+      todayForegroundColor: const WidgetStatePropertyAll<Color?>(lightAccent),
       todayBackgroundColor: const WidgetStatePropertyAll<Color?>(lightAccentDim),
     ),
     timePickerTheme: TimePickerThemeData(
@@ -863,8 +838,8 @@ class AppTheme {
       trackHeight: 3,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: AppColors.lightAccentButton,
-      foregroundColor: Colors.white,
+      backgroundColor: lightAccent,
+      foregroundColor: AppColors.onLightAccent,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -880,9 +855,9 @@ class AppTheme {
       textStyle: AppFont.primary(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w500),
     ),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: Color(0xFF7E22CE),
-      selectionColor: Color(0x389333EA),
-      selectionHandleColor: Color(0xFF9333EA),
+      cursorColor: lightAccent,
+      selectionColor: Color(0x334D7C0F),
+      selectionHandleColor: lightAccent,
     ),
     pageTransitionsTheme: _pageTransitionsTheme,
   );

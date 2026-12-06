@@ -146,44 +146,68 @@ class MatchAlertService {
     return parts.join(' · ');
   }
 
-  /// Construye un aviso breve y profesional para un partido.
-  ///
-  /// - `title`: acción principal (equipo + tiempo restante o resumen del día).
-  /// - `body`: una sola línea, legible en la notificación colapsada.
-  /// - `bigText`: detalle ordenado para la notificación expandida.
+  static String _tvLine(SoccerMatch m) {
+    final names = m.tvChannels
+        .map((c) => c.name.trim())
+        .where((n) => n.isNotEmpty)
+        .take(3)
+        .toList();
+    if (names.isEmpty) return '';
+    final inPivote = m.tvChannels.any((c) => c.hasAppChannelId);
+    return '${names.join(' · ')}${inPivote ? ' (disponible en Pivote)' : ''}';
+  }
+
+  static String _reasonLine(MatchRelation rel, SoccerPreferences prefs) {
+    if (rel.viaCountry && prefs.country != null) {
+      return 'Lo recibís porque elegiste ${prefs.country!.name} como tu país.';
+    }
+    if (rel.isMain) {
+      return 'Lo recibís porque ${rel.mineName} es tu equipo favorito.';
+    }
+    return 'Lo recibís porque seguís a ${rel.mineName}.';
+  }
+
+  /// Construye el contenido detallado de un aviso para un partido.
   @visibleForTesting
   static ({String title, String body, String bigText}) composeMessage({
     required SoccerMatch match,
     required MatchRelation relation,
+    required SoccerPreferences prefs,
     required DateTime kickoff,
     required String kind,
     required Duration untilKickoff,
     required DateTime now,
   }) {
     final competition = _competition(match);
+    final venue = match.venue?.formatted ?? '';
+    final tv = _tvLine(match);
     final time = '${_hhmm(kickoff)} hs';
     final dayWord = _dayWord(kickoff, now);
-    final dayLabel = dayWord.isEmpty
-        ? ''
-        : '${dayWord[0].toUpperCase()}${dayWord.substring(1)}';
-    final matchup = '${relation.mineName} vs ${relation.rivalName}';
+    final reason = _reasonLine(relation, prefs);
 
     String title;
+    String body;
     if (kind == 'day') {
       title = 'Hoy juega ${relation.mineName}';
+      body = '${relation.mineName} vs ${relation.rivalName}'
+          '${competition.isNotEmpty ? ' · $competition' : ''}. '
+          'Arranca a las $time. Te avisamos ${leadLabel(prefs.leadMinutes)} antes.';
     } else {
       final mins = untilKickoff.inMinutes.clamp(1, 24 * 60);
       title = '${relation.mineName} juega en ${leadLabel(mins)}';
+      body = '${relation.mineName} vs ${relation.rivalName}'
+          '${competition.isNotEmpty ? ' · $competition' : ''}. '
+          'Arranca a las $time.';
     }
 
-    // Cuerpo compacto: se ve completo cuando la notificación está colapsada.
-    final body = '$matchup · $time';
-
-    // Texto ampliado: ordenado y sin información redundante.
     final lines = <String>[
-      matchup,
-      if (competition.isNotEmpty) competition,
-      '$dayLabel $time',
+      '${relation.mineName} vs ${relation.rivalName}',
+      if (competition.isNotEmpty) 'Por: $competition',
+      'Cuándo: $dayWord, $time',
+      if (venue.isNotEmpty) 'Dónde: $venue',
+      if (tv.isNotEmpty) 'Transmite: $tv',
+      '',
+      reason,
     ];
 
     return (title: title, body: body, bigText: lines.join('\n'));
@@ -351,6 +375,7 @@ class MatchAlertService {
           final msg = composeMessage(
             match: match,
             relation: relation,
+            prefs: preferences,
             kickoff: kickoff,
             kind: 'day',
             untilKickoff: kickoff.difference(morning),
@@ -392,6 +417,7 @@ class MatchAlertService {
           final msg = composeMessage(
             match: match,
             relation: relation,
+            prefs: preferences,
             kickoff: kickoff,
             kind: 'pre',
             untilKickoff: kickoff.difference(now),
@@ -414,6 +440,7 @@ class MatchAlertService {
       final msg = composeMessage(
         match: match,
         relation: relation,
+        prefs: preferences,
         kickoff: kickoff,
         kind: 'pre',
         untilKickoff: lead,
@@ -456,22 +483,22 @@ class MatchAlertService {
       final a = stored.first;
       await NotificationService.showLocalNow(
         id: stableId('preview'),
-        title: a.title,
+        title: 'Vista previa · ${a.title}',
         body: a.body,
-        bigText: a.body,
+        bigText: '${a.body}\n\nAsí recibirás tus avisos de partidos.',
         payload: 'pvt_match:${a.matchId}',
       );
       return;
     }
     final mine = prefs.mainTeam?.displayName ??
-        (prefs.allTeams.isNotEmpty
-            ? prefs.allTeams.first.displayName
-            : 'Tu equipo');
+        (prefs.allTeams.isNotEmpty ? prefs.allTeams.first.displayName : 'Tu equipo');
     await NotificationService.showLocalNow(
       id: stableId('preview'),
       title: '$mine juega en ${leadLabel(prefs.leadMinutes)}',
-      body: '$mine vs Rival · 21:00 hs',
-      bigText: '$mine vs Rival\nTu torneo favorito\nHoy 21:00 hs',
+      body: '$mine vs Rival · Tu torneo favorito. Arranca a las 21:00 hs.',
+      bigText: '$mine vs Rival\nPor: Tu torneo favorito\nCuándo: hoy, 21:00 hs\n'
+          'Dónde: Estadio del partido\nTransmite: Canal en Pivote\n\n'
+          'Así recibirás tus avisos cuando juegue tu equipo.',
     );
   }
 }

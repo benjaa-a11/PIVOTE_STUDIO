@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
+import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
+import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final bool focusPassword;
@@ -29,7 +32,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final FocusNode _passwordFocusNode = FocusNode();
 
   bool _saving = false;
-  bool _obscurePassword = true;
   static const String _maskedPassword = '••••••••';
 
   @override
@@ -68,40 +70,65 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  String _formatDate(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final y = date.year.toString();
+    return '$d/$m/$y';
+  }
+
   Future<void> _showAvatarOptionsSheet() async {
     final userProvider = context.read<UserProvider>();
     final hasImage = userProvider.hasProfileImage;
 
-    final action = await showV5ProfileSheet<String>(
+    final action = await AppDialogs.showModal<String>(
       context: context,
-      title: 'Foto de perfil',
-      subtitle:
-          'Se guarda en tu cuenta en la nube para conservarla al cambiar o reinstalar la app.',
-      icon: Icons.photo_camera_outlined,
-      builder: (ctx) => ProfileGroupCard(
-        children: [
-          ProfileGroupRow(
-            leading: const ProfileSettingIconBox(
-              icon: Icons.photo_library_outlined,
-              highlight: true,
+      child: Builder(
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const PivoteSheetHeader(
+                  title: 'Logo / foto de perfil',
+                  subtitle:
+                      'Se guarda en tu cuenta en la nube y nunca se pierde al reinstalar',
+                  icon: Icons.photo_camera_outlined,
+                ),
+                const SizedBox(height: 16),
+                ProfileGroupCard(
+                  children: [
+                    ProfileGroupRow(
+                      leading: const ProfileSettingIconBox(
+                        icon: Icons.photo_library_outlined,
+                        highlight: true,
+                      ),
+                      title: hasImage
+                          ? 'Cambiar foto / logo'
+                          : 'Subir foto / logo',
+                      subtitle: 'Elegir imagen desde tu galería',
+                      showChevron: true,
+                      onTap: () => Navigator.pop(ctx, 'pick'),
+                    ),
+                    if (hasImage)
+                      ProfileGroupRow(
+                        leading: const ProfileSettingIconBox(
+                          icon: Icons.delete_outline_rounded,
+                        ),
+                        title: 'Eliminar foto / logo',
+                        subtitle: 'Quitar imagen guardada en tu cuenta',
+                        isDanger: true,
+                        onTap: () => Navigator.pop(ctx, 'delete'),
+                      ),
+                  ],
+                ),
+              ],
             ),
-            title: hasImage ? 'Cambiar foto de perfil' : 'Subir foto de perfil',
-            subtitle: 'Elegir una imagen desde tu galería',
-            showChevron: true,
-            onTap: () => Navigator.pop(ctx, 'pick'),
           ),
-          if (hasImage)
-            ProfileGroupRow(
-              leading: const ProfileSettingIconBox(
-                v5Icon: V5IconKind.trash,
-                danger: true,
-              ),
-              title: 'Eliminar foto actual',
-              subtitle: 'Volver a mostrar la inicial de tu nombre',
-              isDanger: true,
-              onTap: () => Navigator.pop(ctx, 'delete'),
-            ),
-        ],
+        ),
       ),
     );
 
@@ -113,7 +140,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         if (updated && mounted) {
           AppNotifications.showSuccess(
             context,
-            'Foto actualizada y guardada en tu cuenta',
+            'Logo actualizado y guardado en tu cuenta',
           );
         }
       } catch (e) {
@@ -122,14 +149,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         }
       }
     } else if (action == 'delete') {
-      final confirm = await showV5ConfirmSheet(
+      final confirm = await AppDialogs.showConfirm(
         context: context,
         title: '¿Eliminar foto de perfil?',
-        message: 'La imagen guardada en tu cuenta se quitará de inmediato.',
+        message: 'Tu logo guardado se eliminará de tu cuenta.',
         confirmLabel: 'Eliminar',
         cancelLabel: 'Cancelar',
         isDestructive: true,
-        v5Icon: V5IconKind.trash,
+        type: AppDialogType.warning,
       );
       if (confirm != true || !mounted) return;
       try {
@@ -146,12 +173,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<String?> _askCurrentPassword() {
-    return showV5PasswordSheet(
+    return AppDialogs.showInputDialog(
       context: context,
       title: 'Confirmar contraseña',
-      subtitle: 'Ingresá tu contraseña actual para guardar la nueva clave.',
+      message: 'Ingresá tu contraseña actual para guardar la nueva clave.',
       hintText: 'Contraseña actual',
-      confirmLabel: 'Confirmar',
+      obscureText: true,
+      icon: Icons.lock_outline_rounded,
     );
   }
 
@@ -219,7 +247,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     final userProvider = context.watch<UserProvider>();
     final user = userProvider.user;
     final imagePath = userProvider.profileImagePath;
@@ -228,111 +255,97 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final currentName = _nameController.text.trim();
     final initial =
         currentName.isNotEmpty ? currentName[0].toUpperCase() : 'U';
+    final isVip = user?.isVip == true;
 
     return ProfileSubsectionScaffold(
       title: 'Editar perfil',
-      subtitle: 'Datos personales y seguridad de acceso',
+      subtitle: 'Datos personales y credenciales',
       children: [
         AppAnimations.staggeredSlideIn(
           index: 0,
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 22),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: 104,
-                    height: 104,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ProfileAvatarWithRing(
-                          size: 104,
-                          avatarBytes: userProvider.avatarBytes,
-                          imagePath: imagePath,
-                          photoUrl: photoUrl,
-                          fallbackInitial: initial,
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            _showAvatarOptionsSheet();
-                          },
-                        ),
-                        Positioned(
-                          right: -2,
-                          bottom: 2,
-                          child: GestureDetector(
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              _showAvatarOptionsSheet();
-                            },
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: pal.primaryBtnBg,
-                                border: Border.all(
-                                  color: pal.bg,
-                                  width: 3,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.camera_alt_outlined,
-                                size: 15,
-                                color: pal.primaryBtnText,
-                              ),
+              padding: const EdgeInsets.only(top: 6, bottom: 20),
+              child: SizedBox(
+                width: 108,
+                height: 108,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ProfileAvatarWithRing(
+                      size: 108,
+                      avatarBytes: userProvider.avatarBytes,
+                      imagePath: imagePath,
+                      photoUrl: photoUrl,
+                      fallbackInitial: initial,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        _showAvatarOptionsSheet();
+                      },
+                    ),
+                    Positioned(
+                      right: -2,
+                      bottom: 2,
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _showAvatarOptionsSheet();
+                        },
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppTheme.accent(context),
+                            border: Border.all(
+                              color: AppTheme.bg(context),
+                              width: 3,
                             ),
                           ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.edit_rounded,
+                            size: 15,
+                            color: AppTheme.onAccent(context),
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  GestureDetector(
-                    onTap: _showAvatarOptionsSheet,
-                    child: Text(
-                      'Cambiar foto de perfil',
-                      style: V5Typography.sans(
-                        fontSize: 12.8,
-                        fontWeight: FontWeight.w600,
-                        color: pal.accent,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
         AppAnimations.staggeredSlideIn(
           index: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ProfileGroupCard(
             children: [
-              const ProfileSectionTitle('Información personal', first: true),
-              ProfileGroupCard(
-                children: [
-                  _EditableProfileField(
-                    label: 'Nombre',
-                    controller: _nameController,
-                    keyboardType: TextInputType.name,
-                    leadingIcon: V5IconKind.user,
-                  ),
-                  _EditableProfileField(
-                    label: 'Apellido',
-                    controller: _lastNameController,
-                    keyboardType: TextInputType.name,
-                    leadingIcon: V5IconKind.user,
-                  ),
-                  _EditableProfileField(
-                    label: 'Correo electrónico',
-                    helperBadge: 'Vinculado',
-                    controller: _emailController,
-                    readOnly: true,
-                    leadingIcon: V5IconKind.mail,
-                  ),
-                ],
+              _EditableProfileField(
+                label: 'Nombre',
+                controller: _nameController,
+                keyboardType: TextInputType.name,
+              ),
+              _EditableProfileField(
+                label: 'Apellido',
+                controller: _lastNameController,
+                keyboardType: TextInputType.name,
+              ),
+              _EditableProfileField(
+                label: 'Correo electrónico (vinculado a tu cuenta)',
+                controller: _emailController,
+                readOnly: true,
+              ),
+              _EditableProfileField(
+                label: 'Contraseña',
+                controller: _passwordController,
+                focusNode: _passwordFocusNode,
+                obscureText: true,
+                onTap: () {
+                  if (_passwordController.text == _maskedPassword) {
+                    _passwordController.clear();
+                  }
+                },
               ),
             ],
           ),
@@ -342,49 +355,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ProfileSectionTitle('Seguridad'),
+              const ProfileSectionTitle('Acceso y plan'),
               ProfileGroupCard(
                 children: [
-                  _EditableProfileField(
-                    label: 'Nueva contraseña',
-                    controller: _passwordController,
-                    focusNode: _passwordFocusNode,
-                    obscureText: _obscurePassword,
-                    leadingIcon: V5IconKind.lock,
-                    onTap: () {
-                      if (_passwordController.text == _maskedPassword) {
-                        _passwordController.clear();
-                      }
-                    },
-                    trailing: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _obscurePassword = !_obscurePassword);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: V5VectorIcon(
-                          kind: _obscurePassword
-                              ? V5IconKind.eyeOff
-                              : V5IconKind.eye,
-                          size: 18,
-                          color: pal.muted,
-                        ),
+                  ProfileGroupRow(
+                    title: 'Tu plan actual',
+                    trailing: ProfilePlanBadge(
+                      isVip: isVip,
+                      plan: user?.plan,
+                      compact: true,
+                    ),
+                  ),
+                  ProfileGroupRow(
+                    title: 'Vigencia del acceso',
+                    subtitle: user?.vence != null
+                        ? 'Vence el ${_formatDate(user!.vence!)} · Ver contador'
+                        : 'Acceso permanente · Ver ficha de cuenta',
+                    valueText: user?.vence != null
+                        ? MembershipTimeStatus.compute(user).compactBadge
+                        : 'Ilimitado',
+                    showChevron: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      AppAnimations.createRoute(
+                        const AccountMembershipScreen(),
                       ),
                     ),
                   ),
                 ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8, left: 4),
-                child: Text(
-                  'Dejá la contraseña sin cambios si no querés actualizarla.',
-                  style: V5Typography.sans(
-                    fontSize: 12,
-                    color: pal.muted,
-                  ),
-                ),
               ),
             ],
           ),
@@ -404,27 +402,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
 class _EditableProfileField extends StatefulWidget {
   final String label;
-  final String? helperBadge;
   final TextEditingController controller;
   final TextInputType? keyboardType;
   final bool obscureText;
   final bool readOnly;
   final FocusNode? focusNode;
   final VoidCallback? onTap;
-  final V5IconKind leadingIcon;
-  final Widget? trailing;
 
   const _EditableProfileField({
     required this.label,
-    this.helperBadge,
     required this.controller,
     this.keyboardType,
     this.obscureText = false,
     this.readOnly = false,
     this.focusNode,
     this.onTap,
-    required this.leadingIcon,
-    this.trailing,
   });
 
   @override
@@ -463,9 +455,6 @@ class _EditableProfileFieldState extends State<_EditableProfileField> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
-    final activeFocus = _focused && !widget.readOnly;
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.readOnly
@@ -474,90 +463,49 @@ class _EditableProfileFieldState extends State<_EditableProfileField> {
               _node.requestFocus();
               widget.onTap?.call();
             },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        color: activeFocus
-            ? pal.accentSoft.withValues(alpha: pal.isDark ? 0.35 : 0.25)
-            : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        child: Row(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            V5VectorIcon(
-              kind: widget.leadingIcon,
-              size: 17,
-              strokeWidth: 1.8,
-              color: activeFocus ? pal.accent : pal.muted,
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 150),
+              style: AppFont.primary(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _focused && !widget.readOnly
+                    ? AppTheme.accent(context)
+                    : AppTheme.textTertiary(context),
+              ),
+              child: Text(widget.label),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 150),
-                        style: V5Typography.sans(
-                          fontSize: 11.8,
-                          fontWeight: FontWeight.w600,
-                          color: activeFocus ? pal.accent : pal.muted,
-                        ),
-                        child: Text(widget.label),
-                      ),
-                      if (widget.helperBadge != null) ...[
-                        const SizedBox(width: 7),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pal.cardElevated,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: pal.border),
-                          ),
-                          child: Text(
-                            widget.helperBadge!,
-                            style: V5Typography.mono(
-                              fontSize: 9.8,
-                              fontWeight: FontWeight.w600,
-                              color: pal.muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: widget.controller,
-                    focusNode: _node,
-                    readOnly: widget.readOnly,
-                    enabled: !widget.readOnly,
-                    keyboardType: widget.keyboardType,
-                    obscureText: widget.obscureText,
-                    cursorColor: pal.accent,
-                    contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
-                    onTap: widget.onTap,
-                    style: V5Typography.sans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: widget.readOnly ? pal.muted : pal.text,
-                    ),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      filled: false,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 5),
+            TextField(
+              controller: widget.controller,
+              focusNode: _node,
+              readOnly: widget.readOnly,
+              enabled: !widget.readOnly,
+              keyboardType: widget.keyboardType,
+              obscureText: widget.obscureText,
+              contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
+              onTap: widget.onTap,
+              style: AppFont.primary(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: widget.readOnly
+                    ? AppTheme.textTertiary(context)
+                    : AppTheme.textPrimary(context),
+              ),
+              decoration: const InputDecoration(
+                isDense: true,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
               ),
             ),
-            if (widget.trailing != null) widget.trailing!,
           ],
         ),
       ),

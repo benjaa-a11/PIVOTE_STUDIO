@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
-import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 
@@ -174,34 +173,26 @@ class RadioProvider extends ChangeNotifier {
     }
   }
 
-  /// Hidrata emisoras favoritas desde un documento `users/{uid}/datos/preferencias` ya descargado.
-  Future<void> hydrateFavoritesFromCloudData(
-    Map<String, dynamic>? data,
-  ) async {
-    if (data == null || !data.containsKey('favoriteRadios')) return;
-    try {
-      final remoteList = (data['favoriteRadios'] as List<dynamic>? ?? [])
-          .map((e) => e.toString())
-          .toSet();
-      _favoriteRadioIds = remoteList;
-      _applyFavoriteFlags();
-      await _saveLocalFavorites();
-      notifyListeners();
-      debugPrint(
-          '✅ Emisoras favoritas sincronizadas desde la nube: ${_favoriteRadioIds.length}');
-    } catch (e) {
-      debugPrint('⚠️ Error hidratando emisoras favoritas: $e');
-    }
-  }
-
   /// Sincroniza emisoras favoritas desde `users/{uid}/datos/preferencias`.
   Future<void> _syncFavoritesFromFirestore() async {
     final uid = AuthService.currentUserId;
     if (uid == null || !FirebaseService.isInitialized) return;
 
     try {
-      final data = await UserPreferencesSyncService.fetchPreferencesDoc(uid);
-      await hydrateFavoritesFromCloudData(data);
+      final doc = await FirebaseService.userPrefsDoc(uid).get();
+      if (doc.exists && doc.data() != null) {
+        final data = doc.data()!;
+        if (data.containsKey('favoriteRadios')) {
+          final remoteList = (data['favoriteRadios'] as List<dynamic>? ?? [])
+              .map((e) => e.toString())
+              .toSet();
+          _favoriteRadioIds = remoteList;
+          _applyFavoriteFlags();
+          await _saveLocalFavorites();
+          debugPrint(
+              '✅ Emisoras favoritas sincronizadas desde la nube: ${_favoriteRadioIds.length}');
+        }
+      }
     } catch (e) {
       debugPrint('⚠️ Error sincronizando emisoras favoritas desde Firestore: $e');
     }

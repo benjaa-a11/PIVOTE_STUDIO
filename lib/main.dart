@@ -29,12 +29,10 @@ import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/shared/screens/firebase_required_screen.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/app_remote_config_service.dart';
-import 'package:pivote/core/services/user_preferences_sync_service.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/features/home/presentation/providers/notifications_provider.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
-import 'package:pivote/features/soccer/data/services/followed_matches_service.dart';
 
 /// Navigator global para poder cerrar cualquier subpantalla (incluido el reproductor)
 /// al instante si la cuenta es revocada en tiempo real desde el panel admin.
@@ -45,7 +43,6 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (kIsWeb) return;
   try {
     await FirebaseService.initialize();
-    await NotificationService.showBackgroundNotification(message);
     debugPrint('🔔 Background message: ${message.messageId}');
   } catch (e) {
     debugPrint('⚠️ Error in background message handler: $e');
@@ -278,49 +275,29 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     final soccerPrefsProvider = context.read<SoccerPreferencesProvider>();
     final favoritesProvider = context.read<FavoritesProvider>();
     final activityService = context.read<AppActivityService>();
-    final themeProvider = context.read<ThemeProvider>();
-    final wakelockService = context.read<WakelockService>();
 
-    // Prioridad 1: cachés locales de usuario + canales y partidos de inicio (sin delay)
-    unawaited(ViewingHistoryService.loadLocalForUser(uid));
-    unawaited(soccerPrefsProvider.loadLocalForUser(uid));
-    unawaited(FollowedMatchesService.loadLocalForUser(uid));
+    // Prioridad 1: canales y partidos de inicio
     unawaited(channelProvider.loadChannelsFromFirestore());
     unawaited(soccerProvider.startAuthenticatedSession());
 
-    // Única lectura de `users/{uid}/datos/preferencias` para hidratar todas las preferencias
-    unawaited(
-      UserPreferencesSyncService.fetchPreferencesDoc(uid).then((docData) async {
-        if (!mounted || _hydratedUid != uid) return;
-        await Future.wait<void>([
-          ViewingHistoryService.syncFromCloudData(uid, docData).then((_) {
-            if (mounted && _hydratedUid == uid) {
-              unawaited(channelProvider.refreshViewCounts());
-            }
-          }),
-          soccerPrefsProvider.syncFromCloudData(uid, docData),
-          FollowedMatchesService.syncFromCloudData(uid, docData),
-          favoritesProvider.hydrateFromCloudData(docData),
-          radioProvider.hydrateFavoritesFromCloudData(docData),
-          themeProvider.hydrateFromCloudData(uid, docData),
-          wakelockService.hydrateFromCloudData(uid, docData),
-          UserPreferencesSyncService.hydrateNotificationSettings(uid, docData),
-          activityService.hydrateFromCloudData(docData),
-        ]);
-      }),
-    );
-
-    // Prioridad 2: catálogo de radios diferido ligeramente para no congestionar el arranque
-    Future<void>.delayed(const Duration(milliseconds: 180), () {
+    // Prioridad 2: sincronización diferida ligera para no congestionar el arranque
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
       if (!mounted || _hydratedUid != uid) return;
-      unawaited(radioProvider.loadRadiosFromFirestore());
+      unawaited(radioProvider.loadForAuthenticatedUser());
+      unawaited(favoritesProvider.refreshFromFirestore());
+      unawaited(soccerPrefsProvider.loadForUser(uid));
+      unawaited(ViewingHistoryService.syncFromCloud().then((_) {
+        if (mounted && _hydratedUid == uid) {
+          unawaited(channelProvider.refreshViewCounts());
+        }
+      }));
+      unawaited(activityService.onUserLogin());
     });
   }
 
   /// Limpia datos en memoria/caché local al salir o ser revocado (SIN borrar la nube).
   void _clearSessionScopedProviders() {
-    final prevUid = _hydratedUid;
-    if (prevUid == null) return;
+    if (_hydratedUid == null) return;
     _hydratedUid = null;
 
     AppRemoteConfigService.clear();
@@ -331,13 +308,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
     context.read<SoccerProvider>().clearOnLogout();
     unawaited(context.read<SoccerPreferencesProvider>().clearOnLogout());
     context.read<FavoritesProvider>().clearLocalFavorites();
-    context.read<ThemeProvider>().clearUserBinding();
-    context.read<WakelockService>().clearUserBinding();
-    unawaited(FollowedMatchesService.clearOnLogout());
-    unawaited(ViewingHistoryService.clearLocalCache(uid: prevUid));
-    unawaited(
-      UserPreferencesSyncService.clearLocalNotificationSyncState(prevUid),
-    );
+    unawaited(ViewingHistoryService.clearLocalCache());
     unawaited(context.read<AppActivityService>().onUserLogout());
   }
 
@@ -366,7 +337,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
           case AuthGateStatus.checking:
             // Mantenemos el splash nativo original del sistema sin mostrar una segunda
             // pantalla intermedia con logo y barra de carga.
-            return const ColoredBox(color: Color(0xFF000000));
+            return const ColoredBox(color: Color(0xFF0B0D12));
 
           case AuthGateStatus.unauthenticated:
             if (_hydratedUid != null) {
@@ -419,7 +390,7 @@ class _AuthenticationWrapperState extends State<_AuthenticationWrapper> {
               // Obligatorio: esperar a que la base de datos de canales esté cargada
               // antes de retirar el splash nativo y mostrar MainScreen.
               if (!channelProvider.isInitialized) {
-                return const ColoredBox(color: Color(0xFF000000));
+                return const ColoredBox(color: Color(0xFF0B0D12));
               }
 
               _removeSplash();

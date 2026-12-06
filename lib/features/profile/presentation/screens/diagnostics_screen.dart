@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/v5_design_system.dart';
+import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/features/profile/presentation/screens/storage_manager_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 
 class DiagnosticsScreen extends StatefulWidget {
@@ -118,26 +120,26 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     if (value >= 5) {
       return 'Podés reproducir en HD, aunque conviene evitar descargas pesadas en paralelo.';
     }
-    return 'Conviene acercarse al router Wi-Fi para mejorar la estabilidad de la transmisión.';
+    return 'Conviene acercarse al router Wi-Fi o liberar caché para reducir interrupciones.';
   }
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
+    final accent = AppTheme.accent(context);
+    final danger = AppTheme.danger(context);
     final currentSpeed = _completed ? _finalSpeed : _speed;
     final normalizedBar = (currentSpeed / 100.0).clamp(0.0, 1.0);
     final isLimited = _completed && _finalSpeed < 5;
-    final activeTone = isLimited ? pal.danger : pal.accent;
 
     return ProfileSubsectionScaffold(
-      title: 'Diagnóstico de red',
-      subtitle: 'Velocidad, latencia y estabilidad para streaming',
+      title: 'Diagnóstico',
+      subtitle: 'Rendimiento de red para streaming',
       children: [
         AppAnimations.staggeredSlideIn(
           index: 0,
           child: ProfileGroupCard(
             highlighted: _completed || _isTesting,
-            glowColor: activeTone,
+            glowColor: isLimited ? danger : accent,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
@@ -152,20 +154,20 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                           currentSpeed > 0
                               ? currentSpeed.toStringAsFixed(1)
                               : '0.0',
-                          style: V5Typography.mono(
+                          style: AppFont.mono(
                             fontSize: 38,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             letterSpacing: -1.0,
-                            color: pal.text,
+                            color: AppTheme.textPrimary(context),
                           ),
                         ),
                         const SizedBox(width: 6),
                         Text(
                           'Mbps',
-                          style: V5Typography.sans(
+                          style: AppFont.primary(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: pal.muted,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textTertiary(context),
                           ),
                         ),
                         const Spacer(),
@@ -176,17 +178,17 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: isLimited
-                                ? pal.dangerBg
+                                ? AppTheme.dangerDim(context)
                                 : _completed || _isTesting
-                                    ? pal.accentSoft
-                                    : pal.cardElevated,
-                            borderRadius: BorderRadius.circular(999),
+                                    ? AppTheme.accentDim(context)
+                                    : AppTheme.surface2(context),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
                             border: Border.all(
                               color: isLimited
-                                  ? pal.dangerBorder
+                                  ? danger.withValues(alpha: 0.36)
                                   : _completed || _isTesting
-                                      ? pal.accent.withValues(alpha: 0.34)
-                                      : pal.border,
+                                      ? accent.withValues(alpha: 0.36)
+                                      : AppTheme.border(context),
                             ),
                           ),
                           child: Text(
@@ -195,14 +197,14 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                                 : _isTesting
                                     ? 'Analizando'
                                     : 'En espera',
-                            style: V5Typography.sans(
-                              fontSize: 11.8,
-                              fontWeight: FontWeight.w600,
+                            style: AppFont.primary(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
                               color: isLimited
-                                  ? pal.danger
+                                  ? danger
                                   : _completed || _isTesting
-                                      ? pal.accent
-                                      : pal.textSecondary,
+                                      ? accent
+                                      : AppTheme.textSecondary(context),
                             ),
                           ),
                         ),
@@ -211,27 +213,28 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _status,
-                      style: V5Typography.sans(
+                      style: AppFont.primary(
                         fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        color: pal.textSecondary,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.textSecondary(context),
                       ),
                     ),
                     const SizedBox(height: 16),
+                    // Barra de progreso estrictamente con el color del tema
                     Container(
-                      height: 9,
+                      height: 10,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: pal.cardElevated,
-                        borderRadius: BorderRadius.circular(999),
+                        color: AppTheme.surface3(context),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: AnimatedFractionallySizedBox(
                             duration: const Duration(milliseconds: 180),
-                            curve: V5Motion.springOut,
+                            curve: Curves.easeOutCubic,
                             widthFactor: normalizedBar == 0 && _isTesting
                                 ? 0.08
                                 : normalizedBar,
@@ -240,8 +243,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   colors: [
-                                    activeTone.withValues(alpha: 0.65),
-                                    activeTone,
+                                    (isLimited ? danger : accent)
+                                        .withValues(alpha: 0.65),
+                                    isLimited ? danger : accent,
                                   ],
                                 ),
                               ),
@@ -318,31 +322,44 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
             onTap: _isTesting ? null : _runTest,
           ),
         ),
-        if (_completed)
-          AppAnimations.staggeredSlideIn(
-            index: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const ProfileSectionTitle('Recomendación'),
-                ProfileGroupCard(
-                  highlighted: true,
-                  glowColor: activeTone,
-                  children: [
+        AppAnimations.staggeredSlideIn(
+          index: 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ProfileSectionTitle('Optimización'),
+              ProfileGroupCard(
+                children: [
+                  if (_completed)
                     ProfileGroupRow(
-                      leading: ProfileSettingIconBox(
-                        v5Icon: V5IconKind.check,
-                        highlight: !isLimited,
-                        danger: isLimited,
+                      leading: const ProfileSettingIconBox(
+                        icon: Icons.check_circle_outline_rounded,
+                        highlight: true,
                       ),
-                      title: 'Resolución sugerida: ${_resolution(_finalSpeed)}',
+                      title: 'Resultado: ${_resolution(_finalSpeed)}',
                       subtitle: _recommendationMessage(_finalSpeed),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ProfileGroupRow(
+                    leading: const ProfileSettingIconBox(
+                      icon: Icons.storage_rounded,
+                    ),
+                    title: 'Almacenamiento y búfer',
+                    subtitle: 'Liberar caché para mejorar la reproducción',
+                    showChevron: true,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        AppAnimations.createRoute(
+                          const StorageManagerScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -361,28 +378,27 @@ class _MetricIconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = ProfilePalette.of(context);
     final color = alert
-        ? pal.danger
+        ? AppTheme.danger(context)
         : active
-            ? pal.accent
-            : pal.muted;
+            ? AppTheme.accent(context)
+            : AppTheme.textTertiary(context);
     final bg = alert
-        ? pal.dangerBg
+        ? AppTheme.dangerDim(context)
         : active
-            ? pal.accentSoft
-            : pal.iconBox;
+            ? AppTheme.accentDim(context)
+            : AppTheme.surface2(context);
 
     return Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(
           color: (active || alert)
               ? color.withValues(alpha: 0.30)
-              : pal.border,
+              : AppTheme.border(context),
         ),
       ),
       alignment: Alignment.center,
