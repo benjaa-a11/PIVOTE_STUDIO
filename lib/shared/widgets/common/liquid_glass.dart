@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -170,32 +171,7 @@ class LiquidGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final accent = tintColor ?? AppTheme.accent(context);
     final radius = BorderRadius.circular(borderRadius);
-
-    final List<Color> fillStops = tintColor != null
-        ? (isDark
-            ? [
-                Color.lerp(const Color(0xFF28203B), tintColor!, 0.32)!
-                    .withValues(alpha: 0.56),
-                Color.lerp(const Color(0xFF100D19), tintColor!, 0.16)!
-                    .withValues(alpha: 0.72),
-              ]
-            : [
-                Color.lerp(Colors.white, tintColor!, 0.14)!
-                    .withValues(alpha: 0.82),
-                Color.lerp(Colors.white, tintColor!, 0.08)!
-                    .withValues(alpha: 0.64),
-              ])
-        : (isDark
-            ? const [
-                Color(0x7829213D), // g1 translúcido obsidiana-amatista
-                Color(0xA30E0B16), // g2 profundo translúcido
-              ]
-            : [
-                Colors.white.withValues(alpha: 0.78),
-                Colors.white.withValues(alpha: 0.56),
-              ]);
 
     return Container(
       margin: margin,
@@ -214,6 +190,7 @@ class LiquidGlassSurface extends StatelessWidget {
         child: child,
       ),
     );
+  }
 }
 
 /// Botón circular **Liquid Glass** (iOS 26 Toolbar / Navigation Glass Button).
