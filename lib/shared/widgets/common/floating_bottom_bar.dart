@@ -421,8 +421,6 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
             onHorizontalDragStart: (_) {},
             onHorizontalDragUpdate: (_) {},
             child: MouseRegion(
-              onEnter: (_) => setState(() => _isHovering = true),
-              onExit: (_) => setState(() => _isHovering = false),
               onHover: (e) {
                 if (_pointerX == null ||
                     (_pointerX! - e.localPosition.dx).abs() > 3.0) {
