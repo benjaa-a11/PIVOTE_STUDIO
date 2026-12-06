@@ -76,7 +76,6 @@ class _FloatingBottomBarState extends State<FloatingBottomBar>
   int _pendingJumpTarget = 0;
 
   bool _isPressed = false;
-  bool _isHovering = false;
   int _dragHoverIndex = 0;
   double? _pointerX;
   int? _activePointerId;
