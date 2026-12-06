@@ -99,7 +99,7 @@ class NotificationService {
       tz_data.initializeTimeZones();
     } catch (_) {}
     const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_stat_pivote');
     const iosSettings = DarwinInitializationSettings(
         requestAlertPermission: true,
         requestBadgePermission: true,
@@ -154,7 +154,7 @@ class NotificationService {
         importance: Importance.high,
         priority: Priority.high,
         category: AndroidNotificationCategory.event,
-        icon: '@mipmap/ic_launcher',
+        icon: '@drawable/ic_stat_pivote',
         styleInformation: BigTextStyleInformation(
           bigText ?? body,
           summaryText: 'Pivote · Fútbol',
@@ -290,7 +290,7 @@ class NotificationService {
                   channelDescription: _channelDescription,
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: android?.smallIcon ?? '@mipmap/ic_launcher'),
+                  icon: android?.smallIcon ?? '@drawable/ic_stat_pivote'),
               iOS: const DarwinNotificationDetails(
                   presentAlert: true, presentBadge: true, presentSound: true)),
           payload: message.data.toString());
