@@ -706,7 +706,7 @@ class _RadioArtwork extends StatelessWidget {
       return (words.first.substring(0, 1) + words[1].substring(0, 1))
           .toUpperCase();
     }
-    final length = math.min(2, words.first.length);
+    final length = math.min(2, words.first.length).toInt();
     return words.first.substring(0, length).toUpperCase();
   }
 
