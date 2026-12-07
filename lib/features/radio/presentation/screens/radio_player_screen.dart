@@ -79,7 +79,11 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
     if (nextIndex >= radios.length) nextIndex = 0;
     if (nextIndex < 0) nextIndex = radios.length - 1;
 
-    setState(() => _slideDirection = next ? 1 : -1);
+    setState(() {
+      _slideDirection = next ? 1 : -1;
+      _dragOffsetX = 0;
+      _isDragging = false;
+    });
     unawaited(HapticFeedback.selectionClick());
     unawaited(audioManager.playRadio(radios[nextIndex]));
   }
