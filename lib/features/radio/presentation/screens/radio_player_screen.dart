@@ -795,7 +795,9 @@ class _PlayerStatus extends StatelessWidget {
       case AudioManagerStatus.paused:
         return 'En pausa';
       case AudioManagerStatus.error:
-        return 'Sin señal · tocá para reintentar';
+        return errorMessage?.trim().isNotEmpty == true
+            ? 'Sin señal · revisá la conexión'
+            : 'Sin señal · tocá para reintentar';
       case AudioManagerStatus.initial:
         return 'Preparando señal';
     }
