@@ -281,7 +281,7 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
     required String? errorMessage,
   }) {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final artworkSize = math.min(236.0, (screenWidth - 48) * 0.66);
+    final artworkSize = math.min(236.0, (screenWidth - 48) * 0.66).toDouble();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -351,7 +351,7 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
   }) {
     final availableHeight = MediaQuery.sizeOf(context).height -
         MediaQuery.paddingOf(context).vertical;
-    final artworkSize = math.min(224.0, availableHeight * 0.57);
+    final artworkSize = math.min(224.0, availableHeight * 0.57).toDouble();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -670,7 +670,7 @@ class _PlayerRadioArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasLogo = radio.logoUrl.trim().startsWith('http');
-    final radius = (size * 0.18).clamp(34.0, 42.0);
+    final radius = (size * 0.18).clamp(34.0, 42.0).toDouble();
 
     return Container(
       width: size,
