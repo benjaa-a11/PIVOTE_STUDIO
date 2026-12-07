@@ -641,7 +641,7 @@ class _RadioStationTile extends StatelessWidget {
                             height: 7,
                             decoration: BoxDecoration(
                               color: isPlaying
-                                  ? AppTheme.success(context)
+                                  ? AppTheme.textPrimary(context)
                                   : AppTheme.textTertiary(context),
                               shape: BoxShape.circle,
                             ),
@@ -682,7 +682,7 @@ class _RadioStationTile extends StatelessWidget {
                             : Icons.favorite_border_rounded,
                         size: 19,
                         color: radio.isFavorite
-                            ? AppTheme.danger(context)
+                            ? AppTheme.textPrimary(context)
                             : AppTheme.textPrimary(context),
                       ),
                     ),
@@ -785,7 +785,7 @@ class _RadioMonogram extends StatelessWidget {
         initials,
         maxLines: 1,
         style: AppFont.primary(
-          fontSize: (size * 0.34).clamp(19.0, 42.0),
+          fontSize: (size * 0.34).clamp(19.0, 42.0).toDouble(),
           fontWeight: FontWeight.w800,
           letterSpacing: -1,
           color: AppTheme.textPrimary(context),
