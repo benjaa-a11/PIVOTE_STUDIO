@@ -489,7 +489,7 @@ class StreamSource {
   /// Hosts de Flow que firman URLs DASH con `tok_...` (mismo criterio que
   /// `FlowSigner.requiresSigning` en el APK original).
   static final RegExp _flowTokenHostPattern = RegExp(
-    r'(^|\.)(cvattv\.com\.(ar|py)|flow\.com\.(ar|py)|app\.flow\.com|cvattv\.get-femon\.net)$',
+    r'(^|\.)(cvattv\.com\.(ar|py)|flow\.com\.(ar|py|uy)|app\.flow\.com|cvattv\.get-femon\.net)$',
     caseSensitive: false,
   );
 

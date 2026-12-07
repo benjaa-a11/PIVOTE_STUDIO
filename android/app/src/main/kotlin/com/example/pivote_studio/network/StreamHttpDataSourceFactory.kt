@@ -113,6 +113,7 @@ object StreamHttpDataSourceFactory {
                     injectPresetIfAbsent(NativePlayerConfig.NVIDEO_HEADERS)
 
                 lowerUrl.contains("cvattv.com.ar") || lowerUrl.contains("flow.com.py") ||
+                    lowerUrl.contains("flow.com.uy") ||
                     lowerUrl.contains("cvattv.com.py") || lowerUrl.contains(".com.py") ->
                     injectPresetIfAbsent(NativePlayerConfig.FLOW_PY_HEADERS)
 

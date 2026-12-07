@@ -1,18 +1,16 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/auth/presentation/screens/legal_document_screen.dart';
 import 'package:pivote/features/auth/presentation/screens/login_screen.dart';
 import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -102,7 +100,7 @@ class _SignUpScreenState extends State<SignUpScreen>
           'Cuenta creada correctamente. Pendiente de activación.',
         );
       } else {
-        AppNotifications.showSuccess(context, '¡Bienvenido a Pivote!');
+        AppNotifications.showSuccess(context, 'Bienvenido a Pivote');
       }
 
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -129,73 +127,19 @@ class _SignUpScreenState extends State<SignUpScreen>
     }
   }
 
-  Future<void> _showLegalDocument({
-    required String title,
-    required IconData icon,
-    required List<_LegalSection> sections,
-  }) async {
-    FocusScope.of(context).unfocus();
-    final palette = AuthPalette.of(context);
-    await AppDialogs.showModal<void>(
-      context: context,
-      glowColor: palette.ink,
-      child: _LegalDocumentSheet(
-        title: title,
-        icon: icon,
-        sections: sections,
-      ),
-    );
-  }
-
   void _showPrivacyPolicy() {
-    unawaited(
-      _showLegalDocument(
-        title: 'Política de Privacidad',
-        icon: Icons.verified_user_outlined,
-        sections: const [
-          _LegalSection(
-            heading: '1. Datos que recopilamos',
-            body:
-                'Solo almacenamos tu nombre, apellido, correo electrónico, código de acceso utilizado y el identificador técnico del dispositivo vinculado para proteger tu cuenta.',
-          ),
-          _LegalSection(
-            heading: '2. Seguridad y cifrado',
-            body:
-                'Tu contraseña se gestiona exclusivamente mediante Firebase Authentication con cifrado de extremo a servidor. Nunca almacenamos contraseñas en texto plano.',
-          ),
-          _LegalSection(
-            heading: '3. Privacidad y uso',
-            body:
-                'No vendemos ni compartimos tu información personal con terceros. Tus preferencias, favoritos y sesiones se utilizan únicamente para brindarte el servicio dentro de Pivote.',
-          ),
-        ],
-      ),
+    if (_isLoading) return;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      AppAnimations.createAuthRoute(LegalDocumentScreen.privacy()),
     );
   }
 
   void _showTermsOfService() {
-    unawaited(
-      _showLegalDocument(
-        title: 'Términos de Servicio',
-        icon: Icons.description_outlined,
-        sections: const [
-          _LegalSection(
-            heading: '1. Uso personal de la cuenta',
-            body:
-                'Cada cuenta de Pivote es personal e intransferible, y requiere un código de acceso válido (PVT-XXXX-XXXX-XXXX) para su creación.',
-          ),
-          _LegalSection(
-            heading: '2. Dispositivos y vigencia',
-            body:
-                'El acceso está sujeto al estado activo de la cuenta, la fecha de vigencia asignada y el límite máximo de dispositivos vinculados configurado por la administración.',
-          ),
-          _LegalSection(
-            heading: '3. Suspensión por uso indebido',
-            body:
-                'Compartir credenciales o intentar eludir los controles de acceso y dispositivos puede resultar en la revocación inmediata de la cuenta.',
-          ),
-        ],
-      ),
+    if (_isLoading) return;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      AppAnimations.createAuthRoute(LegalDocumentScreen.terms()),
     );
   }
 
@@ -252,7 +196,7 @@ class _SignUpScreenState extends State<SignUpScreen>
                     ),
                   ),
 
-                  // Nombre y Apellido (split-pill)
+                  // Nombre y apellido
                   AuthStaggeredEntrance(
                     parent: _animController,
                     start: 0.12,
@@ -321,7 +265,7 @@ class _SignUpScreenState extends State<SignUpScreen>
                   ),
                   const SizedBox(height: 8),
 
-                  // Contraseña + ojo
+                  // Contraseña
                   AuthStaggeredEntrance(
                     parent: _animController,
                     start: 0.24,
@@ -398,124 +342,6 @@ class _SignUpScreenState extends State<SignUpScreen>
           ),
         ),
       ],
-    );
-  }
-}
-
-class _LegalSection {
-  final String heading;
-  final String body;
-  const _LegalSection({required this.heading, required this.body});
-}
-
-class _LegalDocumentSheet extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final List<_LegalSection> sections;
-
-  const _LegalDocumentSheet({
-    required this.title,
-    required this.icon,
-    required this.sections,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: palette.fieldBg,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 21, color: palette.ink),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: AppFont.primary(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.35,
-                      color: palette.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            for (var i = 0; i < sections.length; i++) ...[
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: palette.fieldBg,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sections[i].heading,
-                      style: AppFont.primary(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      sections[i].body,
-                      style: AppFont.primary(
-                        fontSize: 13.8,
-                        height: 1.48,
-                        fontWeight: FontWeight.w400,
-                        color: palette.ink2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (i < sections.length - 1) const SizedBox(height: 10),
-            ],
-            const SizedBox(height: 20),
-            ApplePressable(
-              scaleDownFactor: 0.97,
-              borderRadius: BorderRadius.circular(29),
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                height: 58,
-                decoration: BoxDecoration(
-                  color: palette.ink,
-                  borderRadius: BorderRadius.circular(29),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'Entendido',
-                  style: AppFont.primary(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: palette.inkInverse,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

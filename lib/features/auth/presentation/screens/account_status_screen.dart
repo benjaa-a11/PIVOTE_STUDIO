@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -49,7 +49,7 @@ class AccountStatusScreen extends StatelessWidget {
       badgeText = 'REVISIÓN EN CURSO';
       title = 'Cuenta en activación';
       body =
-          'Tu registro se completó con éxito y está aguardando habilitación por parte del administrador.\n\nApenas esté activa podrás ingresar normalmente con tu correo y contraseña.';
+          'Tu registro se completó con éxito y está pendiente de habilitación por parte del administrador.\n\nEn cuanto esté activa vas a poder ingresar normalmente con tu correo y contraseña.';
     } else if (isExpired) {
       icon = Icons.event_busy_rounded;
       badgeText = 'SUSCRIPCIÓN VENCIDA';
@@ -57,33 +57,33 @@ class AccountStatusScreen extends StatelessWidget {
       final dateStr =
           info.vence != null ? ' el ${_formatDate(info.vence!)}' : '';
       body =
-          'La vigencia de tu plan finalizó$dateStr.\n\nComunicate con el administrador para renovar tu cuenta y continuar disfrutando de Pivote.';
+          'La vigencia de tu plan finalizó$dateStr.\n\nComunicate con el administrador para renovar tu cuenta y seguir usando Pivote.';
     } else if (info.reason == AccountBlockReason.deviceLimitReached) {
       icon = Icons.phonelink_lock_rounded;
-      badgeText = 'CUPO DE EQUIPOS';
+      badgeText = 'LÍMITE DE DISPOSITIVOS';
       title = 'Límite de dispositivos';
       final maxD = info.maxDispositivos ?? 1;
       final usedD = info.linkedDevicesCount ?? maxD;
       body =
-          'Tu cuenta ya utiliza $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} permitido${maxD == 1 ? '' : 's'}.\n\nSi cambiaste de teléfono, solicitá el restablecimiento de dispositivos al administrador.';
+          'Tu cuenta ya usa $usedD de $maxD dispositivo${maxD == 1 ? '' : 's'} permitido${maxD == 1 ? '' : 's'}.\n\nSi cambiaste de teléfono, pedile al administrador el restablecimiento de dispositivos.';
     } else if (info.reason == AccountBlockReason.deviceRevoked) {
       icon = Icons.devices_other_rounded;
-      badgeText = 'EQUIPO DESVINCULADO';
+      badgeText = 'DISPOSITIVO DESVINCULADO';
       title = 'Sesión cerrada';
       body =
-          'Este dispositivo fue desvinculado de tu cuenta desde el panel de administración.\n\nPodés volver a iniciar sesión si contás con un cupo disponible.';
+          'Este dispositivo fue desvinculado de tu cuenta desde el panel de administración.\n\nPodés volver a iniciar sesión si tenés un cupo disponible.';
     } else if (info.reason == AccountBlockReason.revoked) {
       icon = Icons.lock_person_rounded;
-      badgeText = 'CUENTA PAUSADA';
+      badgeText = 'CUENTA SUSPENDIDA';
       title = 'Acceso suspendido';
       body =
-          'Tu cuenta fue desactivada temporalmente y cerramos la sesión de forma segura.\n\nSi ya fue reactivada, volvé a iniciar sesión.';
+          'Tu cuenta fue desactivada temporalmente y la sesión se cerró por seguridad.\n\nSi ya fue reactivada, volvé a iniciar sesión.';
     } else {
       icon = Icons.shield_outlined;
       badgeText = 'PERFIL INCOMPLETO';
       title = 'Cuenta sin habilitar';
       body =
-          'Esta cuenta aún no dispone de un perfil activo asignado en Pivote.\n\nContactá al administrador para completar la habilitación.';
+          'Esta cuenta todavía no tiene un perfil activo asignado en Pivote.\n\nContactá al administrador para completar la habilitación.';
     }
 
     return Scaffold(

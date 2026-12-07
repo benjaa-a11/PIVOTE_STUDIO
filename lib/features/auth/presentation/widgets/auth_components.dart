@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -112,103 +111,7 @@ BorderRadius authFieldBorderRadius(AuthFieldShape shape) {
   }
 }
 
-// ─── Textura de grano editorial ultraligera (rasterizada en RepaintBoundary) ──
-class _AuthGrainOverlay extends StatelessWidget {
-  final bool isDark;
 
-  const _AuthGrainOverlay({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _AuthGrainPainter(isDark: isDark),
-        ),
-      ),
-    );
-  }
-}
-
-class _AuthGrainPainter extends CustomPainter {
-  final bool isDark;
-
-  _AuthGrainPainter({required this.isDark});
-
-  static const double _tileSize = 140.0;
-  static final List<_GrainDot> _dots = _generateDots();
-
-  static List<_GrainDot> _generateDots() {
-    final rng = math.Random(202607);
-    final list = <_GrainDot>[];
-    for (var i = 0; i < 220; i++) {
-      list.add(
-        _GrainDot(
-          Offset(rng.nextDouble() * _tileSize, rng.nextDouble() * _tileSize),
-          0.35 + rng.nextDouble() * 0.65,
-        ),
-      );
-    }
-    return list;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final baseColor = isDark ? Colors.white : Colors.black;
-    final baseAlpha = isDark ? 0.045 : 0.03;
-
-    final lightPaint = Paint()
-      ..color = baseColor.withValues(alpha: baseAlpha)
-      ..strokeWidth = 1.0
-      ..strokeCap = StrokeCap.square;
-
-    final strongPaint = Paint()
-      ..color = baseColor.withValues(alpha: baseAlpha * 1.65)
-      ..strokeWidth = 1.15
-      ..strokeCap = StrokeCap.square;
-
-    final cols = (size.width / _tileSize).ceil();
-    final rows = (size.height / _tileSize).ceil();
-
-    final softBatch = <Offset>[];
-    final strongBatch = <Offset>[];
-
-    for (var r = 0; r < rows; r++) {
-      final dy = r * _tileSize;
-      for (var c = 0; c < cols; c++) {
-        final dx = c * _tileSize;
-        for (final dot in _dots) {
-          final p = Offset(dx + dot.offset.dx, dy + dot.offset.dy);
-          if (p.dx <= size.width && p.dy <= size.height) {
-            if (dot.weight > 0.72) {
-              strongBatch.add(p);
-            } else {
-              softBatch.add(p);
-            }
-          }
-        }
-      }
-    }
-
-    if (softBatch.isNotEmpty) {
-      canvas.drawPoints(ui.PointMode.points, softBatch, lightPaint);
-    }
-    if (strongBatch.isNotEmpty) {
-      canvas.drawPoints(ui.PointMode.points, strongBatch, strongPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _AuthGrainPainter oldDelegate) =>
-      oldDelegate.isDark != isDark;
-}
-
-class _GrainDot {
-  final Offset offset;
-  final double weight;
-  const _GrainDot(this.offset, this.weight);
-}
 
 // ─── Controlador de sacudida sutil ante error ────────────────────────────────
 class AuthShakeController {
@@ -336,11 +239,16 @@ class AuthStageLayout extends StatelessWidget {
   final List<Widget> sheetChildren;
   final VoidCallback? onBack;
 
+  /// Cuando es true, muestra el botón atrás dentro del hero (estilo pantalla
+  /// secundaria: recuperar contraseña / legal) y baja el título.
+  final bool heroBack;
+
   const AuthStageLayout({
     super.key,
     required this.title,
     required this.sheetChildren,
     this.onBack,
+    this.heroBack = false,
   });
 
   @override
@@ -414,6 +322,8 @@ class AuthStageLayout extends StatelessWidget {
                           topOffset: effectiveTopPad,
                           compact: isCompactHeight,
                           palette: palette,
+                          showBack: heroBack && onBack != null,
+                          onBack: onBack,
                         ),
                       ),
 
@@ -443,7 +353,7 @@ class AuthStageLayout extends StatelessWidget {
                       ),
 
                       // Botón atrás flotante discreto cuando hay ruta previa
-                      if (onBack != null)
+                      if (onBack != null && !heroBack)
                         Positioned(
                           top: effectiveTopPad + 12,
                           left: 16,
@@ -453,10 +363,7 @@ class AuthStageLayout extends StatelessWidget {
                           ),
                         ),
 
-                      // Textura de grano sutil sobre toda la tarjeta
-                      Positioned.fill(
-                        child: _AuthGrainOverlay(isDark: palette.isDark),
-                      ),
+
                     ],
                   ),
                 ),
@@ -506,12 +413,16 @@ class _AuthHeroHeader extends StatefulWidget {
   final double topOffset;
   final bool compact;
   final AuthPalette palette;
+  final bool showBack;
+  final VoidCallback? onBack;
 
   const _AuthHeroHeader({
     required this.title,
     required this.topOffset,
     required this.compact,
     required this.palette,
+    this.showBack = false,
+    this.onBack,
   });
 
   @override
@@ -551,7 +462,7 @@ class _AuthHeroHeaderState extends State<_AuthHeroHeader>
   @override
   Widget build(BuildContext context) {
     final topOffset = widget.topOffset;
-    final titleTop = topOffset + (widget.compact ? 32.0 : 44.0);
+    final titleTop = topOffset + (widget.compact ? 32.0 : 44.0) + (widget.showBack ? 40.0 : 0.0);
 
     return ColoredBox(
       color: widget.palette.heroBg,
@@ -602,7 +513,7 @@ class _AuthHeroHeaderState extends State<_AuthHeroHeader>
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppFont.primary(
-                fontSize: widget.compact ? 31 : 35,
+                fontSize: widget.compact ? 30 : 33,
                 height: 1.18,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.35,
@@ -610,6 +521,16 @@ class _AuthHeroHeaderState extends State<_AuthHeroHeader>
               ),
             ),
           ),
+          if (widget.showBack && widget.onBack != null)
+            Positioned(
+              top: topOffset + 14,
+              left: 20,
+              child: _AuthBackButton(
+                palette: widget.palette,
+                onTap: widget.onBack!,
+                prominent: true,
+              ),
+            ),
         ],
       ),
     );
@@ -619,10 +540,12 @@ class _AuthHeroHeaderState extends State<_AuthHeroHeader>
 class _AuthBackButton extends StatefulWidget {
   final AuthPalette palette;
   final VoidCallback onTap;
+  final bool prominent;
 
   const _AuthBackButton({
     required this.palette,
     required this.onTap,
+    this.prominent = false,
   });
 
   @override
@@ -650,17 +573,19 @@ class _AuthBackButtonState extends State<_AuthBackButton> {
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOutCubic,
           child: Container(
-            width: 40,
-            height: 40,
+            width: widget.prominent ? 46 : 40,
+            height: widget.prominent ? 46 : 40,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: widget.palette.heroCircle1.withValues(alpha: 0.72),
+              color: widget.prominent
+                  ? widget.palette.cardBg
+                  : widget.palette.heroCircle1.withValues(alpha: 0.72),
             ),
             alignment: Alignment.center,
             child: Icon(
               Icons.arrow_back_ios_new_rounded,
               color: widget.palette.ink,
-              size: 16,
+              size: widget.prominent ? 18 : 16,
             ),
           ),
         ),
