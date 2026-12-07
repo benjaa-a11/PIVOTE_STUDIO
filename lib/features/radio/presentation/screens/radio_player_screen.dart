@@ -29,6 +29,8 @@ class RadioPlayerScreen extends StatefulWidget {
 class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
   AudioManager? _audioManager;
   int _slideDirection = 1;
+  double _dragOffsetX = 0;
+  bool _isDragging = false;
 
   @override
   void initState() {
@@ -80,6 +82,54 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
     setState(() => _slideDirection = next ? 1 : -1);
     unawaited(HapticFeedback.selectionClick());
     unawaited(audioManager.playRadio(radios[nextIndex]));
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details, bool canSkip) {
+    if (!canSkip) return;
+    setState(() {
+      _isDragging = true;
+      _dragOffsetX = (_dragOffsetX + details.delta.dx * 0.45).clamp(-44.0, 44.0);
+    });
+  }
+
+  void _handleDragEnd(
+    DragEndDetails details,
+    RadioProvider provider,
+    AudioManager audioManager,
+    bool canSkip,
+  ) {
+    if (!canSkip) {
+      if (_dragOffsetX != 0 || _isDragging) {
+        setState(() {
+          _dragOffsetX = 0;
+          _isDragging = false;
+        });
+      }
+      return;
+    }
+
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() >= 240) {
+      _goToAdjacentRadio(provider, audioManager, velocity < 0);
+      return;
+    }
+    if (_dragOffsetX.abs() >= 28) {
+      _goToAdjacentRadio(provider, audioManager, _dragOffsetX < 0);
+      return;
+    }
+
+    setState(() {
+      _dragOffsetX = 0;
+      _isDragging = false;
+    });
+  }
+
+  void _handleDragCancel() {
+    if (!_isDragging && _dragOffsetX == 0) return;
+    setState(() {
+      _dragOffsetX = 0;
+      _isDragging = false;
+    });
   }
 
   @override
@@ -240,8 +290,16 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
             isActive: isPlaying || isLoading,
             slideDirection: slideDirection,
             reduceAnimations: reduceAnimations,
-            onSwipe: (next) =>
-                _goToAdjacentRadio(radioProvider, audioManager, next),
+            isDragging: _isDragging,
+            dragOffsetX: _dragOffsetX,
+            onDragUpdate: (details) => _handleDragUpdate(details, canSkip),
+            onDragEnd: (details) => _handleDragEnd(
+              details,
+              radioProvider,
+              audioManager,
+              canSkip,
+            ),
+            onDragCancel: _handleDragCancel,
           ),
         ),
         const SizedBox(height: 18),
@@ -303,8 +361,16 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
               isActive: isPlaying || isLoading,
               slideDirection: slideDirection,
               reduceAnimations: reduceAnimations,
-              onSwipe: (next) =>
-                  _goToAdjacentRadio(radioProvider, audioManager, next),
+              isDragging: _isDragging,
+              dragOffsetX: _dragOffsetX,
+              onDragUpdate: (details) => _handleDragUpdate(details, canSkip),
+              onDragEnd: (details) => _handleDragEnd(
+                details,
+                radioProvider,
+                audioManager,
+                canSkip,
+              ),
+              onDragCancel: _handleDragCancel,
             ),
           ),
         ),
@@ -492,7 +558,11 @@ class _ArtworkGestureStage extends StatelessWidget {
   final bool isActive;
   final int slideDirection;
   final bool reduceAnimations;
-  final ValueChanged<bool> onSwipe;
+  final bool isDragging;
+  final double dragOffsetX;
+  final GestureDragUpdateCallback onDragUpdate;
+  final GestureDragEndCallback onDragEnd;
+  final VoidCallback onDragCancel;
 
   const _ArtworkGestureStage({
     required this.radio,
@@ -500,25 +570,36 @@ class _ArtworkGestureStage extends StatelessWidget {
     required this.isActive,
     required this.slideDirection,
     required this.reduceAnimations,
-    required this.onSwipe,
+    required this.isDragging,
+    required this.dragOffsetX,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDragCancel,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (velocity.abs() >= 240) onSwipe(velocity < 0);
-      },
+      onHorizontalDragUpdate: onDragUpdate,
+      onHorizontalDragEnd: onDragEnd,
+      onHorizontalDragCancel: onDragCancel,
       child: Center(
-        child: AnimatedScale(
-          scale: reduceAnimations ? 1 : (isActive ? 1 : 0.93),
-          duration: reduceAnimations
+        child: AnimatedContainer(
+          duration: isDragging
               ? Duration.zero
-              : const Duration(milliseconds: 360),
-          curve: Curves.easeOutBack,
-          child: AnimatedSwitcher(
+              : (reduceAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260)),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.translationValues(dragOffsetX, 0, 0),
+          child: AnimatedScale(
+            scale: reduceAnimations ? 1 : (isActive ? 1 : 0.93),
+            duration: reduceAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 360),
+            curve: Curves.easeOutBack,
+            child: AnimatedSwitcher(
             duration: reduceAnimations
                 ? Duration.zero
                 : const Duration(milliseconds: 320),
