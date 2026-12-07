@@ -269,39 +269,38 @@ void main() {
       );
     }
 
-    testWidgets('LoginScreen no muestra texto de acceso por invitación y valida campos',
+    testWidgets('LoginScreen muestra el nuevo diseño, valida campos y abre recuperación',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const LoginScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Iniciá sesión'), findsOneWidget);
+      expect(find.text('Inicia sesión aquí'), findsOneWidget);
       expect(find.textContaining('INVITACIÓN'), findsNothing);
       expect(find.textContaining('invitación'), findsNothing);
 
       await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Ingresá tu correo electrónico'), findsOneWidget);
-      expect(find.text('Ingresá tu contraseña'), findsOneWidget);
+      expect(find.text('Ingresa tu correo electrónico.'), findsOneWidget);
+      expect(find.text('Ingresa tu contraseña.'), findsOneWidget);
     });
 
-    testWidgets('SignUpScreen no muestra cartel de invitación y evalúa fortaleza de clave',
+    testWidgets('SignUpScreen autoformatea código PVT-XXXX-XXXX-XXXX y valida campos',
         (tester) async {
       await tester.pumpWidget(buildTestableAuth(const SignUpScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Creá tu cuenta'), findsOneWidget);
-      expect(find.text('Pegar'), findsOneWidget);
+      expect(find.text('Crea una cuenta'), findsOneWidget);
+      expect(find.text('Código de acceso'), findsOneWidget);
       expect(find.textContaining('REQUIERE CÓDIGO'), findsNothing);
-      expect(find.textContaining('INVITACIÓN'), findsNothing);
 
-      // Escribir contraseña fuerte actualiza el medidor en vivo
       final fields = find.byType(TextFormField);
       expect(fields, findsNWidgets(5));
-      await tester.enterText(fields.at(4), 'ClaveSegura2026!');
-      await tester.pumpAndSettle();
 
-      expect(find.text('Contraseña fuerte'), findsOneWidget);
+      // Ingresar código sin guiones lo formatea automáticamente a PVT-XXXX-XXXX-XXXX
+      await tester.enterText(fields.at(0), 'ab12cd34ef56');
+      await tester.pumpAndSettle();
+      expect(find.text('PVT-AB12-CD34-EF56'), findsOneWidget);
     });
 
     test('PivoteShareChannel genera mensaje promocional con requisito de cuenta', () {
