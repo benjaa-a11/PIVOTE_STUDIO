@@ -30,35 +30,46 @@ class AppAnimations {
   static const Curve modalCurve = appleSheetCurve;
   static const Curve subtleCurve = Curves.easeInOutQuad;
 
-  // Slide Up Transition for Modals (Bottom Sheets, Dialogs) with Apple Spring feel
+  // Slide Up Transition for Modals (Bottom Sheets, Radio Player) with Apple Spring feel
   static Route<T> slideUpTransition<T>(Widget page, {Duration? duration}) {
     return PageRouteBuilder<T>(
       pageBuilder: (context, animation, secondaryAnimation) => page,
+      transitionDuration: duration ?? const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        const begin = Offset(0.0, 1.0);
-        const end = Offset.zero;
-
-        var tween = Tween(begin: begin, end: end).chain(
-          CurveTween(curve: appleSheetCurve),
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: appleSpringEase,
+          reverseCurve: Curves.easeInCubic,
         );
 
-        var offsetAnimation = animation.drive(tween);
-        var fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
-          ),
+        final offsetAnimation = Tween<Offset>(
+          begin: const Offset(0.0, 0.12),
+          end: Offset.zero,
+        ).animate(curved);
+
+        final scaleAnimation = Tween<double>(
+          begin: 0.97,
+          end: 1.0,
+        ).animate(curved);
+
+        final fadeAnimation = CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+          reverseCurve: Curves.easeIn,
         );
 
-        return SlideTransition(
-          position: offsetAnimation,
-          child: FadeTransition(
-            opacity: fadeAnimation,
-            child: child,
+        return FadeTransition(
+          opacity: fadeAnimation,
+          child: SlideTransition(
+            position: offsetAnimation,
+            child: ScaleTransition(
+              scale: scaleAnimation,
+              child: child,
+            ),
           ),
         );
       },
-      transitionDuration: duration ?? medium,
     );
   }
 

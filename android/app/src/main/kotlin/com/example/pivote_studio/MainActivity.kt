@@ -5,16 +5,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
  * MainActivity — registra el PlatformView de Media3 ExoPlayer (Pivote Player),
- * gestiona el modo Picture-in-Picture (PiP) nativo de Android (API 26+)
- * y expone el selector nativo de compartir (`pivote/share`).
+ * gestiona el modo Picture-in-Picture (PiP) nativo de Android (API 26+),
+ * expone el selector nativo de compartir (`pivote/share`) y hereda de
+ * `AudioServiceActivity` para habilitar la reproducción de audio en segundo plano.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

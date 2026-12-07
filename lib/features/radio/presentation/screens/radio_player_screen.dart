@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
@@ -13,7 +14,6 @@ import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
-import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
 import 'package:pivote/shared/widgets/common/pivote_loader.dart';
@@ -31,20 +31,15 @@ class RadioPlayerScreen extends StatefulWidget {
   State<RadioPlayerScreen> createState() => _RadioPlayerScreenState();
 }
 
-class _RadioPlayerScreenState extends State<RadioPlayerScreen>
-    with SingleTickerProviderStateMixin {
+class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
   AudioManager? _audioManager;
-  late final AnimationController _pulseController;
-  String? _lastShownError;
   int _slideDirection = 1;
+  double _dragOffsetX = 0.0;
+  bool _isDragging = false;
 
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -64,33 +59,11 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final manager = context.read<AudioManager>();
-    if (_audioManager != manager) {
-      _audioManager?.removeListener(_onAudioManagerChanged);
-      _audioManager = manager;
-      _audioManager!.addListener(_onAudioManagerChanged);
-    }
-  }
-
-  void _onAudioManagerChanged() {
-    if (!mounted) return;
-    final audioManager = _audioManager;
-    if (audioManager == null) return;
-
-    if (audioManager.status == AudioManagerStatus.error &&
-        audioManager.errorMessage != null &&
-        audioManager.errorMessage != _lastShownError) {
-      _lastShownError = audioManager.errorMessage;
-      AppNotifications.showError(context, audioManager.errorMessage!);
-    } else if (audioManager.status != AudioManagerStatus.error) {
-      _lastShownError = null;
-    }
+    _audioManager ??= context.read<AudioManager>();
   }
 
   @override
   void dispose() {
-    _pulseController.dispose();
-    _audioManager?.removeListener(_onAudioManagerChanged);
     unawaited(_audioManager?.stop() ?? Future.value());
     super.dispose();
   }
@@ -111,53 +84,113 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen>
     if (newIndex >= radios.length) newIndex = 0;
     if (newIndex < 0) newIndex = radios.length - 1;
 
-    setState(() => _slideDirection = next ? 1 : -1);
+    setState(() {
+      _slideDirection = next ? 1 : -1;
+      _dragOffsetX = 0.0;
+      _isDragging = false;
+    });
     unawaited(HapticFeedback.selectionClick());
     unawaited(audioManager.playRadio(radios[newIndex]));
   }
 
+  void _handleDragUpdate(DragUpdateDetails details, bool canSkip) {
+    if (!canSkip) return;
+    setState(() {
+      _isDragging = true;
+      _dragOffsetX = (_dragOffsetX + details.delta.dx * 0.45).clamp(-44.0, 44.0);
+    });
+  }
+
+  void _handleDragEnd(
+    DragEndDetails details,
+    RadioProvider provider,
+    AudioManager audioManager,
+    bool canSkip,
+  ) {
+    if (!canSkip) {
+      if (_dragOffsetX != 0.0 || _isDragging) {
+        setState(() {
+          _dragOffsetX = 0.0;
+          _isDragging = false;
+        });
+      }
+      return;
+    }
+
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() >= 240) {
+      _goToAdjacentRadio(provider, audioManager, velocity < 0);
+      return;
+    }
+    if (_dragOffsetX.abs() >= 28) {
+      _goToAdjacentRadio(provider, audioManager, _dragOffsetX < 0);
+      return;
+    }
+
+    setState(() {
+      _dragOffsetX = 0.0;
+      _isDragging = false;
+    });
+  }
+
+  void _handleDragCancel() {
+    if (!_isDragging && _dragOffsetX == 0.0) return;
+    setState(() {
+      _dragOffsetX = 0.0;
+      _isDragging = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final audioManager = context.watch<AudioManager>();
-    final radioProvider = context.watch<RadioProvider>();
+    final audioManager = context.read<AudioManager>();
+    final radioProvider = context.read<RadioProvider>();
+
+    final audioState = context.select<AudioManager,
+        ({String? radioId, radio_model.Radio? current, AudioManagerStatus status})>(
+      (m) => (
+        radioId: m.currentRadio?.id,
+        current: m.currentRadio,
+        status: m.status,
+      ),
+    );
+
+    final radios = context.select<RadioProvider, List<radio_model.Radio>>(
+      (p) => p.radios,
+    );
+    final activeRadio = radios.firstWhere(
+      (r) => r.id == (audioState.radioId ?? widget.radio.id),
+      orElse: () => audioState.current ?? widget.radio,
+    );
+    final isFav = context.select<RadioProvider, bool>((p) {
+      for (final r in p.radios) {
+        if (r.id == activeRadio.id) return r.isFavorite;
+      }
+      return activeRadio.isFavorite;
+    });
+
     final reduceAnimations = context.select<ThemeProvider, bool>(
       (p) => p.reduceAnimations,
     );
 
-    final activeRadio = radioProvider.radios.firstWhere(
-      (r) => r.id == (audioManager.currentRadio?.id ?? widget.radio.id),
-      orElse: () => audioManager.currentRadio ?? widget.radio,
-    );
-
-    final isPlaying = audioManager.isPlaying;
-    final isLoading = audioManager.isLoading;
-    final isError = audioManager.status == AudioManagerStatus.error;
-    final isFav = activeRadio.isFavorite;
+    final isPlaying = audioState.status == AudioManagerStatus.playing;
+    final isLoading = audioState.status == AudioManagerStatus.loading;
+    final canSkip = radios.length > 1;
     final hPad = AppResponsive.screenHorizontalPadding(context);
-
-    if ((reduceAnimations || (!isPlaying && !isLoading)) &&
-        _pulseController.isAnimating) {
-      _pulseController.stop();
-    } else if (!reduceAnimations &&
-        (isPlaying || isLoading) &&
-        !_pulseController.isAnimating) {
-      _pulseController.repeat(reverse: true);
-    }
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       body: PivoteAmbientBackdrop(
-        intensity: isPlaying ? 1.25 : 0.75,
+        intensity: isPlaying ? 1.15 : 0.72,
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+              constraints: const BoxConstraints(maxWidth: 680),
               child: Padding(
-                padding: hPad.add(const EdgeInsets.only(top: 6, bottom: 24)),
+                padding: hPad.add(const EdgeInsets.only(top: 6, bottom: 20)),
                 child: Column(
                   children: [
-                    // Cabecera limpia y minimalista
                     PivoteSubHeader(
                       title: 'Radio',
                       onBack: () => Navigator.maybePop(context),
@@ -175,150 +208,149 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen>
                         },
                       ),
                     ),
-
-                    // Escenario central limpio con soporte de gesto horizontal
                     Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onHorizontalDragEnd: (details) {
-                          final velocity = details.primaryVelocity ?? 0;
-                          if (velocity.abs() < 260) return;
-                          _goToAdjacentRadio(
-                            radioProvider,
-                            audioManager,
-                            velocity < 0,
-                          );
-                        },
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final stageSize = math
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isLandscapeLayout =
+                              constraints.maxWidth > constraints.maxHeight * 1.15 &&
+                                  constraints.maxHeight < 480;
+
+                          if (isLandscapeLayout) {
+                            final artworkSize = math
                                 .min(
-                                  constraints.maxWidth * 0.68,
-                                  constraints.maxHeight * 0.44,
+                                  constraints.maxWidth * 0.36,
+                                  constraints.maxHeight * 0.78,
                                 )
-                                .clamp(148.0, 256.0);
+                                .clamp(132.0, 236.0);
 
-                            return Center(
-                              child: SingleChildScrollView(
-                                physics: const ClampingScrollPhysics(),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    // Pedestal de estudio con transición fluida entre emisoras
-                                    AnimatedBuilder(
-                                      animation: _pulseController,
-                                      builder: (context, child) {
-                                        final breath = isPlaying
-                                            ? _pulseController.value
-                                            : 0.0;
-                                        return _StudioArtworkPedestal(
-                                          radio: activeRadio,
-                                          size: stageSize,
-                                          isPlaying: isPlaying,
-                                          breathValue: breath,
-                                          slideDirection: _slideDirection,
-                                        );
-                                      },
-                                    ),
-
-                                    const SizedBox(height: 30),
-
-                                    // Indicador minimalista de transmisión
-                                    _BroadcastStatusPill(
-                                      isPlaying: isPlaying,
-                                      isLoading: isLoading,
-                                      isError: isError,
-                                      pulseAnimation: _pulseController,
-                                    ),
-
-                                    const SizedBox(height: 16),
-
-                                    // Nombre y metadatos con transición editorial limpia
-                                    AnimatedSwitcher(
-                                      duration: const Duration(milliseconds: 240),
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      transitionBuilder: (child, animation) {
-                                        return FadeTransition(
-                                          opacity: animation,
-                                          child: SlideTransition(
-                                            position: Tween<Offset>(
-                                              begin: Offset(
-                                                0.04 * _slideDirection,
-                                                0,
-                                              ),
-                                              end: Offset.zero,
-                                            ).animate(animation),
-                                            child: child,
-                                          ),
-                                        );
-                                      },
-                                      child: Column(
-                                        key: ValueKey<String>(activeRadio.id),
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                            ),
-                                            child: Text(
-                                              activeRadio.name,
-                                              textAlign: TextAlign.center,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: AppFont.primary(
-                                                fontSize: 26,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: -0.7,
-                                                height: 1.14,
-                                                color: AppTheme.textPrimary(
-                                                  context,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          if (activeRadio.frequency.isNotEmpty ||
-                                              (activeRadio.category ?? '')
-                                                  .isNotEmpty) ...[
-                                            const SizedBox(height: 8),
-                                            _StationSubtitleLine(
-                                              frequency: activeRadio.frequency,
-                                              category: activeRadio.category,
-                                            ),
-                                          ],
-                                        ],
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: _buildArtworkGestureStage(
+                                    activeRadio: activeRadio,
+                                    artworkSize: artworkSize,
+                                    isPlaying: isPlaying,
+                                    isLoading: isLoading,
+                                    reduceAnimations: reduceAnimations,
+                                    canSkip: canSkip,
+                                    radioProvider: radioProvider,
+                                    audioManager: audioManager,
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      _StationMetadataBlock(
+                                        radio: activeRadio,
+                                        slideDirection: _slideDirection,
+                                        reduceAnimations: reduceAnimations,
+                                        compact: true,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 24),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: _PlayerTransportBar(
+                                          isPlaying: isPlaying,
+                                          isLoading: isLoading,
+                                          canSkip: canSkip,
+                                          reduceAnimations: reduceAnimations,
+                                          onPrev: () => _goToAdjacentRadio(
+                                            radioProvider,
+                                            audioManager,
+                                            false,
+                                          ),
+                                          onNext: () => _goToAdjacentRadio(
+                                            radioProvider,
+                                            audioManager,
+                                            true,
+                                          ),
+                                          onToggle: () {
+                                            unawaited(
+                                              HapticFeedback.mediumImpact(),
+                                            );
+                                            unawaited(
+                                              audioManager.playRadio(
+                                                activeRadio,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          final isCompactHeight = constraints.maxHeight < 520;
+                          final reservedBottom = isCompactHeight ? 168.0 : 196.0;
+                          final availableStageH = math.max(
+                            132.0,
+                            constraints.maxHeight - reservedBottom,
+                          );
+                          final artworkSize = math
+                              .min(
+                                constraints.maxWidth * 0.74,
+                                availableStageH * 0.80,
+                              )
+                              .clamp(148.0, 296.0);
+
+                          return Column(
+                            children: [
+                              Expanded(
+                                child: _buildArtworkGestureStage(
+                                  activeRadio: activeRadio,
+                                  artworkSize: artworkSize,
+                                  isPlaying: isPlaying,
+                                  isLoading: isLoading,
+                                  reduceAnimations: reduceAnimations,
+                                  canSkip: canSkip,
+                                  radioProvider: radioProvider,
+                                  audioManager: audioManager,
                                 ),
                               ),
-                            );
-                          },
-                        ),
+                              _StationMetadataBlock(
+                                radio: activeRadio,
+                                slideDirection: _slideDirection,
+                                reduceAnimations: reduceAnimations,
+                                compact: isCompactHeight,
+                              ),
+                              SizedBox(height: isCompactHeight ? 18 : 26),
+                              Center(
+                                child: _PlayerTransportBar(
+                                  isPlaying: isPlaying,
+                                  isLoading: isLoading,
+                                  canSkip: canSkip,
+                                  reduceAnimations: reduceAnimations,
+                                  onPrev: () => _goToAdjacentRadio(
+                                    radioProvider,
+                                    audioManager,
+                                    false,
+                                  ),
+                                  onNext: () => _goToAdjacentRadio(
+                                    radioProvider,
+                                    audioManager,
+                                    true,
+                                  ),
+                                  onToggle: () {
+                                    unawaited(HapticFeedback.mediumImpact());
+                                    unawaited(
+                                      audioManager.playRadio(activeRadio),
+                                    );
+                                  },
+                                ),
+                              ),
+                              SizedBox(height: isCompactHeight ? 4 : 8),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Cápsula de transporte limpia y táctil
-                    _MinimalTransportCapsule(
-                      isPlaying: isPlaying,
-                      isLoading: isLoading,
-                      canSkip: radioProvider.radios.length > 1,
-                      onPrev: () => _goToAdjacentRadio(
-                        radioProvider,
-                        audioManager,
-                        false,
-                      ),
-                      onNext: () => _goToAdjacentRadio(
-                        radioProvider,
-                        audioManager,
-                        true,
-                      ),
-                      onToggle: () {
-                        unawaited(HapticFeedback.mediumImpact());
-                        unawaited(audioManager.playRadio(activeRadio));
-                      },
                     ),
                   ],
                 ),
@@ -329,122 +361,139 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen>
       ),
     );
   }
+
+  Widget _buildArtworkGestureStage({
+    required radio_model.Radio activeRadio,
+    required double artworkSize,
+    required bool isPlaying,
+    required bool isLoading,
+    required bool reduceAnimations,
+    required bool canSkip,
+    required RadioProvider radioProvider,
+    required AudioManager audioManager,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: (d) => _handleDragUpdate(d, canSkip),
+      onHorizontalDragEnd: (d) =>
+          _handleDragEnd(d, radioProvider, audioManager, canSkip),
+      onHorizontalDragCancel: _handleDragCancel,
+      child: Center(
+        child: AnimatedContainer(
+          duration: _isDragging
+              ? Duration.zero
+              : (reduceAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260)),
+          curve: AppAnimations.appleSpringEase,
+          transform: Matrix4.translationValues(_dragOffsetX, 0, 0),
+          child: _CenteredStationArtwork(
+            radio: activeRadio,
+            size: artworkSize,
+            isActive: isPlaying || isLoading,
+            slideDirection: _slideDirection,
+            reduceAnimations: reduceAnimations,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _StudioArtworkPedestal extends StatelessWidget {
+class _CenteredStationArtwork extends StatelessWidget {
   final radio_model.Radio radio;
   final double size;
-  final bool isPlaying;
-  final double breathValue;
+  final bool isActive;
   final int slideDirection;
+  final bool reduceAnimations;
 
-  const _StudioArtworkPedestal({
+  const _CenteredStationArtwork({
     required this.radio,
     required this.size,
-    required this.isPlaying,
-    required this.breathValue,
+    required this.isActive,
     required this.slideDirection,
+    required this.reduceAnimations,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
-    final outerRadius = (size * 0.22).clamp(28.0, 42.0);
-    final bezelPad = (size * 0.055).clamp(10.0, 15.0);
-    final innerRadius = outerRadius - bezelPad * 0.55;
-    final logoInset = (size * 0.095).clamp(16.0, 26.0);
-
-    final glowSpread = isPlaying ? (26.0 + breathValue * 10.0) : 18.0;
-    final glowAlpha = isPlaying
-        ? (isDark ? 0.16 + breathValue * 0.07 : 0.10 + breathValue * 0.04)
-        : 0.0;
+    final cornerRadius = (size * 0.11).clamp(18.0, 26.0);
+    final borderRadius = BorderRadius.circular(cornerRadius);
+    final targetScale = reduceAnimations ? 1.0 : (isActive ? 1.0 : 0.935);
 
     Widget fallbackIcon() => Icon(
           Icons.radio_rounded,
-          size: size * 0.28,
+          size: size * 0.34,
           color: AppTheme.textTertiary(context),
         );
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(bezelPad),
-      decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
-        borderRadius: BorderRadius.circular(outerRadius),
-        border: Border.all(
-          color: isPlaying
-              ? accent.withValues(alpha: isDark ? 0.34 : 0.28)
-              : AppTheme.border(context),
-          width: 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.46 : 0.08),
-            blurRadius: 32,
-            spreadRadius: -8,
-            offset: const Offset(0, 16),
-          ),
-          if (glowAlpha > 0)
-            BoxShadow(
-              color: accent.withValues(alpha: glowAlpha),
-              blurRadius: glowSpread,
-              spreadRadius: -4,
-              offset: const Offset(0, 6),
-            ),
-        ],
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface2(context),
-          borderRadius: BorderRadius.circular(innerRadius),
-          border: Border.all(
-            color: AppTheme.border(context),
-            width: 1.0,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(innerRadius - 1),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
+    return AnimatedScale(
+      scale: targetScale,
+      duration: reduceAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 360),
+      curve: AppAnimations.appleSpringEase,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: AnimatedSwitcher(
+          duration: reduceAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 320),
+          reverseDuration: reduceAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          switchInCurve: AppAnimations.appleSpringEase,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            final isIncoming = child.key == ValueKey<String>('art_${radio.id}');
+            final slideOffset = isIncoming
+                ? Offset(0.08 * slideDirection, 0)
+                : Offset(-0.04 * slideDirection, 0);
+
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: slideOffset,
+                  end: Offset.zero,
+                ).animate(animation),
                 child: ScaleTransition(
                   scale: Tween<double>(begin: 0.94, end: 1.0).animate(
                     animation,
                   ),
                   child: child,
                 ),
-              );
-            },
-            child: Padding(
-              key: ValueKey<String>('pedestal_${radio.id}'),
-              padding: EdgeInsets.all(logoInset),
-              child: Hero(
-                tag: 'radio_tile_logo_${radio.id}',
+              ),
+            );
+          },
+          child: Hero(
+            key: ValueKey<String>('art_${radio.id}'),
+            tag: 'radio_tile_logo_${radio.id}',
+            child: ClipRRect(
+              borderRadius: borderRadius,
+              child: SizedBox(
+                width: size,
+                height: size,
                 child: radio.logoUrl.isNotEmpty
                     ? CachedNetworkImage(
                         cacheManager: ImageCacheHelper.logoCacheManager,
                         imageUrl: radio.logoUrl,
                         fit: BoxFit.contain,
-                        memCacheWidth: 512,
+                        memCacheWidth: 640,
                         fadeInDuration: const Duration(milliseconds: 160),
                         placeholder: (_, __) => PivoteShimmer(
                           child: PivoteShimmerBone(
-                            width: size * 0.6,
-                            height: size * 0.6,
-                            borderRadius: AppRadius.lg,
+                            width: size,
+                            height: size,
+                            borderRadius: cornerRadius,
                           ),
                         ),
-                        errorWidget: (_, __, ___) => fallbackIcon(),
+                        errorWidget: (_, __, ___) => Center(
+                          child: fallbackIcon(),
+                        ),
                       )
-                    : fallbackIcon(),
+                    : Center(child: fallbackIcon()),
               ),
             ),
           ),
@@ -454,94 +503,88 @@ class _StudioArtworkPedestal extends StatelessWidget {
   }
 }
 
-class _BroadcastStatusPill extends StatelessWidget {
-  final bool isPlaying;
-  final bool isLoading;
-  final bool isError;
-  final Animation<double> pulseAnimation;
+class _StationMetadataBlock extends StatelessWidget {
+  final radio_model.Radio radio;
+  final int slideDirection;
+  final bool reduceAnimations;
+  final bool compact;
 
-  const _BroadcastStatusPill({
-    required this.isPlaying,
-    required this.isLoading,
-    required this.isError,
-    required this.pulseAnimation,
+  const _StationMetadataBlock({
+    required this.radio,
+    required this.slideDirection,
+    required this.reduceAnimations,
+    required this.compact,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
+    final hasFreq = radio.frequency.trim().isNotEmpty;
+    final hasCat = (radio.category ?? '').trim().isNotEmpty;
 
-    final bool live = isPlaying && !isLoading;
-    final String label = isLoading
-        ? 'CONECTANDO'
-        : isError
-            ? 'SIN SEÑAL'
-            : live
-                ? 'EN VIVO'
-                : 'EN PAUSA';
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedSwitcher(
+        duration: reduceAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        reverseDuration: reduceAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        switchInCurve: AppAnimations.appleSpringEase,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) {
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ...previousChildren,
+              if (currentChild != null) currentChild,
+            ],
+          );
+        },
+        transitionBuilder: (child, animation) {
+          final isIncoming = child.key == ValueKey<String>('meta_${radio.id}');
+          final beginOffset = isIncoming
+              ? Offset(0.05 * slideDirection, 0)
+              : Offset(-0.03 * slideDirection, 0);
 
-    final Color statusColor = isLoading
-        ? accent
-        : isError
-            ? danger
-            : live
-                ? accent
-                : AppTheme.textTertiary(context);
-
-    final Color bgColor = live
-        ? AppTheme.accentDim(context)
-        : isError
-            ? AppTheme.dangerDim(context)
-            : AppTheme.surface1(context);
-
-    final Color borderColor = live
-        ? accent.withValues(alpha: 0.30)
-        : isError
-            ? danger.withValues(alpha: 0.30)
-            : AppTheme.border(context);
-
-    return AnimatedContainer(
-      duration: AppMotion.fast,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5.5),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: pulseAnimation,
-            builder: (context, _) {
-              final dotOpacity = (live || isLoading)
-                  ? (0.45 + 0.55 * pulseAnimation.value)
-                  : 1.0;
-              return Opacity(
-                opacity: dotOpacity,
-                child: Container(
-                  width: 6.5,
-                  height: 6.5,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 7),
-          Text(
-            label,
-            style: AppFont.mono(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.9,
-              color: statusColor,
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: beginOffset,
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
-          ),
-        ],
+          );
+        },
+        child: Column(
+          key: ValueKey<String>('meta_${radio.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              radio.name,
+              textAlign: TextAlign.left,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppFont.primary(
+                fontSize: compact ? 23 : 26,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.65,
+                height: 1.12,
+                color: AppTheme.textPrimary(context),
+              ),
+            ),
+            if (hasFreq || hasCat) ...[
+              const SizedBox(height: 6),
+              _StationSubtitleLine(
+                frequency: radio.frequency,
+                category: radio.category,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -562,8 +605,8 @@ class _StationSubtitleLine extends StatelessWidget {
     final hasCat = (category ?? '').trim().isNotEmpty;
 
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.max,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
         if (hasFreq)
           Text(
@@ -590,10 +633,11 @@ class _StationSubtitleLine extends StatelessWidget {
           Flexible(
             child: Text(
               category!.trim(),
+              textAlign: TextAlign.left,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppFont.primary(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSecondary(context),
               ),
@@ -604,18 +648,20 @@ class _StationSubtitleLine extends StatelessWidget {
   }
 }
 
-class _MinimalTransportCapsule extends StatelessWidget {
+class _PlayerTransportBar extends StatelessWidget {
   final bool isPlaying;
   final bool isLoading;
   final bool canSkip;
+  final bool reduceAnimations;
   final VoidCallback onPrev;
   final VoidCallback onNext;
   final VoidCallback onToggle;
 
-  const _MinimalTransportCapsule({
+  const _PlayerTransportBar({
     required this.isPlaying,
     required this.isLoading,
     required this.canSkip,
+    required this.reduceAnimations,
     required this.onPrev,
     required this.onNext,
     required this.onToggle,
@@ -626,67 +672,72 @@ class _MinimalTransportCapsule extends StatelessWidget {
     final accent = AppTheme.accent(context);
     final onAccent = AppTheme.onAccent(context);
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 288),
-      child: PivoteGlassSurface(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _TransportCircleButton(
-              icon: Icons.skip_previous_rounded,
-              enabled: canSkip,
-              onTap: onPrev,
-            ),
-            ApplePressable(
-              scaleDownFactor: 0.93,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              onTap: isLoading ? null : onToggle,
-              child: AnimatedContainer(
-                duration: AppMotion.fast,
-                width: 66,
-                height: 66,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: accent,
-                  boxShadow: AppShadows.glow(
-                    accent,
-                    alpha: isPlaying ? 0.30 : 0.18,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: AnimatedSwitcher(
-                  duration: AppMotion.fast,
-                  transitionBuilder: (child, anim) => ScaleTransition(
-                    scale: Tween<double>(begin: 0.82, end: 1.0).animate(anim),
-                    child: FadeTransition(opacity: anim, child: child),
-                  ),
-                  child: isLoading
-                      ? PivoteLoader(
-                          key: const ValueKey('loading'),
-                          size: 22,
-                          strokeWidth: 2.5,
-                          color: onAccent,
-                        )
-                      : Icon(
-                          isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          key: ValueKey<bool>(isPlaying),
-                          size: 32,
-                          color: onAccent,
-                        ),
+    return PivoteGlassSurface(
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _TransportCircleButton(
+            icon: Icons.skip_previous_rounded,
+            enabled: canSkip,
+            onTap: onPrev,
+          ),
+          const SizedBox(width: 20),
+          ApplePressable(
+            scaleDownFactor: 0.92,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            onTap: isLoading ? null : onToggle,
+            child: AnimatedContainer(
+              duration: reduceAnimations ? Duration.zero : AppMotion.normal,
+              curve: AppAnimations.appleSpringEase,
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: accent,
+                boxShadow: AppShadows.glow(
+                  accent,
+                  alpha: isPlaying ? 0.34 : 0.16,
                 ),
               ),
+              alignment: Alignment.center,
+              child: AnimatedSwitcher(
+                duration: reduceAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 190),
+                switchInCurve: AppAnimations.appleSpringEase,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => ScaleTransition(
+                  scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
+                  child: FadeTransition(opacity: anim, child: child),
+                ),
+                child: isLoading
+                    ? PivoteLoader(
+                        key: const ValueKey('loading'),
+                        size: 24,
+                        strokeWidth: 2.6,
+                        color: onAccent,
+                      )
+                    : Icon(
+                        isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        key: ValueKey<bool>(isPlaying),
+                        size: 35,
+                        color: onAccent,
+                      ),
+              ),
             ),
-            _TransportCircleButton(
-              icon: Icons.skip_next_rounded,
-              enabled: canSkip,
-              onTap: onNext,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 20),
+          _TransportCircleButton(
+            icon: Icons.skip_next_rounded,
+            enabled: canSkip,
+            onTap: onNext,
+          ),
+        ],
       ),
     );
   }
@@ -706,9 +757,9 @@ class _TransportCircleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Opacity(
-      opacity: enabled ? 1.0 : 0.38,
+      opacity: enabled ? 1.0 : 0.36,
       child: ApplePressable(
-        scaleDownFactor: 0.92,
+        scaleDownFactor: 0.91,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         onTap: enabled ? onTap : null,
         child: Container(
@@ -722,7 +773,7 @@ class _TransportCircleButton extends StatelessWidget {
           alignment: Alignment.center,
           child: Icon(
             icon,
-            size: 24,
+            size: 26,
             color: AppTheme.textPrimary(context),
           ),
         ),

@@ -1,7 +1,10 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:just_audio/just_audio.dart';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 import 'package:pivote/features/radio/data/services/background_audio_service.dart';
 
@@ -13,8 +16,11 @@ class AudioManager extends ChangeNotifier {
   AudioManager._internal();
 
   bool _isInitialized = false;
+  bool _isStopping = false;
   Future<void>? _initFuture;
   AudioPlayer? _audioPlayer;
+  StreamSubscription<PlayerState>? _playerStateSub;
+  StreamSubscription<PlaybackEvent>? _playbackEventSub;
   double _volume = 1.0;
   int _playRequestId = 0;
 
@@ -49,8 +55,8 @@ class AudioManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Inicialización perezosa: evita instanciar ExoPlayer y MediaBrowserService
-  /// durante el arranque en frío si el usuario aún no reprodujo una radio.
+  /// Inicialización perezosa: evita instanciar ExoPlayer, AudioSession y
+  /// MediaBrowserService durante el arranque si aún no se reprodujo una radio.
   Future<void> initialize() {
     if (_isInitialized && _audioPlayer != null) return Future.value();
     return _initFuture ??= _doInitialize();
@@ -58,11 +64,34 @@ class AudioManager extends ChangeNotifier {
 
   Future<void> _doInitialize() async {
     try {
+      if (!kIsWeb) {
+        try {
+          final session = await AudioSession.instance;
+          await session.configure(const AudioSessionConfiguration.music());
+        } catch (e) {
+          debugPrint('AudioSession configure error: $e');
+        }
+      }
+
       final player = _audioPlayer ??= AudioPlayer();
       await player.setVolume(_volume);
 
-      // Listen to player state changes
-      player.playerStateStream.listen((playerState) {
+      if (!kIsWeb) {
+        try {
+          await AudioServiceHelper.init(
+            onPlayRequested: resume,
+            onPauseRequested: pause,
+            onStopRequested: stop,
+          ).timeout(const Duration(seconds: 4));
+        } catch (e) {
+          debugPrint('AudioService init error: $e');
+        }
+      }
+
+      await _playerStateSub?.cancel();
+      _playerStateSub = player.playerStateStream.listen((playerState) {
+        if (_isStopping || _currentRadio == null) return;
+
         final processingState = playerState.processingState;
         final playing = playerState.playing;
 
@@ -70,33 +99,32 @@ class AudioManager extends ChangeNotifier {
             processingState == ProcessingState.buffering) {
           _status = AudioManagerStatus.loading;
         } else if (!playing) {
-          _status = AudioManagerStatus.paused;
+          if (_status != AudioManagerStatus.error) {
+            _status = AudioManagerStatus.paused;
+          }
         } else if (processingState != ProcessingState.completed) {
           _status = AudioManagerStatus.playing;
+          _errorMessage = null;
         } else {
-          player.seek(Duration.zero);
-          player.pause();
+          unawaited(player.seek(Duration.zero));
+          unawaited(player.pause());
         }
 
+        _syncBackgroundState(player, playerState);
         notifyListeners();
       });
 
-      if (!kIsWeb && AudioServiceHelper.handler == null) {
-        unawaited(
-          AudioServiceHelper.init().catchError((Object e) {
-            debugPrint("AudioService error: $e");
-            return null;
-          }),
-        );
-      }
-
-      // Listen to playback errors
-      player.playbackEventStream.listen(
-        (event) {},
+      await _playbackEventSub?.cancel();
+      _playbackEventSub = player.playbackEventStream.listen(
+        (_) {},
         onError: (Object e, StackTrace stackTrace) {
-          debugPrint('A stream error occurred: $e');
+          if (_isStopping || _currentRadio == null || _isAbortedError(e)) {
+            return;
+          }
+          debugPrint('Radio stream error: $e');
           _status = AudioManagerStatus.error;
           _errorMessage = e.toString();
+          _syncBackgroundError();
           notifyListeners();
         },
       );
@@ -107,6 +135,70 @@ class AudioManager extends ChangeNotifier {
     }
   }
 
+  void _syncBackgroundState(AudioPlayer player, PlayerState playerState) {
+    final handler = AudioServiceHelper.handler;
+    if (kIsWeb || handler == null) return;
+
+    if (_isStopping || _currentRadio == null) {
+      return;
+    }
+
+    final AudioProcessingState mappedState;
+    switch (playerState.processingState) {
+      case ProcessingState.idle:
+        mappedState = AudioProcessingState.idle;
+        break;
+      case ProcessingState.loading:
+        mappedState = AudioProcessingState.loading;
+        break;
+      case ProcessingState.buffering:
+        mappedState = AudioProcessingState.buffering;
+        break;
+      case ProcessingState.ready:
+        mappedState = AudioProcessingState.ready;
+        break;
+      case ProcessingState.completed:
+        mappedState = AudioProcessingState.completed;
+        break;
+    }
+
+    handler.syncState(
+      processingState: mappedState,
+      playing: playerState.playing,
+      position: player.position,
+      bufferedPosition: player.bufferedPosition,
+      speed: player.speed,
+    );
+  }
+
+  void _syncBackgroundError() {
+    final handler = AudioServiceHelper.handler;
+    if (kIsWeb || handler == null) return;
+    handler.syncState(
+      processingState: AudioProcessingState.error,
+      playing: false,
+      position: Duration.zero,
+      bufferedPosition: Duration.zero,
+      speed: 1.0,
+    );
+  }
+
+  bool _isAbortedError(Object error) {
+    if (error is PlayerInterruptedException) return true;
+    if (error is PlatformException) {
+      final msg = '${error.code} ${error.message ?? ''}'.toLowerCase();
+      if (msg.contains('abort') ||
+          msg.contains('interrupt') ||
+          msg.contains('cancel')) {
+        return true;
+      }
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('loading interrupted') ||
+        text.contains('connection aborted') ||
+        text.contains('cancelled');
+  }
+
   static const Map<String, String> _streamHeaders = {
     'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -114,6 +206,14 @@ class AudioManager extends ChangeNotifier {
     'Connection': 'keep-alive',
     'Icy-MetaData': '1',
   };
+
+  Uri? _validArtUri(String logoUrl) {
+    final trimmed = logoUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || !uri.hasScheme) return null;
+    return uri;
+  }
 
   Future<void> playRadio(radio_model.Radio radio) async {
     // Si es la misma radio y ya está activa o en pausa
@@ -139,6 +239,7 @@ class AudioManager extends ChangeNotifier {
     }
 
     final requestId = ++_playRequestId;
+    _isStopping = false;
 
     try {
       _currentRadio = radio;
@@ -147,41 +248,51 @@ class AudioManager extends ChangeNotifier {
       notifyListeners();
 
       await initialize();
-      if (requestId != _playRequestId) return;
+      if (requestId != _playRequestId || _isStopping) return;
       final player = _audioPlayer!;
 
       final mediaItem = MediaItem(
         id: radio.id,
-        album: 'Radio en Vivo',
+        album: (radio.category ?? '').trim().isNotEmpty
+            ? radio.category!.trim()
+            : 'Radio en vivo',
         title: radio.name,
-        artist: radio.frequency,
-        artUri: Uri.tryParse(radio.logoUrl),
+        artist: radio.frequency.trim().isNotEmpty
+            ? radio.frequency.trim()
+            : 'En vivo',
+        artUri: _validArtUri(radio.logoUrl),
+        isLive: true,
       );
 
-      if (player.playing) {
-        await player.stop();
+      if (player.playing || player.processingState != ProcessingState.idle) {
+        try {
+          await player.stop();
+        } catch (_) {}
       }
-      if (requestId != _playRequestId) return;
+      if (requestId != _playRequestId || _isStopping) return;
 
       if (!kIsWeb && AudioServiceHelper.handler != null) {
-        AudioServiceHelper.handler!.mediaItem.add(mediaItem);
+        AudioServiceHelper.handler!.updateStation(mediaItem);
       }
 
       Object? lastError;
       var connected = false;
 
       for (final url in candidates) {
-        if (requestId != _playRequestId) return;
+        if (requestId != _playRequestId || _isStopping) return;
         try {
           await player.setUrl(
             url,
             headers: kIsWeb ? null : _streamHeaders,
           );
-          if (requestId != _playRequestId) return;
+          if (requestId != _playRequestId || _isStopping) return;
           unawaited(player.play());
           connected = true;
           break;
         } catch (e) {
+          if (requestId != _playRequestId || _isStopping || _isAbortedError(e)) {
+            return;
+          }
           lastError = e;
         }
       }
@@ -190,7 +301,9 @@ class AudioManager extends ChangeNotifier {
         throw lastError ?? Exception('Stream unreachable');
       }
     } catch (e) {
-      if (requestId != _playRequestId) return;
+      if (requestId != _playRequestId || _isStopping || _isAbortedError(e)) {
+        return;
+      }
       _status = AudioManagerStatus.error;
       _errorMessage = 'No se pudo conectar a la emisora. Revisá tu conexión.';
       debugPrint('Error playing radio: $e');
@@ -200,7 +313,9 @@ class AudioManager extends ChangeNotifier {
 
   Future<void> pause() async {
     _playRequestId++;
-    await _audioPlayer?.pause();
+    try {
+      await _audioPlayer?.pause();
+    } catch (_) {}
   }
 
   Future<void> resume() async {
@@ -214,6 +329,7 @@ class AudioManager extends ChangeNotifier {
     if (candidates.isEmpty) return;
 
     final requestId = ++_playRequestId;
+    _isStopping = false;
 
     try {
       _status = AudioManagerStatus.loading;
@@ -221,24 +337,27 @@ class AudioManager extends ChangeNotifier {
       notifyListeners();
 
       await initialize();
-      if (requestId != _playRequestId) return;
+      if (requestId != _playRequestId || _isStopping) return;
       final player = _audioPlayer!;
 
       Object? lastError;
       var connected = false;
 
       for (final url in candidates) {
-        if (requestId != _playRequestId) return;
+        if (requestId != _playRequestId || _isStopping) return;
         try {
           await player.setUrl(
             url,
             headers: kIsWeb ? null : _streamHeaders,
           );
-          if (requestId != _playRequestId) return;
+          if (requestId != _playRequestId || _isStopping) return;
           unawaited(player.play());
           connected = true;
           break;
         } catch (e) {
+          if (requestId != _playRequestId || _isStopping || _isAbortedError(e)) {
+            return;
+          }
           lastError = e;
         }
       }
@@ -247,7 +366,9 @@ class AudioManager extends ChangeNotifier {
         throw lastError ?? Exception('Stream unreachable');
       }
     } catch (e) {
-      if (requestId != _playRequestId) return;
+      if (requestId != _playRequestId || _isStopping || _isAbortedError(e)) {
+        return;
+      }
       _status = AudioManagerStatus.error;
       _errorMessage = 'No se pudo reconectar a la emisora.';
       debugPrint('Error resuming radio: $e');
@@ -256,17 +377,40 @@ class AudioManager extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    if (_isStopping) return;
+    _isStopping = true;
     _playRequestId++;
-    if (_currentRadio == null && _status == AudioManagerStatus.initial) return;
-    await _audioPlayer?.stop();
+
+    final hadState =
+        _currentRadio != null || _status != AudioManagerStatus.initial;
     _currentRadio = null;
     _errorMessage = null;
     _status = AudioManagerStatus.initial;
-    notifyListeners();
+    if (hadState) {
+      notifyListeners();
+    }
+
+    try {
+      await _audioPlayer?.stop();
+    } catch (_) {}
+
+    if (!kIsWeb) {
+      try {
+        await AudioServiceHelper.handler?.clearSession();
+      } catch (_) {}
+      try {
+        final session = await AudioSession.instance;
+        await session.setActive(false);
+      } catch (_) {}
+    }
+
+    _isStopping = false;
   }
 
   @override
   void dispose() {
+    unawaited(_playerStateSub?.cancel());
+    unawaited(_playbackEventSub?.cancel());
     _audioPlayer?.dispose();
     super.dispose();
   }
