@@ -634,10 +634,11 @@ class _ArtworkGestureStage extends StatelessWidget {
                 ),
               );
             },
-            child: _PlayerRadioArtwork(
-              key: ValueKey<String>('radio_art_' + radio.id),
-              radio: radio,
-              size: size,
+              child: _PlayerRadioArtwork(
+                key: ValueKey<String>('radio_art_' + radio.id),
+                radio: radio,
+                size: size,
+              ),
             ),
           ),
         ),
