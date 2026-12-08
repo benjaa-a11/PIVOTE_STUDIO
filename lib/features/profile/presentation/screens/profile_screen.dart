@@ -1,17 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/app_remote_config_service.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
-import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
@@ -26,7 +23,6 @@ import 'package:pivote/features/profile/presentation/screens/activity_screen.dar
 import 'package:pivote/features/profile/presentation/screens/appearance_settings_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/edit_profile_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/history_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/notifications_settings_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/storage_manager_screen.dart';
@@ -38,7 +34,6 @@ import 'package:pivote/features/soccer/presentation/providers/soccer_provider.da
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/apple_pressable.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -48,17 +43,21 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with SingleTickerProviderStateMixin {
   String _cacheSize = '0 B';
-  int _historyCount = 0;
   bool _notificationsEnabled = false;
   Timer? _membershipTicker;
+  late final AnimationController _pulseCtrl;
 
   @override
   void initState() {
     super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat(reverse: true);
     _refreshDynamicState();
-    // Mantiene actualizado minuto a minuto el tiempo restante de suscripción
     _membershipTicker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -66,6 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _pulseCtrl.dispose();
     _membershipTicker?.cancel();
     super.dispose();
   }
@@ -74,14 +74,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final results = await Future.wait<dynamic>([
         CacheManagerService.getFormattedCacheSize(),
-        ViewingHistoryService.getTopChannels(),
         NotificationService.areNotificationsEnabled(),
       ]);
       if (mounted) {
         setState(() {
           _cacheSize = results[0] as String;
-          _historyCount = (results[1] as List<String>).length;
-          _notificationsEnabled = results[2] as bool;
+          _notificationsEnabled = results[1] as bool;
         });
       }
     } catch (_) {}
@@ -96,7 +94,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _open(Widget screen) async {
-    await Navigator.push(context, AppAnimations.createRoute(screen));
+    final reduce = context.read<ThemeProvider>().reduceAnimations ||
+        MediaQuery.disableAnimationsOf(context);
+    await Navigator.push<void>(context, profileRoute(screen, reduce: reduce));
     if (mounted) {
       unawaited(_refreshDynamicState());
     }
@@ -110,50 +110,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return '${mins.clamp(1, 59)}m';
   }
 
-  void _copyUid(String uid) {
-    if (uid.isEmpty) return;
-    unawaited(HapticFeedback.selectionClick());
-    unawaited(Clipboard.setData(ClipboardData(text: uid)));
-    AppNotifications.showInfo(context, 'ID de cuenta copiado al portapapeles');
+  void _showTermsSheet() {
+    AppDialogs.showModal<void>(
+      context: context,
+      child: Builder(
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const PivoteSheetHeader(
+                  title: 'Términos de Servicio',
+                  subtitle: 'Condiciones de uso de Pivote',
+                  icon: Icons.description_outlined,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Tu cuenta de Pivote es personal e intransferible. El acceso está sujeto a la vigencia de tu suscripción activa y al límite de dispositivos autorizados en tu plan.',
+                  style: AppFont.primary(
+                    fontSize: 14.5,
+                    height: 1.55,
+                    color: AppTheme.textSecondary(ctx),
+                  ),
+                ),
+                ProfileActionButton(
+                  label: 'Entendido',
+                  onTap: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  Future<void> _showLogoutDialog(BuildContext context) async {
-    final confirmed = await AppDialogs.showConfirm(
-      context: context,
-      title: '¿Cerrar sesión?',
-      message:
-          'Tu cuenta permanecerá guardada y podrás volver a entrar cuando quieras.',
-      confirmLabel: 'Salir',
-      cancelLabel: 'Cancelar',
-      isDestructive: true,
-      type: AppDialogType.warning,
-    );
-    if (confirmed == true) {
-      if (!context.mounted) return;
-      final userProvider = context.read<UserProvider>();
-      final channelProvider = context.read<ChannelProvider>();
-      final radioProvider = context.read<RadioProvider>();
-      final soccerProvider = context.read<SoccerProvider>();
-      final soccerPrefsProvider = context.read<SoccerPreferencesProvider>();
-      final favProvider = context.read<FavoritesProvider>();
-      final activityService = context.read<AppActivityService>();
+  Future<void> _performLogout(BuildContext rootContext) async {
+    final userProvider = rootContext.read<UserProvider>();
+    final channelProvider = rootContext.read<ChannelProvider>();
+    final radioProvider = rootContext.read<RadioProvider>();
+    final soccerProvider = rootContext.read<SoccerProvider>();
+    final soccerPrefsProvider = rootContext.read<SoccerPreferencesProvider>();
+    final favProvider = rootContext.read<FavoritesProvider>();
+    final activityService = rootContext.read<AppActivityService>();
 
-      await AuthService.logout();
-      AppRemoteConfigService.clear();
-      SoccerService.resetPrefetch();
-      channelProvider.clearOnLogout();
-      radioProvider.clearOnLogout();
-      soccerProvider.clearOnLogout();
-      await soccerPrefsProvider.clearOnLogout();
-      favProvider.clearLocalFavorites();
-      await ViewingHistoryService.clearLocalCache();
-      await activityService.onUserLogout();
-      await userProvider.clearUser();
+    await AuthService.logout();
+    AppRemoteConfigService.clear();
+    SoccerService.resetPrefetch();
+    channelProvider.clearOnLogout();
+    radioProvider.clearOnLogout();
+    soccerProvider.clearOnLogout();
+    await soccerPrefsProvider.clearOnLogout();
+    favProvider.clearLocalFavorites();
+    await ViewingHistoryService.clearLocalCache();
+    await activityService.onUserLogout();
+    await userProvider.clearUser();
 
-      if (!context.mounted) return;
-      AppNotifications.showInfo(context, 'Sesión cerrada correctamente');
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    }
+    if (!rootContext.mounted) return;
+    AppNotifications.showInfo(rootContext, 'Sesión cerrada correctamente');
+    Navigator.of(rootContext).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -166,8 +184,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final soccerPrefsProvider = context.watch<SoccerPreferencesProvider>();
     final soccerPrefs = soccerPrefsProvider.prefs;
 
+    final reduce = themeProvider.reduceAnimations ||
+        MediaQuery.disableAnimationsOf(context);
+
+    if (reduce && _pulseCtrl.isAnimating) {
+      _pulseCtrl.stop();
+    } else if (!reduce && !_pulseCtrl.isAnimating) {
+      _pulseCtrl.repeat(reverse: true);
+    }
+
     final user = userProvider.user;
-    final currentDevice = userProvider.currentDevice;
     final fullName = [
       if (user?.name.isNotEmpty == true) user!.name,
       if (user?.lastName.isNotEmpty == true) user!.lastName,
@@ -176,7 +202,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final email = user?.email ?? '';
     final initial = displayName[0].toUpperCase();
 
-    final isVip = user?.isVip == true;
     final radioFavCount =
         radioProvider.radios.where((r) => r.isFavorite).length;
     final totalFavorites = favProvider.favoriteIds.length + radioFavCount;
@@ -189,873 +214,831 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
     final linkedDevices = user?.effectiveDevices.length ?? 1;
 
-    final topPadding = MediaQuery.paddingOf(context).top;
-    final hPad = AppResponsive.horizontalPadding(context);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
-
-    final memberSinceText = membership.createdAt != null
-        ? MembershipTimeStatus.formatDate(membership.createdAt!)
-        : activityService.getFormattedStartDate();
+    final onAccent = AppTheme.onAccent(context);
+    final surface1 = AppTheme.surface1(context);
+    final surface3 = AppTheme.surface3(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
-      body: PivoteAmbientBackdrop(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: RefreshIndicator(
-              color: accent,
-              backgroundColor: AppTheme.surface1(context),
-              edgeOffset: topPadding + 12,
-              onRefresh: _pullToRefresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: ClampingScrollPhysics(),
-                ),
-                padding: EdgeInsets.fromLTRB(
-                  hPad,
-                  topPadding + 14,
-                  hPad,
-                  118,
-                ),
-                children: [
-                  // ---------- Header principal unificado ----------
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Perfil',
-                              style: AppFont.primary(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.7,
-                                height: 1.05,
-                                color: AppTheme.textPrimary(context),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Tu cuenta, vigencia y preferencias',
-                              style: AppFont.primary(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textTertiary(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PivoteIconButton(
-                        icon: Icons.verified_user_outlined,
-                        tooltip: 'Mi cuenta y vigencia',
-                        onTap: () => _open(const AccountMembershipScreen()),
-                      ),
-                      const SizedBox(width: 8),
-                      PivoteIconButton(
-                        icon: Icons.edit_outlined,
-                        tooltip: 'Editar perfil',
-                        onTap: () => _open(const EditProfileScreen()),
-                      ),
-                    ],
-                  ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCard = constraints.maxWidth > 540;
+          final effTop = isCard ? 16.0 : topInset;
+          final heroHeight = effTop + 178.0;
+          final sheetTop = heroHeight - 54.0;
+          final sheetRadius = isCard ? 54.0 : 46.0;
 
-                  const SizedBox(height: 18),
-
-                  // ---------- 1. Hero de Identidad y Consumo ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 0,
-                    child: PivoteDiffusedCard(
-                      borderRadius: AppRadius.hero,
-                      glowColor: accent,
-                      secondaryGlowColor: isVip ? accent : null,
-                      glowAlignment: const Alignment(-0.85, -0.75),
-                      secondaryGlowAlignment: const Alignment(0.9, 0.85),
-                      glowOpacity: 1.30,
-                      highlighted: isVip,
-                      child: Column(
+          final scrollBody = RefreshIndicator(
+            color: accent,
+            backgroundColor: surface3,
+            edgeOffset: effTop + 12,
+            onRefresh: _pullToRefresh,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: ClampingScrollPhysics(),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: isCard
+                      ? math.max(0.0, constraints.maxHeight - 40)
+                      : constraints.maxHeight,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: heroHeight,
+                      child: ProfileHeroHeader(
+                        title: 'Mi perfil',
+                        topInset: effTop,
+                        isHub: true,
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(top: sheetTop),
+                      child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-                            child: Row(
+                          Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: surface1,
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(sheetRadius),
+                              ),
+                            ),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              68,
+                              24,
+                              math.max(116.0, bottomInset + 102.0),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                ProfileAvatarWithRing(
-                                  size: 72,
-                                  avatarBytes: userProvider.avatarBytes,
-                                  imagePath: userProvider.profileImagePath,
-                                  photoUrl: user?.photoUrl,
-                                  fallbackInitial: initial,
-                                  onTap: () => _open(const EditProfileScreen()),
-                                ),
-                                const SizedBox(width: 15),
-                                Expanded(
+                                // Identidad (nombre, email y badge)
+                                ProfileRise(
+                                  index: 0,
+                                  enabled: !reduce,
                                   child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         displayName,
+                                        textAlign: TextAlign.center,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppFont.primary(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.45,
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.25,
                                           color: AppTheme.textPrimary(context),
                                         ),
                                       ),
                                       if (email.isNotEmpty) ...[
-                                        const SizedBox(height: 2),
+                                        const SizedBox(height: 3),
                                         Text(
                                           email,
+                                          textAlign: TextAlign.center,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: AppFont.primary(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w500,
+                                            fontSize: 15,
                                             color:
-                                                AppTheme.textTertiary(context),
+                                                AppTheme.textSecondary(context),
                                           ),
                                         ),
                                       ],
-                                      const SizedBox(height: 9),
+                                      const SizedBox(height: 12),
                                       Wrap(
-                                        spacing: 7,
-                                        runSpacing: 6,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        alignment: WrapAlignment.center,
                                         children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 7,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: surface3,
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                AnimatedBuilder(
+                                                  animation: _pulseCtrl,
+                                                  builder: (context, _) {
+                                                    final alpha = reduce
+                                                        ? 1.0
+                                                        : 0.35 +
+                                                            0.65 *
+                                                                _pulseCtrl.value;
+                                                    return Opacity(
+                                                      opacity: alpha,
+                                                      child: Container(
+                                                        width: 8,
+                                                        height: 8,
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: accent,
+                                                          shape:
+                                                              BoxShape.circle,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  membership.isActive
+                                                      ? 'Cuenta activa'
+                                                      : membership.compactBadge,
+                                                  style: AppFont.primary(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: AppTheme.textPrimary(
+                                                      context,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                           ProfilePlanBadge(
-                                            isVip: isVip,
+                                            isVip: user?.isVip == true,
                                             plan: user?.plan,
                                           ),
-                                          GestureDetector(
-                                            onTap: () {
-                                              unawaited(
-                                                HapticFeedback.selectionClick(),
-                                              );
-                                              _open(const ActivityScreen());
-                                            },
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 9,
-                                                vertical: 4.5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    AppTheme.surface2(context),
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                  AppRadius.pill,
-                                                ),
-                                                border: Border.all(
-                                                  color:
-                                                      AppTheme.border(context),
-                                                ),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    activityService
-                                                        .getArgentineRankEmoji(),
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 4.5),
-                                                  Text(
-                                                    activityService
-                                                        .getArgentineRank()
-                                                        .replaceAll(' ⭐⭐⭐', ''),
-                                                    style: AppFont.primary(
-                                                      fontSize: 11.2,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: AppTheme
-                                                          .textSecondary(
-                                                        context,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          if (soccerPrefs.mainTeam != null ||
-                                              soccerPrefs.country != null)
-                                            GestureDetector(
-                                              onTap: () {
-                                                unawaited(
-                                                  HapticFeedback.selectionClick(),
-                                                );
-                                                _open(
-                                                  const SoccerPreferencesScreen(),
-                                                );
-                                              },
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 9,
-                                                  vertical: 4.5,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: AppTheme.accentDim(
-                                                    context,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                    AppRadius.pill,
-                                                  ),
-                                                  border: Border.all(
-                                                    color: accent.withValues(
-                                                      alpha: 0.34,
-                                                    ),
-                                                  ),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    if ((soccerPrefs.mainTeam
-                                                                ?.logoUrl ??
-                                                            '')
-                                                        .isNotEmpty) ...[
-                                                      SizedBox(
-                                                        width: 14,
-                                                        height: 14,
-                                                        child:
-                                                            CachedNetworkImage(
-                                                          imageUrl: soccerPrefs
-                                                              .mainTeam!
-                                                              .logoUrl!,
-                                                          cacheManager:
-                                                              ImageCacheHelper
-                                                                  .logoCacheManager,
-                                                          fit: BoxFit.contain,
-                                                          errorWidget:
-                                                              (_, __, ___) =>
-                                                                  Icon(
-                                                            Icons
-                                                                .shield_rounded,
-                                                            size: 12,
-                                                            color: accent,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 5),
-                                                    ] else if (soccerPrefs
-                                                            .country !=
-                                                        null) ...[
-                                                      Text(
-                                                        soccerPrefs
-                                                            .country!.flag,
-                                                        style: const TextStyle(
-                                                          fontSize: 11.5,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                    ],
-                                                    Text(
-                                                      soccerPrefs.mainTeam
-                                                              ?.displayName ??
-                                                          soccerPrefs
-                                                              .country!.name,
-                                                      style: AppFont.primary(
-                                                        fontSize: 11.2,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: accent,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
                                         ],
                                       ),
                                     ],
                                   ),
                                 ),
+
+                                const SizedBox(height: 22),
+
+                                // Estadísticas 3-up segmentadas (.stats)
+                                ProfileRise(
+                                  index: 1,
+                                  enabled: !reduce,
+                                  child: _ProfileSegmentedStats(
+                                    devicesValue: '$linkedDevices',
+                                    daysValue: membership.isUnlimited
+                                        ? '∞'
+                                        : '${membership.days}',
+                                    favoritesValue: '$totalFavorites',
+                                    onDevicesTap: () =>
+                                        _open(const PrivacySecurityScreen()),
+                                    onDaysTap: () =>
+                                        _open(const AccountMembershipScreen()),
+                                    onFavoritesTap: () =>
+                                        _open(const FavoritesScreen()),
+                                  ),
+                                ),
+
+                                // Cuenta
+                                ProfileRise(
+                                  index: 2,
+                                  enabled: !reduce,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const ProfileSectionTitle('Cuenta'),
+                                      ProfileGroupCard(
+                                        children: [
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon:
+                                                  Icons.person_outline_rounded,
+                                            ),
+                                            title: 'Editar perfil',
+                                            subtitle: email.isNotEmpty
+                                                ? email
+                                                : 'Nombre y foto de perfil',
+                                            showChevron: true,
+                                            onTap: () =>
+                                                _open(const EditProfileScreen()),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.vpn_key_outlined,
+                                            ),
+                                            title: 'Cambiar contraseña',
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const EditProfileScreen(
+                                                focusPassword: true,
+                                              ),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon:
+                                                  Icons.verified_user_outlined,
+                                              highlight: true,
+                                            ),
+                                            title: 'Estado y acceso de cuenta',
+                                            valueText: membership.isActive
+                                                ? 'Activo'
+                                                : membership.compactBadge,
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const AccountMembershipScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.smartphone_rounded,
+                                            ),
+                                            title: 'Dispositivos',
+                                            valueText:
+                                                '$linkedDevices de $maxDevices',
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const PrivacySecurityScreen(),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Preferencias
+                                ProfileRise(
+                                  index: 3,
+                                  enabled: !reduce,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const ProfileSectionTitle('Preferencias'),
+                                      ProfileGroupCard(
+                                        children: [
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.sports_soccer_rounded,
+                                              highlight: true,
+                                            ),
+                                            title: 'Mis preferencias de fútbol',
+                                            subtitle: soccerPrefs.isEmpty
+                                                ? 'Elegí tu equipo favorito y alertas'
+                                                : [
+                                                    if (soccerPrefs.mainTeam !=
+                                                        null)
+                                                      soccerPrefs
+                                                          .mainTeam!.displayName,
+                                                    if (soccerPrefs.country !=
+                                                        null)
+                                                      '${soccerPrefs.country!.flag} ${soccerPrefs.country!.name}',
+                                                  ].join(' · '),
+                                            valueText:
+                                                soccerPrefsProvider.alertsActive
+                                                    ? 'Activas'
+                                                    : null,
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const SoccerPreferencesScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.dark_mode_outlined,
+                                            ),
+                                            title: 'Tema y apariencia',
+                                            valueText:
+                                                themeProvider.themeModeLabel,
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const AppearanceSettingsScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons
+                                                  .notifications_none_rounded,
+                                            ),
+                                            title: 'Notificaciones',
+                                            valueText: _notificationsEnabled
+                                                ? 'Activadas'
+                                                : 'Pausadas',
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const NotificationsSettingsScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.bolt_rounded,
+                                            ),
+                                            title: 'Actividad y rango',
+                                            subtitle:
+                                                '${activityService.channelsWatched} canales · ${activityService.radiosListened} radios',
+                                            valueText: _formatActiveTimeCompact(
+                                              activityService
+                                                  .totalActiveSeconds,
+                                            ),
+                                            showChevron: true,
+                                            onTap: () =>
+                                                _open(const ActivityScreen()),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Sistema
+                                ProfileRise(
+                                  index: 4,
+                                  enabled: !reduce,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const ProfileSectionTitle('Sistema'),
+                                      ProfileGroupCard(
+                                        children: [
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.wifi_rounded,
+                                            ),
+                                            title: 'Diagnóstico de red',
+                                            subtitle: 'Velocidad y estabilidad',
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const DiagnosticsScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.storage_rounded,
+                                            ),
+                                            title: 'Almacenamiento',
+                                            valueText: _cacheSize,
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const StorageManagerScreen(),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Información
+                                ProfileRise(
+                                  index: 5,
+                                  enabled: !reduce,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const ProfileSectionTitle('Información'),
+                                      ProfileGroupCard(
+                                        children: [
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.lock_outline_rounded,
+                                            ),
+                                            title: 'Privacidad',
+                                            showChevron: true,
+                                            onTap: () => _open(
+                                              const PrivacySecurityScreen(),
+                                            ),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.description_outlined,
+                                            ),
+                                            title: 'Términos de Servicio',
+                                            showChevron: true,
+                                            onTap: _showTermsSheet,
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.help_outline_rounded,
+                                            ),
+                                            title: 'Ayuda y soporte',
+                                            showChevron: true,
+                                            onTap: () =>
+                                                _open(const SupportScreen()),
+                                          ),
+                                          ProfileGroupRow(
+                                            leading:
+                                                const ProfileSettingIconBox(
+                                              icon: Icons.info_outline_rounded,
+                                            ),
+                                            title: 'Acerca de',
+                                            valueText: 'v1.0.0',
+                                            showChevron: true,
+                                            onTap: () =>
+                                                _open(const AboutScreen()),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Botón Cerrar sesión
+                                ProfileRise(
+                                  index: 6,
+                                  enabled: !reduce,
+                                  child: ProfileActionButton(
+                                    label: 'Cerrar sesión',
+                                    variant: ProfileButtonVariant.soft,
+                                    leadingIcon: Icon(
+                                      Icons.logout_rounded,
+                                      size: 20,
+                                      color: AppTheme.textPrimary(context),
+                                    ),
+                                    onTap: () => _open(
+                                      _LogoutConfirmScreen(
+                                        onConfirmLogout: () =>
+                                            _performLogout(context),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: AppTheme.border(context),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 10,
-                            ),
-                            child: IntrinsicHeight(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _HeroStatCell(
-                                      value: _formatActiveTimeCompact(
-                                        activityService.totalActiveSeconds,
+
+                          // Avatar 112px superpuesto sobre el borde de la hoja
+                          Positioned(
+                            top: -56,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: SizedBox(
+                                width: 112,
+                                height: 112,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    ProfileAvatarWithRing(
+                                      size: 112,
+                                      avatarBytes: userProvider.avatarBytes,
+                                      imagePath: userProvider.profileImagePath,
+                                      photoUrl: user?.photoUrl,
+                                      fallbackInitial: initial,
+                                      onTap: () =>
+                                          _open(const EditProfileScreen()),
+                                    ),
+                                    Positioned(
+                                      right: -2,
+                                      bottom: 2,
+                                      child: ProfilePressScale(
+                                        pressedScale: 0.9,
+                                        onTap: () =>
+                                            _open(const EditProfileScreen()),
+                                        child: Container(
+                                          width: 38,
+                                          height: 38,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: accent,
+                                            border: Border.all(
+                                              color: surface1,
+                                              width: 3,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Icon(
+                                            Icons.edit_outlined,
+                                            size: 18,
+                                            color: onAccent,
+                                          ),
+                                        ),
                                       ),
-                                      label: 'Uso activo',
-                                      highlight: true,
-                                      onTap: () =>
-                                          _open(const ActivityScreen()),
                                     ),
-                                  ),
-                                  VerticalDivider(
-                                    width: 1,
-                                    thickness: 1,
-                                    indent: 6,
-                                    endIndent: 6,
-                                    color: AppTheme.border(context),
-                                  ),
-                                  Expanded(
-                                    child: _HeroStatCell(
-                                      value: '$totalFavorites',
-                                      label: 'Favoritos',
-                                      onTap: () =>
-                                          _open(const FavoritesScreen()),
-                                    ),
-                                  ),
-                                  VerticalDivider(
-                                    width: 1,
-                                    thickness: 1,
-                                    indent: 6,
-                                    endIndent: 6,
-                                    color: AppTheme.border(context),
-                                  ),
-                                  Expanded(
-                                    child: _HeroStatCell(
-                                      value: '$_historyCount',
-                                      label: 'Historial',
-                                      onTap: () => _open(const HistoryScreen()),
-                                    ),
-                                  ),
-                                  VerticalDivider(
-                                    width: 1,
-                                    thickness: 1,
-                                    indent: 6,
-                                    endIndent: 6,
-                                    color: AppTheme.border(context),
-                                  ),
-                                  Expanded(
-                                    child: _HeroStatCell(
-                                      value:
-                                          '${activityService.sessionCount}',
-                                      label: 'Sesiones',
-                                      onTap: () =>
-                                          _open(const ActivityScreen()),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // ---------- 2. Tarjeta en Vivo de Membresía y Tiempo Restante ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 1,
-                    child: _MembershipOverviewCard(
-                      status: membership,
-                      deviceModel: currentDevice?.model,
-                      linkedDevices: linkedDevices,
-                      maxDevices: maxDevices,
-                      onTap: () => _open(const AccountMembershipScreen()),
-                    ),
-                  ),
-
-                  // ---------- Sección 1: Cuenta y suscripción ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 2,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const ProfileSectionTitle('Cuenta y suscripción'),
-                        ProfileGroupCard(
-                          children: [
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.verified_user_outlined,
-                                highlight: true,
-                              ),
-                              title: 'Estado de cuenta y vigencia',
-                              subtitle: membership.isUnlimited
-                                  ? 'Acceso permanente · Ficha técnica e ID'
-                                  : 'Vencimiento, contador exacto e ID de usuario',
-                              valueText: membership.compactBadge,
-                              showChevron: true,
-                              onTap: () =>
-                                  _open(const AccountMembershipScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.person_outline_rounded,
-                              ),
-                              title: 'Editar perfil',
-                              subtitle: 'Nombre, foto en la nube y contraseña',
-                              showChevron: true,
-                              onTap: () => _open(const EditProfileScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.shield_outlined,
-                              ),
-                              title: 'Privacidad y dispositivos',
-                              subtitle: currentDevice?.model.isNotEmpty == true
-                                  ? 'Vinculado en ${currentDevice!.model}'
-                                  : 'Control de sesión y equipos autorizados',
-                              valueText: '$linkedDevices / $maxDevices',
-                              showChevron: true,
-                              onTap: () => _open(const PrivacySecurityScreen()),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // ---------- Sección 2: Preferencias ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const ProfileSectionTitle('Preferencias'),
-                        ProfileGroupCard(
-                          children: [
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.sports_soccer_rounded,
-                                highlight: true,
-                              ),
-                              title: 'Mis preferencias de fútbol',
-                              subtitle: soccerPrefs.isEmpty
-                                  ? 'Elegí tu equipo favorito, país y alertas'
-                                  : [
-                                      if (soccerPrefs.mainTeam != null)
-                                        soccerPrefs.mainTeam!.displayName,
-                                      if (soccerPrefs.country != null)
-                                        '${soccerPrefs.country!.flag} ${soccerPrefs.country!.name}',
-                                      if (soccerPrefs.teams.isNotEmpty)
-                                        '${soccerPrefs.teams.length} seguido${soccerPrefs.teams.length == 1 ? '' : 's'}',
-                                    ].join(' · '),
-                              valueText: soccerPrefsProvider.alertsActive
-                                  ? (soccerPrefsProvider
-                                          .upcomingAlerts.isNotEmpty
-                                      ? '${soccerPrefsProvider.upcomingAlerts.length} avisos'
-                                      : 'Activas')
-                                  : (soccerPrefs.isEmpty
-                                      ? 'Configurar'
-                                      : 'Ver'),
-                              showChevron: true,
-                              onTap: () =>
-                                  _open(const SoccerPreferencesScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.palette_outlined,
-                              ),
-                              title: 'Apariencia',
-                              subtitle: 'Tema visual, animaciones y texto',
-                              valueText: themeProvider.themeModeLabel,
-                              showChevron: true,
-                              onTap: () =>
-                                  _open(const AppearanceSettingsScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.notifications_none_rounded,
-                              ),
-                              title: 'Notificaciones',
-                              subtitle: 'Alertas en vivo y horario silencioso',
-                              valueText: _notificationsEnabled
-                                  ? 'Activas'
-                                  : 'Pausadas',
-                              showChevron: true,
-                              onTap: () =>
-                                  _open(const NotificationsSettingsScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.bolt_rounded,
-                              ),
-                              title: 'Actividad y evolución',
-                              subtitle:
-                                  '${activityService.channelsWatched} canales · ${activityService.radiosListened} radios reproducidas',
-                              showChevron: true,
-                              onTap: () => _open(const ActivityScreen()),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // ---------- Sección 3: Sistema y soporte ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const ProfileSectionTitle('Sistema y soporte'),
-                        ProfileGroupCard(
-                          children: [
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.storage_rounded,
-                              ),
-                              title: 'Almacenamiento',
-                              subtitle: 'Caché local de logos e imágenes',
-                              valueText: _cacheSize,
-                              showChevron: true,
-                              onTap: () => _open(const StorageManagerScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.speed_rounded,
-                              ),
-                              title: 'Diagnóstico de red',
-                              subtitle: 'Velocidad, latencia y estabilidad',
-                              showChevron: true,
-                              onTap: () => _open(const DiagnosticsScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.support_agent_rounded,
-                              ),
-                              title: 'Ayuda y soporte',
-                              subtitle: 'Consultas, renovación y contacto',
-                              showChevron: true,
-                              onTap: () => _open(const SupportScreen()),
-                            ),
-                            ProfileGroupRow(
-                              leading: const ProfileSettingIconBox(
-                                icon: Icons.info_outline_rounded,
-                              ),
-                              title: 'Acerca de Pivote',
-                              subtitle: 'Términos, privacidad y versión',
-                              valueText: 'v1.0.0',
-                              showChevron: true,
-                              onTap: () => _open(const AboutScreen()),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // ---------- Cerrar sesión + Pie informativo ----------
-                  AppAnimations.staggeredSlideIn(
-                    index: 5,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: ProfileActionButton(
-                            label: 'Cerrar sesión',
-                            variant: ProfileButtonVariant.danger,
-                            leadingIcon: Icon(
-                              Icons.logout_rounded,
-                              size: 19,
-                              color: danger,
-                            ),
-                            onTap: () => _showLogoutDialog(context),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (user != null && user.uid.isNotEmpty)
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _copyUid(user.uid),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.fingerprint_rounded,
-                                    size: 13.5,
-                                    color: AppTheme.textTertiary(context),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'ID: ${MembershipTimeStatus.shortUid(user.uid)} · Miembro desde $memberSinceText',
-                                    style: AppFont.mono(
-                                      fontSize: 10.8,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.textTertiary(context),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Icon(
-                                    Icons.copy_rounded,
-                                    size: 11.5,
-                                    color: AppTheme.textTertiary(context),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+
+          if (!isCard) return scrollBody;
+
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(54),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surface1,
+                      borderRadius: BorderRadius.circular(54),
+                      border: Border.all(color: AppTheme.border(context)),
+                    ),
+                    child: scrollBody,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class _MembershipOverviewCard extends StatelessWidget {
-  final MembershipTimeStatus status;
-  final String? deviceModel;
-  final int linkedDevices;
-  final int maxDevices;
+class _ProfileSegmentedStats extends StatelessWidget {
+  final String devicesValue;
+  final String daysValue;
+  final String favoritesValue;
+  final VoidCallback onDevicesTap;
+  final VoidCallback onDaysTap;
+  final VoidCallback onFavoritesTap;
+
+  const _ProfileSegmentedStats({
+    required this.devicesValue,
+    required this.daysValue,
+    required this.favoritesValue,
+    required this.onDevicesTap,
+    required this.onDaysTap,
+    required this.onFavoritesTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _StatPillCell(
+            value: devicesValue,
+            label: 'Dispositivos',
+            radius: const BorderRadius.only(
+              topLeft: Radius.circular(31),
+              bottomLeft: Radius.circular(31),
+              topRight: Radius.circular(8),
+              bottomRight: Radius.circular(8),
+            ),
+            onTap: onDevicesTap,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _StatPillCell(
+            value: daysValue,
+            label: 'Días de acceso',
+            radius: BorderRadius.circular(8),
+            onTap: onDaysTap,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _StatPillCell(
+            value: favoritesValue,
+            label: 'Favoritos',
+            radius: const BorderRadius.only(
+              topLeft: Radius.circular(8),
+              bottomLeft: Radius.circular(8),
+              topRight: Radius.circular(31),
+              bottomRight: Radius.circular(31),
+            ),
+            onTap: onFavoritesTap,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatPillCell extends StatefulWidget {
+  final String value;
+  final String label;
+  final BorderRadius radius;
   final VoidCallback onTap;
 
-  const _MembershipOverviewCard({
-    required this.status,
-    required this.deviceModel,
-    required this.linkedDevices,
-    required this.maxDevices,
+  const _StatPillCell({
+    required this.value,
+    required this.label,
+    required this.radius,
     required this.onTap,
   });
 
   @override
+  State<_StatPillCell> createState() => _StatPillCellState();
+}
+
+class _StatPillCellState extends State<_StatPillCell> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final danger = AppTheme.danger(context);
-    final statusColor =
-        (status.isExpiringSoon || status.isExpired) ? danger : accent;
-
-    final expirationSubtitle = status.isUnlimited
-        ? 'Vigencia ilimitada · Sin fecha de corte'
-        : status.expiresAt != null
-            ? 'Vence el ${MembershipTimeStatus.formatDateTime(status.expiresAt!)}'
-            : 'Vigencia activa';
-
-    final cleanDevice = (deviceModel ?? '').trim();
-
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.lg,
-      glowColor: statusColor,
-      glowAlignment: const Alignment(0.85, -0.85),
-      glowOpacity: status.isExpiringSoon ? 1.25 : 0.85,
-      highlighted: status.isExpiringSoon,
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: () {
+        unawaited(HapticFeedback.selectionClick());
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+          decoration: BoxDecoration(
+            color: _pressed
+                ? AppTheme.surface4(context)
+                : AppTheme.surface3(context),
+            borderRadius: widget.radius,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8.5,
-                  vertical: 3.5,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor == danger
-                      ? AppTheme.dangerDim(context)
-                      : AppTheme.accentDim(context),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.34),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: statusColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5.5),
-                    Text(
-                      status.statusPillLabel,
-                      style: AppFont.mono(
-                        fontSize: 9.8,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
               Text(
-                'Ver ficha',
+                widget.value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppFont.primary(
-                  fontSize: 12,
+                  fontSize: 21,
                   fontWeight: FontWeight.w700,
-                  color: accent,
+                  color: AppTheme.textPrimary(context),
                 ),
               ),
-              const SizedBox(width: 2),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: accent,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      status.isUnlimited
-                          ? 'Acceso sin vencimiento'
-                          : '${status.headline} restantes',
-                      style: AppFont.primary(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.45,
-                        color: AppTheme.textPrimary(context),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      expirationSubtitle,
-                      style: AppFont.primary(
-                        fontSize: 12.2,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textSecondary(context),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 2),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppFont.primary(
+                  fontSize: 12.2,
+                  color: AppTheme.textTertiary(context),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(
-                begin: 0.0,
-                end: status.progressFraction,
-              ),
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOutCubic,
-              builder: (context, val, _) {
-                return LinearProgressIndicator(
-                  value: val,
-                  minHeight: 5.5,
-                  backgroundColor: AppTheme.surface3(context),
-                  valueColor: AlwaysStoppedAnimation<Color>(statusColor),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 11),
-          Row(
-            children: [
-              Icon(
-                Icons.devices_rounded,
-                size: 13.5,
-                color: AppTheme.textTertiary(context),
-              ),
-              const SizedBox(width: 5.5),
-              Expanded(
-                child: Text(
-                  cleanDevice.isNotEmpty
-                      ? '$cleanDevice · $linkedDevices/$maxDevices disp. autorizado${maxDevices == 1 ? '' : 's'}'
-                      : '$linkedDevices/$maxDevices dispositivo${maxDevices == 1 ? '' : 's'} autorizado${maxDevices == 1 ? '' : 's'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFont.primary(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textTertiary(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _HeroStatCell extends StatelessWidget {
-  final String value;
-  final String label;
-  final bool highlight;
-  final VoidCallback? onTap;
+/// Subpantalla de confirmación de cierre de sesión (#s-salir).
+class _LogoutConfirmScreen extends StatefulWidget {
+  final Future<void> Function() onConfirmLogout;
 
-  const _HeroStatCell({
-    required this.value,
-    required this.label,
-    this.highlight = false,
-    this.onTap,
-  });
+  const _LogoutConfirmScreen({required this.onConfirmLogout});
+
+  @override
+  State<_LogoutConfirmScreen> createState() => _LogoutConfirmScreenState();
+}
+
+class _LogoutConfirmScreenState extends State<_LogoutConfirmScreen> {
+  bool _closeAllDevices = false;
+  bool _loggingOut = false;
+
+  Future<void> _submit() async {
+    if (_loggingOut) return;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _loggingOut = true);
+    try {
+      await widget.onConfirmLogout();
+    } catch (_) {
+      if (mounted) setState(() => _loggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ApplePressable(
-      scaleDownFactor: 0.95,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFont.mono(
-                fontSize: 17.5,
-                fontWeight: FontWeight.w800,
-                color: highlight
-                    ? AppTheme.accent(context)
-                    : AppTheme.textPrimary(context),
-              ),
+    final accent = AppTheme.accent(context);
+    final onAccent = AppTheme.onAccent(context);
+
+    return ProfileSubsectionScaffold(
+      title: 'Cerrar sesión',
+      children: [
+        ProfileRise(
+          index: 0,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
+            child: Column(
+              children: [
+                Container(
+                  width: 84,
+                  height: 84,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.logout_rounded,
+                    size: 34,
+                    color: onAccent,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '¿Cerrar sesión?',
+                  textAlign: TextAlign.center,
+                  style: AppFont.primary(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: Text(
+                    'Tendrás que ingresar tu correo y contraseña de nuevo para ver Pivote en este dispositivo.',
+                    textAlign: TextAlign.center,
+                    style: AppFont.primary(
+                      fontSize: 16,
+                      height: 1.55,
+                      color: AppTheme.textSecondary(context),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2.5),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFont.primary(
-                fontSize: 11.2,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textTertiary(context),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        ProfileRise(
+          index: 1,
+          child: ProfileGroupCard(
+            children: [
+              ProfileGroupRow(
+                leading: const ProfileSettingIconBox(
+                  icon: Icons.smartphone_rounded,
+                ),
+                title: 'Cerrar en este dispositivo',
+                subtitle: 'Tu cuenta seguirá segura en la nube',
+                trailing: ProfileSwitch(
+                  value: _closeAllDevices,
+                  onChanged: (v) => setState(() => _closeAllDevices = v),
+                ),
+                onTap: () =>
+                    setState(() => _closeAllDevices = !_closeAllDevices),
+              ),
+            ],
+          ),
+        ),
+        ProfileRise(
+          index: 2,
+          child: ProfileActionButton(
+            label: 'Cerrar sesión',
+            loading: _loggingOut,
+            leadingIcon: Icon(
+              Icons.logout_rounded,
+              size: 20,
+              color: onAccent,
+            ),
+            onTap: _submit,
+          ),
+        ),
+        ProfileRise(
+          index: 3,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 0),
+            child: ProfileActionButton(
+              label: 'Cancelar',
+              variant: ProfileButtonVariant.soft,
+              onTap: _loggingOut ? null : () => Navigator.of(context).pop(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

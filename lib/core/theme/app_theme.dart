@@ -81,19 +81,19 @@ class AppTheme {
       Theme.of(context).brightness == Brightness.dark;
 
   static Color bg(BuildContext context) =>
-      isDark(context) ? darkBg : lightBg;
+      Theme.of(context).scaffoldBackgroundColor;
 
   static Color surface1(BuildContext context) =>
-      isDark(context) ? darkBg1 : lightBg1;
+      Theme.of(context).colorScheme.surface;
 
   static Color surface2(BuildContext context) =>
-      isDark(context) ? darkBg2 : lightBg2;
+      Theme.of(context).colorScheme.surfaceContainerLow;
 
   static Color surface3(BuildContext context) =>
-      isDark(context) ? darkBg3 : lightBg3;
+      Theme.of(context).colorScheme.surfaceContainerHighest;
 
   static Color cardSurface(BuildContext context) =>
-      isDark(context) ? darkBg2 : lightBg1;
+      Theme.of(context).cardColor;
 
   static Color border(BuildContext context) =>
       isDark(context) ? darkBorder : lightBorder;
@@ -111,10 +111,10 @@ class AppTheme {
       isDark(context) ? darkText3 : lightText3;
 
   static Color accent(BuildContext context) =>
-      isDark(context) ? darkAccent : lightAccent;
+      Theme.of(context).colorScheme.primary;
 
   static Color onAccent(BuildContext context) =>
-      isDark(context) ? AppColors.onDarkAccent : AppColors.onLightAccent;
+      Theme.of(context).colorScheme.onPrimary;
 
   static Color danger(BuildContext context) =>
       isDark(context) ? darkDanger : lightDanger;
@@ -129,16 +129,118 @@ class AppTheme {
       isDark(context) ? darkInfo : lightInfo;
 
   static Color accentDim(BuildContext context) =>
-      isDark(context) ? darkAccentDim : lightAccentDim;
+      accent(context).withValues(alpha: 0.12);
 
   static Color dangerDim(BuildContext context) =>
       isDark(context) ? darkDangerDim : lightDangerDim;
 
   static Color surface4(BuildContext context) =>
-      isDark(context) ? darkBg4 : lightBg4;
+      Theme.of(context).colorScheme.surfaceContainerHigh;
 
   static Color glassPanel(BuildContext context) =>
-      isDark(context) ? AppColors.glassPanel : AppColors.lightGlassPanel;
+      Theme.of(context).colorScheme.surface.withValues(alpha: isDark(context) ? 0.85 : 0.92);
+
+  // ==================== RESOLUCIÓN DE ACENTO Y OLED ====================
+  static Color resolveAccent({required bool isDark, String accentKey = ''}) {
+    switch (accentKey) {
+      case '#FF4DA6':
+        return isDark ? const Color(0xFFFF4DA6) : const Color(0xFFDB2777);
+      case '#C6F432':
+        return isDark ? const Color(0xFFC6F432) : const Color(0xFF4D7C0F);
+      case '#4DD8FF':
+        return isDark ? const Color(0xFF4DD8FF) : const Color(0xFF0284C7);
+      case '#FFFFFF':
+        return isDark ? Colors.white : const Color(0xFF0A0C10);
+      default:
+        return isDark ? darkAccent : lightAccent;
+    }
+  }
+
+  static Color resolveOnAccent({required bool isDark, String accentKey = ''}) {
+    final acc = resolveAccent(isDark: isDark, accentKey: accentKey);
+    return acc.computeLuminance() > 0.45
+        ? const Color(0xFF0A0C10)
+        : Colors.white;
+  }
+
+  static ThemeData buildDarkTheme({
+    bool oledBlack = false,
+    String accentKey = '',
+  }) {
+    final baseBg = oledBlack ? Colors.black : darkBg;
+    final s1 = oledBlack ? Colors.black : darkBg1;
+    final s2 = oledBlack ? const Color(0xFF0A0A0A) : darkBg2;
+    final s3 = oledBlack ? const Color(0xFF161616) : darkBg3;
+    final s4 = oledBlack ? const Color(0xFF202020) : darkBg4;
+    final acc = resolveAccent(isDark: true, accentKey: accentKey);
+    final onAcc = resolveOnAccent(isDark: true, accentKey: accentKey);
+    final accDim = acc.withValues(alpha: 0.14);
+
+    return darkTheme.copyWith(
+      scaffoldBackgroundColor: baseBg,
+      cardColor: s2,
+      colorScheme: darkTheme.colorScheme.copyWith(
+        primary: acc,
+        onPrimary: onAcc,
+        surface: s1,
+        surfaceContainerLow: s2,
+        surfaceContainerHigh: s4,
+        surfaceContainerHighest: s3,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: acc,
+        linearTrackColor: s4,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: acc,
+        inactiveTrackColor: s4,
+        thumbColor: acc,
+        overlayColor: accDim,
+        trackHeight: 3,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: acc,
+        selectionColor: acc.withValues(alpha: 0.24),
+        selectionHandleColor: acc,
+      ),
+      bottomSheetTheme: darkTheme.bottomSheetTheme.copyWith(
+        backgroundColor: s1,
+      ),
+    );
+  }
+
+  static ThemeData buildLightTheme({String accentKey = ''}) {
+    final acc = resolveAccent(isDark: false, accentKey: accentKey);
+    final onAcc = resolveOnAccent(isDark: false, accentKey: accentKey);
+    final accDim = acc.withValues(alpha: 0.12);
+
+    return lightTheme.copyWith(
+      colorScheme: lightTheme.colorScheme.copyWith(
+        primary: acc,
+        onPrimary: onAcc,
+        surface: lightBg1,
+        surfaceContainerLow: lightBg2,
+        surfaceContainerHigh: lightBg4,
+        surfaceContainerHighest: lightBg3,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: acc,
+        linearTrackColor: lightBg3,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: acc,
+        inactiveTrackColor: lightBg3,
+        thumbColor: acc,
+        overlayColor: accDim,
+        trackHeight: 3,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: acc,
+        selectionColor: acc.withValues(alpha: 0.20),
+        selectionHandleColor: acc,
+      ),
+    );
+  }
 
   static Color barrierColor(BuildContext context) => isDark(context)
       ? const Color(0xBF04060B)
@@ -161,6 +263,8 @@ class AppTheme {
       inverseSurface: darkText,
       outline: darkBorder,
       outlineVariant: darkBorder2,
+      surfaceContainerLow: darkBg2,
+      surfaceContainerHigh: darkBg4,
       surfaceContainerHighest: darkBg3,
     ),
     scaffoldBackgroundColor: darkBg,
@@ -520,6 +624,8 @@ class AppTheme {
       inverseSurface: lightText,
       outline: lightBorder,
       outlineVariant: lightBorder2,
+      surfaceContainerLow: lightBg2,
+      surfaceContainerHigh: lightBg4,
       surfaceContainerHighest: lightBg3,
     ),
     scaffoldBackgroundColor: lightBg,

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:pivote/core/animations/app_animations.dart';
+import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class PrivacySecurityScreen extends StatefulWidget {
   const PrivacySecurityScreen({super.key});
@@ -38,164 +38,246 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
   Future<void> _updatePref(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
-    if (!mounted) return;
-    setState(() {
-      if (key == 'privacy_save_history') _saveHistory = value;
-      if (key == 'privacy_private_profile') _privateProfile = value;
-    });
   }
 
-  void _showConnectedDevicesSheet() {
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.user;
-    final currentDevice = userProvider.currentDevice;
-    final maxDevices = user?.maxDispositivos ?? 1;
-    final linkedCount = user?.effectiveDevices.length ?? 0;
-    final deviceTitle = currentDevice?.label ?? 'Este dispositivo';
-    final shortId = DeviceIdentityService.shortId(
-      currentDevice?.id ?? user?.deviceId,
-    );
-
-    AppDialogs.showModal<void>(
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    await AppDialogs.showAlert(
       context: context,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PivoteSheetHeader(
-                title: 'Dispositivos autorizados',
-                subtitle: 'Uso actual: $linkedCount / $maxDevices dispositivo${maxDevices == 1 ? '' : 's'}',
-                icon: Icons.devices_rounded,
-              ),
-              const SizedBox(height: 16),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.smartphone_rounded,
-                      highlight: true,
-                    ),
-                    title: deviceTitle,
-                    subtitle: 'ID: $shortId · Vinculado a tu cuenta',
-                    valueText: 'Actual',
-                  ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.shield_outlined,
-                    ),
-                    title: 'Cambio de dispositivo',
-                    subtitle:
-                        'Si cambiás de celular, pedí al administrador que resetee tu dispositivo.',
-                    valueText: '$linkedCount / $maxDevices',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showRequestAccountRemovalInfo() {
-    AppDialogs.showAlert(
-      context: context,
-      title: 'Baja de cuenta privada',
+      title: 'Eliminar cuenta',
       message:
-          'Al ser una app con acceso privado administrado, la baja definitiva de cuentas se gestiona directamente con el administrador.',
-      type: AppDialogType.info,
+          'Por seguridad, la baja definitiva de la cuenta se gestiona directamente con nuestro equipo de soporte en soporte@pivote.com.',
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>().user;
-    final maxDevices = user?.maxDispositivos ?? 1;
+    final userProvider = context.watch<UserProvider>();
+    final user = userProvider.user;
+    final currentDevice = userProvider.currentDevice;
+    final currentId = currentDevice?.id.trim();
+    final reduce = context.select<ThemeProvider, bool>(
+      (p) => p.reduceAnimations,
+    );
+
+    final rawDevices = user?.effectiveDevices ?? const <String>[];
+    final devices = <String>[
+      if (currentId != null && currentId.isNotEmpty) currentId,
+      ...rawDevices
+          .map((d) => d.trim())
+          .where((d) => d.isNotEmpty && d != currentId),
+    ];
+
+    final maxDevices = (user?.maxDispositivos ?? 4).clamp(1, 8);
+    final linkedDevices = devices.length.clamp(0, maxDevices);
 
     return ProfileSubsectionScaffold(
-      title: 'Privacidad y seguridad',
+      title: 'Dispositivos y privacidad',
+      subtitle: '$linkedDevices de $maxDevices dispositivos en uso',
+      onRefresh: () => userProvider.refreshUser(),
       children: [
-        AppAnimations.staggeredSlideIn(
-          index: 0,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ProfileSectionTitle('Privacidad', first: true),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    title: 'Guardar historial',
-                    subtitle: 'Registrar los canales que reproducís',
-                    onTap: () =>
-                        _updatePref('privacy_save_history', !_saveHistory),
-                    trailing: ProfileSwitch(
-                      value: _saveHistory,
-                      onChanged: (v) => _updatePref('privacy_save_history', v),
-                    ),
-                  ),
-                  ProfileGroupRow(
-                    title: 'Perfil privado',
-                    subtitle: 'Solo vos ves tus favoritos',
-                    onTap: () => _updatePref(
-                      'privacy_private_profile',
-                      !_privateProfile,
-                    ),
-                    trailing: ProfileSwitch(
-                      value: _privateProfile,
-                      onChanged: (v) =>
-                          _updatePref('privacy_private_profile', v),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        AppAnimations.staggeredSlideIn(
+        ProfileRise(
           index: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          enabled: !reduce,
+          child: _DeviceSlotsBar(
+            totalSlots: maxDevices,
+            usedSlots: linkedDevices,
+          ),
+        ),
+        const SizedBox(height: 6),
+        ProfileRise(
+          index: 2,
+          enabled: !reduce,
+          child: const ProfileSectionTitle('Dispositivos vinculados'),
+        ),
+        ProfileRise(
+          index: 3,
+          enabled: !reduce,
+          child: ProfileGroupCard(
             children: [
-              const ProfileSectionTitle('Seguridad'),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    title: 'Cambiar contraseña',
-                    showChevron: true,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        AppAnimations.createRoute(
-                          const EditProfileScreen(focusPassword: true),
-                        ),
-                      );
-                    },
+              if (devices.isEmpty)
+                const ProfileGroupRow(
+                  leading: ProfileSettingIconBox(
+                    icon: Icons.smartphone_rounded,
                   ),
-                  ProfileGroupRow(
-                    title: 'Dispositivos autorizados',
-                    valueText:
-                        '${user?.effectiveDevices.length ?? 0} / $maxDevices',
-                    showChevron: true,
-                    onTap: _showConnectedDevicesSheet,
+                  title: 'Este dispositivo',
+                  subtitle: 'Sin sesión de dispositivo registrada aún',
+                )
+              else
+                for (int i = 0; i < devices.length; i++)
+                  _DeviceRow(
+                    deviceId: devices[i],
+                    deviceLabel: currentId != null && devices[i] == currentId
+                        ? currentDevice?.label
+                        : null,
+                    isCurrent: currentId != null && devices[i] == currentId,
                   ),
-                ],
+            ],
+          ),
+        ),
+        ProfileRise(
+          index: 4,
+          enabled: !reduce,
+          child: const ProfileSectionTitle('Privacidad'),
+        ),
+        ProfileRise(
+          index: 5,
+          enabled: !reduce,
+          child: ProfileGroupCard(
+            children: [
+              ProfileGroupRow(
+                leading: const ProfileSettingIconBox(
+                  icon: Icons.history_toggle_off_rounded,
+                ),
+                title: 'Guardar historial',
+                subtitle: 'Recordar canales y radios reproducidas',
+                trailing: ProfileSwitch(
+                  value: _saveHistory,
+                  onChanged: (value) {
+                    setState(() => _saveHistory = value);
+                    _updatePref('privacy_save_history', value);
+                  },
+                ),
+                onTap: () {
+                  final next = !_saveHistory;
+                  setState(() => _saveHistory = next);
+                  _updatePref('privacy_save_history', next);
+                },
+              ),
+              ProfileGroupRow(
+                leading: const ProfileSettingIconBox(
+                  icon: Icons.visibility_off_outlined,
+                ),
+                title: 'Perfil privado',
+                subtitle: 'Ocultar estadísticas de uso públicas',
+                trailing: ProfileSwitch(
+                  value: _privateProfile,
+                  onChanged: (value) {
+                    setState(() => _privateProfile = value);
+                    _updatePref('privacy_private_profile', value);
+                  },
+                ),
+                onTap: () {
+                  final next = !_privateProfile;
+                  setState(() => _privateProfile = next);
+                  _updatePref('privacy_private_profile', next);
+                },
+              ),
+              ProfileGroupRow(
+                leading: const ProfileSettingIconBox(
+                  icon: Icons.lock_reset_rounded,
+                ),
+                title: 'Cambiar contraseña',
+                subtitle: 'Actualizar credencial de acceso',
+                showChevron: true,
+                onTap: () {
+                  Navigator.of(context).push(
+                    profileRoute(
+                      const EditProfileScreen(focusPassword: true),
+                      reduce: reduce,
+                    ),
+                  );
+                },
               ),
             ],
           ),
         ),
-        AppAnimations.staggeredSlideIn(
-          index: 2,
+        ProfileRise(
+          index: 6,
+          enabled: !reduce,
           child: ProfileActionButton(
             label: 'Solicitar baja de cuenta',
             variant: ProfileButtonVariant.soft,
-            onTap: _showRequestAccountRemovalInfo,
+            onTap: () => _confirmDeleteAccount(context),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DeviceSlotsBar extends StatelessWidget {
+  final int totalSlots;
+  final int usedSlots;
+
+  const _DeviceSlotsBar({
+    required this.totalSlots,
+    required this.usedSlots,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.accent(context);
+    final inactive = AppTheme.surface3(context);
+
+    return Row(
+      children: [
+        for (int i = 0; i < totalSlots; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 350),
+              curve: kProfileRiseCurve,
+              height: 12,
+              decoration: BoxDecoration(
+                color: i < usedSlots ? accent : inactive,
+                borderRadius: BorderRadius.horizontal(
+                  left: Radius.circular(i == 0 ? 31 : 4),
+                  right: Radius.circular(i == totalSlots - 1 ? 31 : 4),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DeviceRow extends StatelessWidget {
+  final String deviceId;
+  final String? deviceLabel;
+  final bool isCurrent;
+
+  const _DeviceRow({
+    required this.deviceId,
+    this.deviceLabel,
+    required this.isCurrent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final shortId = DeviceIdentityService.shortId(deviceId);
+    final accent = AppTheme.accent(context);
+    final displayTitle = isCurrent
+        ? (deviceLabel != null && deviceLabel!.trim().isNotEmpty
+            ? deviceLabel!.trim()
+            : 'Este dispositivo')
+        : 'Dispositivo $shortId';
+
+    return ProfileGroupRow(
+      leading: ProfileSettingIconBox(
+        icon: isCurrent ? Icons.phone_android_rounded : Icons.devices_rounded,
+        highlight: isCurrent,
+      ),
+      title: displayTitle,
+      subtitle: 'ID · $shortId',
+      trailing: isCurrent
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.accentDim(context),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Actual',
+                style: AppFont.primary(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

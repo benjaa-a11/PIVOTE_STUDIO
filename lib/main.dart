@@ -14,7 +14,6 @@ import 'package:pivote/features/soccer/presentation/providers/soccer_provider.da
 import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
-import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/services/firebase_service.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/home/presentation/screens/main_screen.dart';
@@ -183,8 +182,8 @@ class PivoteApp extends StatelessWidget {
                 GlobalCupertinoLocalizations.delegate,
               ],
               scrollBehavior: const _NoBounceScrollBehavior(),
-              theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
+              theme: themeProvider.lightTheme,
+              darkTheme: themeProvider.darkTheme,
               themeMode: themeProvider.themeMode,
               builder: (context, child) {
                 final mediaQuery = MediaQuery.of(context);

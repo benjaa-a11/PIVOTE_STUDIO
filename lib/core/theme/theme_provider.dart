@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pivote/core/theme/app_theme.dart';
 
 class ThemeProvider extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.dark;
+  bool _oledBlack = false;
+  String _accentKey = ''; // '' = Automático (Pivote), '#FF4DA6', '#C6F432', '#4DD8FF'
   int _textScaleStep = 3; // 1..5 (default 3 = 1.0x)
   bool _reduceAnimations = false;
 
@@ -16,8 +19,16 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   ThemeMode get themeMode => _themeMode;
+  bool get oledBlack => _oledBlack;
+  String get accentKey => _accentKey;
   int get textScaleStep => _textScaleStep;
   bool get reduceAnimations => _reduceAnimations;
+
+  ThemeData get lightTheme => AppTheme.buildLightTheme(accentKey: _accentKey);
+  ThemeData get darkTheme => AppTheme.buildDarkTheme(
+        oledBlack: _oledBlack,
+        accentKey: _accentKey,
+      );
 
   double get textScaleFactor {
     switch (_textScaleStep) {
@@ -46,6 +57,9 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   String get themeModeLabel {
+    if (_themeMode == ThemeMode.dark && _oledBlack) {
+      return 'Negro total';
+    }
     switch (_themeMode) {
       case ThemeMode.light:
         return 'Claro';
@@ -65,6 +79,24 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    await _savePreferences();
+    notifyListeners();
+  }
+
+  Future<void> applyThemePreset({
+    required ThemeMode mode,
+    required bool oledBlack,
+  }) async {
+    if (_themeMode == mode && _oledBlack == oledBlack) return;
+    _themeMode = mode;
+    _oledBlack = oledBlack;
+    await _savePreferences();
+    notifyListeners();
+  }
+
+  Future<void> setAccentKey(String key) async {
+    if (_accentKey == key) return;
+    _accentKey = key;
     await _savePreferences();
     notifyListeners();
   }
@@ -97,6 +129,8 @@ class ThemeProvider extends ChangeNotifier {
       _themeMode = legacyDark ? ThemeMode.dark : ThemeMode.light;
     }
 
+    _oledBlack = prefs.getBool('theme_oled_black') ?? false;
+    _accentKey = prefs.getString('theme_accent_key') ?? '';
     _textScaleStep = (prefs.getInt('text_scale_step') ?? 3).clamp(1, 5);
     _reduceAnimations = prefs.getBool('reduce_animations') ?? false;
   }
@@ -122,6 +156,8 @@ class ThemeProvider extends ChangeNotifier {
               : 'dark';
       await prefs.setString('theme_mode', modeStr);
       await prefs.setBool('isDarkMode', isDarkMode);
+      await prefs.setBool('theme_oled_black', _oledBlack);
+      await prefs.setString('theme_accent_key', _accentKey);
       await prefs.setInt('text_scale_step', _textScaleStep);
       await prefs.setBool('reduce_animations', _reduceAnimations);
     } catch (e) {

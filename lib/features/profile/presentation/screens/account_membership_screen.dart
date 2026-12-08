@@ -3,23 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
-import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
-import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
-import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
-import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
-import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
-import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
-import 'package:pivote/shared/widgets/common/apple_pressable.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 /// Estado calculado en tiempo real sobre la membresía y vigencia del usuario.
 class MembershipTimeStatus {
@@ -168,8 +158,8 @@ class MembershipTimeStatus {
     }
 
     final helperMessage = expiringSoon
-        ? 'Tu acceso vence pronto (${formatDateTime(vence)}). Podés renovarlo con anticipación para evitar cortes.'
-        : 'Tu suscripción está al día y habilitada hasta el ${formatDateTime(vence)}.';
+        ? 'Tu acceso vence pronto (${formatDateTime(vence)}).'
+        : 'Vence el ${formatDate(vence)}';
 
     return MembershipTimeStatus(
       isActive: active,
@@ -199,24 +189,14 @@ class AccountMembershipScreen extends StatefulWidget {
 class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
   Timer? _countdownTimer;
   bool _syncing = false;
-  bool _notificationsEnabled = false;
+  bool _showCode = false;
 
   @override
   void initState() {
     super.initState();
-    _checkNotifications();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-  }
-
-  Future<void> _checkNotifications() async {
-    try {
-      final enabled = await NotificationService.areNotificationsEnabled();
-      if (mounted) {
-        setState(() => _notificationsEnabled = enabled);
-      }
-    } catch (_) {}
   }
 
   @override
@@ -231,18 +211,14 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
     setState(() => _syncing = true);
     try {
       await context.read<UserProvider>().refreshUser();
-      await _checkNotifications();
       if (mounted) {
-        AppNotifications.showSuccess(
-          context,
-          'Estado y vigencia sincronizados con el servidor',
-        );
+        showProfileToast(context, 'Estado sincronizado');
       }
     } catch (_) {
       if (mounted) {
         AppNotifications.showWarning(
           context,
-          'No se pudo conectar al servidor. Mostrando datos en caché.',
+          'No se pudo conectar al servidor. Mostrando caché.',
         );
       }
     } finally {
@@ -250,38 +226,24 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
     }
   }
 
-  void _copyValue(String label, String value) {
+  void _copy(String label, String value) {
     if (value.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
     unawaited(Clipboard.setData(ClipboardData(text: value)));
-    AppNotifications.showInfo(context, '$label copiado al portapapeles');
+    showProfileToast(context, '$label copiado');
   }
 
-  IconData _platformIcon(String? platform) {
-    switch ((platform ?? '').toLowerCase()) {
-      case 'android':
-        return Icons.phone_android_rounded;
-      case 'ios':
-        return Icons.phone_iphone_rounded;
-      case 'windows':
-      case 'macos':
-      case 'linux':
-        return Icons.laptop_mac_rounded;
-      default:
-        return Icons.devices_rounded;
-    }
+  String _maskCode(String raw) {
+    final clean = raw.trim();
+    if (clean.length <= 8) return '••••••••';
+    return '${clean.substring(0, 4)}••••-••••-${clean.substring(clean.length - 4)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final userProvider = context.watch<UserProvider>();
     final activityService = context.watch<AppActivityService>();
-    final channelProvider = context.watch<ChannelProvider>();
-    final radioProvider = context.watch<RadioProvider>();
-    final soccerProvider = context.watch<SoccerProvider>();
-
     final user = userProvider.user;
-    final currentDevice = userProvider.currentDevice;
     final status = MembershipTimeStatus.compute(
       user,
       fallbackMemberSince: activityService.firstActiveDate,
@@ -289,431 +251,210 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
 
     final accent = AppTheme.accent(context);
     final danger = AppTheme.danger(context);
-    final highlightColor =
+    final barColor =
         (status.isExpiringSoon || status.isExpired) ? danger : accent;
 
-    final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
-    final linkedDevices = user?.effectiveDevices.length ?? 1;
-    final isVip = user?.isVip == true;
+    final rawCode = (user?.codigoInvitacion ?? '').trim();
+    final createdText = status.createdAt != null
+        ? MembershipTimeStatus.formatDate(status.createdAt!)
+        : activityService.getFormattedStartDate();
 
     return ProfileSubsectionScaffold(
-      title: 'Mi cuenta y vigencia',
-      subtitle: 'Estado en tiempo real, suscripción y seguridad',
-      trailing: PivoteIconButton(
+      title: 'Estado y acceso',
+      trailing: ProfileHeaderCircleButton(
         icon: Icons.sync_rounded,
-        active: _syncing,
         tooltip: 'Sincronizar estado',
+        spinning: _syncing,
         onTap: _syncAccountStatus,
       ),
       children: [
-        // 1. Hero de cuenta regresiva / estado de vigencia
-        AppAnimations.staggeredSlideIn(
+        // Tarjeta destacada (.hl)
+        ProfileRise(
           index: 0,
-          child: PivoteDiffusedCard(
-            borderRadius: AppRadius.hero,
-            glowColor: highlightColor,
-            glowAlignment: const Alignment(0.0, -0.85),
-            glowOpacity: 1.35,
-            highlighted: true,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: AppTheme.surface3(context),
+              borderRadius: BorderRadius.circular(31),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: highlightColor == danger
-                            ? AppTheme.dangerDim(context)
-                            : AppTheme.accentDim(context),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        border: Border.all(
-                          color: highlightColor.withValues(alpha: 0.34),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6.5,
-                            height: 6.5,
-                            decoration: BoxDecoration(
-                              color: highlightColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            status.statusPillLabel,
-                            style: AppFont.mono(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.7,
-                              color: highlightColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    ProfilePlanBadge(
-                      isVip: isVip,
-                      plan: user?.plan,
-                      compact: true,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (status.isUnlimited) ...[
-                  Text(
-                    'TIEMPO RESTANTE',
-                    style: AppFont.mono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                      color: AppTheme.textTertiary(context),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                if (status.isUnlimited)
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Icon(
-                        Icons.all_inclusive_rounded,
-                        size: 34,
-                        color: accent,
+                      Text(
+                        '∞',
+                        style: AppFont.primary(
+                          fontSize: 44,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: AppTheme.textPrimary(context),
+                        ),
                       ),
                       const SizedBox(width: 10),
+                      Text(
+                        'acceso permanente',
+                        style: AppFont.primary(
+                          fontSize: 15,
+                          color: AppTheme.textSecondary(context),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${status.days}',
+                        style: AppFont.primary(
+                          fontSize: 46,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.9,
+                          height: 1.0,
+                          color: AppTheme.textPrimary(context),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Acceso permanente',
+                          status.days == 1
+                              ? 'día restante (${status.hours}h ${status.minutes}m)'
+                              : 'días de acceso restantes',
                           style: AppFont.primary(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
-                            color: AppTheme.textPrimary(context),
+                            fontSize: 15,
+                            color: AppTheme.textSecondary(context),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ] else ...[
-                  Text(
-                    'TIEMPO EXACTO RESTANTE',
-                    style: AppFont.mono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                      color: AppTheme.textTertiary(context),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _CountdownCell(
-                        value: status.days.toString().padLeft(2, '0'),
-                        unit: status.days == 1 ? 'DÍA' : 'DÍAS',
-                        accentColor: highlightColor,
-                        emphasized: true,
-                      ),
-                      const SizedBox(width: 8),
-                      _CountdownCell(
-                        value: status.hours.toString().padLeft(2, '0'),
-                        unit: 'HORAS',
-                        accentColor: highlightColor,
-                      ),
-                      const SizedBox(width: 8),
-                      _CountdownCell(
-                        value: status.minutes.toString().padLeft(2, '0'),
-                        unit: 'MIN',
-                        accentColor: highlightColor,
-                      ),
-                      const SizedBox(width: 8),
-                      _CountdownCell(
-                        value: status.seconds.toString().padLeft(2, '0'),
-                        unit: 'SEG',
-                        accentColor: highlightColor,
-                      ),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 16),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(
-                      begin: 0.0,
-                      end: status.progressFraction,
+                  borderRadius: BorderRadius.circular(5),
+                  child: Container(
+                    height: 10,
+                    color: AppTheme.surface1(context),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: 0.0,
+                          end: status.progressFraction,
+                        ),
+                        duration: const Duration(milliseconds: 650),
+                        curve: kProfileRiseCurve,
+                        builder: (context, val, _) => FractionallySizedBox(
+                          widthFactor: val.clamp(0.0, 1.0),
+                          heightFactor: 1.0,
+                          child: ColoredBox(color: barColor),
+                        ),
+                      ),
                     ),
-                    duration: const Duration(milliseconds: 500),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, val, _) {
-                      return LinearProgressIndicator(
-                        value: val,
-                        minHeight: 7,
-                        backgroundColor: AppTheme.surface3(context),
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(highlightColor),
-                      );
-                    },
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
-                  status.helperMessage,
+                  status.expiresAt != null
+                      ? 'Vence el ${MembershipTimeStatus.formatDateTime(status.expiresAt!)}'
+                      : status.helperMessage,
                   style: AppFont.primary(
-                    fontSize: 12.6,
-                    height: 1.42,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textSecondary(context),
+                    fontSize: 13,
+                    color: AppTheme.textTertiary(context),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: AppTheme.border(context),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _DateMetaColumn(
-                        label: 'MIEMBRO DESDE',
-                        value: status.createdAt != null
-                            ? MembershipTimeStatus.formatDate(status.createdAt!)
-                            : activityService.getFormattedStartDate(),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 28,
-                      color: AppTheme.border(context),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _DateMetaColumn(
-                        label: 'VENCIMIENTO',
-                        value: status.expiresAt != null
-                            ? MembershipTimeStatus.formatDateTime(
-                                status.expiresAt!,
-                              )
-                            : 'Sin caducidad',
-                        highlight: status.isExpiringSoon,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
           ),
         ),
 
-        // 2. Ficha técnica de la cuenta
-        AppAnimations.staggeredSlideIn(
+        const SizedBox(height: 8),
+
+        // Ficha key-value (.kv)
+        ProfileRise(
           index: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ProfileGroupCard(
             children: [
-              const ProfileSectionTitle('Ficha de tu cuenta'),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.verified_user_outlined,
-                      highlight: true,
-                    ),
-                    title: 'Estado de acceso',
-                    subtitle: 'Monitoreo automático en tiempo real',
-                    valueText: user?.activo == true ? 'Habilitado' : 'Inactivo',
-                  ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.workspace_premium_outlined,
-                    ),
-                    title: 'Nivel de suscripción',
-                    subtitle: 'Beneficios y catálogo desbloqueado',
-                    valueText: MembershipTimeStatus.formatPlanName(user?.plan),
-                  ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.alternate_email_rounded,
-                    ),
-                    title: 'Correo registrado',
-                    subtitle: user?.email.isNotEmpty == true
-                        ? user!.email
-                        : 'Sin correo',
-                    trailing: user?.email.isNotEmpty == true
-                        ? _MiniCopyPill(
-                            onTap: () => _copyValue('Correo', user!.email),
-                          )
-                        : null,
-                  ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.fingerprint_rounded,
-                    ),
-                    title: 'Identificador de usuario (UID)',
-                    subtitle: MembershipTimeStatus.shortUid(user?.uid),
-                    trailing: user?.uid.isNotEmpty == true
-                        ? _MiniCopyPill(
-                            onTap: () => _copyValue('ID de cuenta', user!.uid),
-                          )
-                        : null,
-                  ),
-                  if (user?.codigoInvitacion != null &&
-                      user!.codigoInvitacion!.trim().isNotEmpty)
-                    ProfileGroupRow(
-                      leading: const ProfileSettingIconBox(
-                        icon: Icons.confirmation_number_outlined,
-                      ),
-                      title: 'Código de alta',
-                      subtitle: 'Invitación asociada a tu registro',
-                      valueText: user.codigoInvitacion!.trim(),
-                    ),
-                  if (user?.actualizadoEn != null)
-                    ProfileGroupRow(
-                      leading: const ProfileSettingIconBox(
-                        icon: Icons.history_toggle_off_rounded,
-                      ),
-                      title: 'Última actualización',
-                      subtitle: 'Sincronización de perfil en la nube',
-                      valueText: MembershipTimeStatus.formatDateTime(
-                        user!.actualizadoEn!,
-                      ),
-                    ),
-                ],
+              _KvRow(
+                label: 'Estado',
+                value: status.isActive ? 'Activo' : status.compactBadge,
               ),
+              _KvRow(
+                label: 'Plan',
+                value: MembershipTimeStatus.formatPlanName(user?.plan),
+              ),
+              if (rawCode.isNotEmpty)
+                _KvCodeRow(
+                  code: _showCode ? rawCode : _maskCode(rawCode),
+                  shown: _showCode,
+                  onToggle: () => setState(() => _showCode = !_showCode),
+                  onCopy: () => _copy('Código', rawCode),
+                ),
+              _KvRow(
+                label: 'Correo',
+                value: user?.email.isNotEmpty == true
+                    ? user!.email
+                    : 'No disponible',
+              ),
+              if (user?.uid.isNotEmpty == true)
+                _KvRow(
+                  label: 'ID',
+                  value: MembershipTimeStatus.shortUid(user!.uid),
+                  onTap: () => _copy('ID de cuenta', user.uid),
+                ),
             ],
           ),
         ),
 
-        // 3. Seguridad y cupo de dispositivos
-        AppAnimations.staggeredSlideIn(
+        // Timeline (.tl)
+        ProfileRise(
           index: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ProfileSectionTitle('Dispositivos y sesión'),
-              ProfileGroupCard(
-                children: [
-                  ProfileGroupRow(
-                    leading: ProfileSettingIconBox(
-                      icon: _platformIcon(currentDevice?.platform),
-                      highlight: true,
-                    ),
-                    title: currentDevice?.model.isNotEmpty == true
-                        ? currentDevice!.model
-                        : 'Este dispositivo',
-                    subtitle: [
-                      if (currentDevice?.osVersion.isNotEmpty == true)
-                        currentDevice!.osVersion,
-                      'ID ${DeviceIdentityService.shortId(currentDevice?.id ?? user?.deviceId)}',
-                    ].join(' · '),
-                    valueText: 'Autorizado',
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 26, 6, 4),
+            child: Column(
+              children: [
+                _TimelineItem(
+                  title: 'Cuenta creada',
+                  subtitle: createdText,
+                  completed: true,
+                ),
+                if (rawCode.isNotEmpty)
+                  _TimelineItem(
+                    title: 'Código de acceso activado',
+                    subtitle: rawCode,
+                    completed: true,
                   ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.devices_other_rounded,
-                    ),
-                    title: 'Cupo de pantallas simultáneas',
-                    subtitle: linkedDevices >= maxDevices
-                        ? 'Todos los cupos de tu plan están vinculados'
-                        : 'Tenés ${maxDevices - linkedDevices} cupo disponible',
-                    valueText: '$linkedDevices / $maxDevices',
-                    showChevron: true,
-                    onTap: () => Navigator.push(
-                      context,
-                      AppAnimations.createRoute(const PrivacySecurityScreen()),
-                    ),
-                  ),
-                  ProfileGroupRow(
-                    leading: const ProfileSettingIconBox(
-                      icon: Icons.notifications_active_outlined,
-                    ),
-                    title: 'Alertas push del sistema',
-                    subtitle: _notificationsEnabled
-                        ? 'Recibiendo avisos de partidos y novedades'
-                        : 'Permiso desactivado en este dispositivo',
-                    valueText: _notificationsEnabled ? 'Activas' : 'Pausadas',
-                  ),
-                ],
-              ),
-            ],
+                _TimelineItem(
+                  title: 'Dispositivo autorizado',
+                  subtitle: userProvider.currentDevice?.model.isNotEmpty == true
+                      ? userProvider.currentDevice!.model
+                      : 'Este dispositivo',
+                  completed: true,
+                ),
+                const _TimelineItem(
+                  title: 'Último ingreso',
+                  subtitle: 'Hoy',
+                  completed: true,
+                  isLast: true,
+                ),
+              ],
+            ),
           ),
         ),
 
-        // 4. Catálogo incluido en tu acceso
-        AppAnimations.staggeredSlideIn(
+        ProfileRise(
           index: 3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ProfileSectionTitle('Incluido en tu acceso'),
-              Row(
-                children: [
-                  Expanded(
-                    child: _CatalogStatTile(
-                      icon: Icons.live_tv_rounded,
-                      value: '${channelProvider.allChannels.length}',
-                      label: 'Canales TV',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _CatalogStatTile(
-                      icon: Icons.radio_rounded,
-                      value: '${radioProvider.radios.length}',
-                      label: 'Emisoras FM/AM',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _CatalogStatTile(
-                      icon: Icons.sports_soccer_rounded,
-                      value: '${soccerProvider.soccerData?.matches.length ?? 0}',
-                      label: 'Partidos hoy',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        // 5. Acciones rápidas (Sincronizar / Soporte)
-        AppAnimations.staggeredSlideIn(
-          index: 4,
-          child: Column(
-            children: [
-              ProfileActionButton(
-                label: 'Sincronizar estado ahora',
-                loading: _syncing,
-                leadingIcon: Icon(
-                  Icons.sync_rounded,
-                  size: 19,
-                  color: AppTheme.onAccent(context),
-                ),
-                onTap: _syncAccountStatus,
-              ),
-              const SizedBox(height: 4),
-              ProfileActionButton(
-                label: 'Consultar renovación o soporte',
-                variant: ProfileButtonVariant.soft,
-                leadingIcon: Icon(
-                  Icons.support_agent_rounded,
-                  size: 19,
-                  color: accent,
-                ),
-                onTap: () => Navigator.push(
-                  context,
-                  AppAnimations.createRoute(const SupportScreen()),
-                ),
-              ),
-            ],
+          child: ProfileActionButton(
+            label: 'Consultar soporte',
+            variant: ProfileButtonVariant.soft,
+            onTap: () => Navigator.push<void>(
+              context,
+              profileRoute(const SupportScreen()),
+            ),
           ),
         ),
       ],
@@ -721,185 +462,144 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
   }
 }
 
-class _CountdownCell extends StatelessWidget {
-  final String value;
-  final String unit;
-  final Color accentColor;
-  final bool emphasized;
-
-  const _CountdownCell({
-    required this.value,
-    required this.unit,
-    required this.accentColor,
-    this.emphasized = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
-        decoration: BoxDecoration(
-          color: AppTheme.surface2(context),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: emphasized
-                ? accentColor.withValues(alpha: 0.38)
-                : AppTheme.border(context),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              value,
-              style: AppFont.mono(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                color: emphasized ? accentColor : AppTheme.textPrimary(context),
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              unit,
-              style: AppFont.mono(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: AppTheme.textTertiary(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateMetaColumn extends StatelessWidget {
+class _KvRow extends StatelessWidget {
   final String label;
   final String value;
-  final bool highlight;
+  final VoidCallback? onTap;
 
-  const _DateMetaColumn({
+  const _KvRow({
     required this.label,
     required this.value,
-    this.highlight = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppFont.mono(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
-            color: AppTheme.textTertiary(context),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppFont.mono(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: highlight
-                ? AppTheme.danger(context)
-                : AppTheme.textPrimary(context),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MiniCopyPill extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _MiniCopyPill({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    return ApplePressable(
-      scaleDownFactor: 0.93,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
+    return ProfileGroupRow(
+      title: label,
+      valueText: value,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppTheme.accentDim(context),
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          border: Border.all(color: accent.withValues(alpha: 0.32)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.copy_rounded, size: 12.5, color: accent),
-            const SizedBox(width: 4.5),
-            Text(
-              'Copiar',
-              style: AppFont.primary(
-                fontSize: 11.2,
-                fontWeight: FontWeight.w700,
-                color: accent,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-class _CatalogStatTile extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final String label;
+class _KvCodeRow extends StatelessWidget {
+  final String code;
+  final bool shown;
+  final VoidCallback onToggle;
+  final VoidCallback onCopy;
 
-  const _CatalogStatTile({
-    required this.icon,
-    required this.value,
-    required this.label,
+  const _KvCodeRow({
+    required this.code,
+    required this.shown,
+    required this.onToggle,
+    required this.onCopy,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    return PivoteDiffusedCard(
-      borderRadius: AppRadius.card,
-      glowOpacity: 0.55,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-      child: Column(
+    return ProfileGroupRow(
+      title: 'Código',
+      trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 19, color: accent),
-          const SizedBox(height: 8),
           Text(
-            value,
+            code,
             style: AppFont.mono(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
               color: AppTheme.textPrimary(context),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: AppFont.primary(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textTertiary(context),
+          const SizedBox(width: 8),
+          ProfileMiniPillButton(
+            label: shown ? 'Ocultar' : 'Mostrar',
+            onTap: onToggle,
+          ),
+          const SizedBox(width: 6),
+          ProfileMiniPillButton(
+            label: 'Copiar',
+            onTap: onCopy,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineItem extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool completed;
+  final bool isLast;
+
+  const _TimelineItem({
+    required this.title,
+    required this.subtitle,
+    this.completed = false,
+    this.isLast = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dotColor = completed
+        ? AppTheme.accent(context)
+        : AppTheme.surface3(context);
+    final lineColor = AppTheme.surface3(context);
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 24,
+            child: Column(
+              children: [
+                const SizedBox(height: 2),
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dotColor,
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 2),
+                      color: lineColor,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppFont.primary(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textPrimary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: AppFont.primary(
+                      fontSize: 13,
+                      color: AppTheme.textTertiary(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
