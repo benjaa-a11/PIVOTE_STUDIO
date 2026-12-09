@@ -1,15 +1,17 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/features/auth/data/models/user_model.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
+import 'package:pivote/shared/widgets/common/pivote_context_menu.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final bool focusPassword;
@@ -30,28 +32,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _passwordController;
   final FocusNode _passwordFocusNode = FocusNode();
 
-  late String _initialName;
-  late String _initialLastName;
-  bool _saving = false;
-  bool _obscurePassword = true;
-  String? _validationError;
+  late final String _initialName;
+  late final String _initialLast;
 
+  bool _saving = false;
   static const String _maskedPassword = '••••••••';
 
   @override
   void initState() {
     super.initState();
     final user = context.read<UserProvider>().user;
+
     _initialName = user?.nombre ?? '';
-    _initialLastName = user?.apellido ?? '';
+    _initialLast = user?.apellido ?? '';
 
     _nameController = TextEditingController(text: _initialName)
-      ..addListener(_validate);
-    _lastNameController = TextEditingController(text: _initialLastName)
-      ..addListener(_validate);
+      ..addListener(_onChanged);
+    _lastNameController = TextEditingController(text: _initialLast)
+      ..addListener(_onChanged);
     _emailController = TextEditingController(text: user?.email ?? '');
     _passwordController = TextEditingController(text: _maskedPassword)
-      ..addListener(_validate);
+      ..addListener(_onChanged);
 
     if (widget.focusPassword) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -73,43 +74,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  bool get _isDirty {
-    final first = _nameController.text.trim();
-    final last = _lastNameController.text.trim();
-    final pass = _passwordController.text;
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Hay cambios reales: nombre, apellido o una contraseña nueva escrita.
+  bool get _dirty {
+    final pass = _passwordController.text.trim();
     final passChanged = pass.isNotEmpty && pass != _maskedPassword;
-    return first != _initialName.trim() ||
-        last != _initialLastName.trim() ||
+    return _nameController.text.trim() != _initialName ||
+        _lastNameController.text.trim() != _initialLast ||
         passChanged;
   }
 
-  void _validate() {
-    if (!mounted) return;
-    final first = UserModel.sanitizePersonName(_nameController.text);
-    final last = UserModel.sanitizePersonName(_lastNameController.text);
-    final pass = _passwordController.text;
-    final passChanged = pass.isNotEmpty && pass != _maskedPassword;
-
-    String? err;
-    if (_isDirty) {
-      if (first.isEmpty || last.isEmpty) {
-        err = 'Ingresa tu nombre y apellido.';
-      } else if (first.length < 2 || last.length < 2) {
-        err = 'El nombre y apellido deben tener al menos 2 letras.';
-      } else if (passChanged && pass.length < 6) {
-        err = 'La nueva contraseña debe tener al menos 6 caracteres.';
-      }
-    }
-
-    setState(() => _validationError = err);
+  String _formatDate(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final y = date.year.toString();
+    return '$d/$m/$y';
   }
 
-  Future<void> _pickPhoto() async {
+  Future<void> _pickImage() async {
     final userProvider = context.read<UserProvider>();
     try {
       final updated = await userProvider.updateProfileImage();
       if (updated && mounted) {
-        showProfileToast(context, 'Foto actualizada');
+        AppNotifications.showSuccess(
+          context,
+          'Logo actualizado y guardado en tu cuenta',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -118,23 +111,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  Future<void> _deletePhoto() async {
-    final userProvider = context.read<UserProvider>();
-    if (!userProvider.hasProfileImage) return;
+  Future<void> _removeImage() async {
     final confirm = await AppDialogs.showConfirm(
       context: context,
-      title: '¿Quitar foto de perfil?',
-      message: 'Tu foto guardada se eliminará de tu cuenta.',
-      confirmLabel: 'Quitar',
+      title: '¿Eliminar foto de perfil?',
+      message: 'Tu logo guardado se eliminará de tu cuenta.',
+      confirmLabel: 'Eliminar',
       cancelLabel: 'Cancelar',
       isDestructive: true,
       type: AppDialogType.warning,
     );
     if (confirm != true || !mounted) return;
+    final userProvider = context.read<UserProvider>();
     try {
       await userProvider.removeProfileImage();
       if (mounted) {
-        showProfileToast(context, 'Foto eliminada');
+        AppNotifications.showInfo(context, 'Foto de perfil eliminada');
       }
     } catch (e) {
       if (mounted) {
@@ -155,16 +147,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_isDirty || _validationError != null) return;
     FocusScope.of(context).unfocus();
     final provider = context.read<UserProvider>();
     final user = provider.user;
     if (user == null) return;
 
-    final firstName = UserModel.sanitizePersonName(_nameController.text);
-    final lastName = UserModel.sanitizePersonName(_lastNameController.text);
-    final rawPass = _passwordController.text;
+    final firstName = _nameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    if (firstName.isEmpty || lastName.isEmpty) {
+      AppNotifications.showWarning(context, 'Ingresá tu nombre y apellido');
+      return;
+    }
+
+    final rawPass = _passwordController.text.trim();
     final passwordChanged = rawPass.isNotEmpty && rawPass != _maskedPassword;
+
+    if (passwordChanged && rawPass.length < 6) {
+      AppNotifications.showWarning(
+        context,
+        'La contraseña debe tener al menos 6 caracteres',
+      );
+      return;
+    }
 
     String? currentPassword;
     if (passwordChanged) {
@@ -172,11 +176,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (currentPassword == null || currentPassword.isEmpty) return;
     }
 
-    unawaited(HapticFeedback.mediumImpact());
+    await HapticFeedback.mediumImpact();
     setState(() => _saving = true);
 
     try {
-      final updated = user.copyWith(nombre: firstName, apellido: lastName);
+      final updated = user.copyWith(
+        nombre: firstName,
+        apellido: lastName,
+      );
+
       await AuthService.updateUser(updated);
       await provider.refreshUser();
 
@@ -185,10 +193,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       if (!mounted) return;
-      _initialName = firstName;
-      _initialLastName = lastName;
-      _passwordController.text = _maskedPassword;
-      showProfileToast(context, 'Cambios guardados');
+      AppNotifications.showSuccess(context, 'Cambios guardados correctamente');
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -205,151 +210,219 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final currentName = _nameController.text.trim();
     final initial =
         currentName.isNotEmpty ? currentName[0].toUpperCase() : 'U';
-    final canSave = _isDirty && _validationError == null && !_saving;
+    final isVip = user?.isVip == true;
+    final hasImage = userProvider.hasProfileImage;
 
-    return ProfileSubsectionScaffold(
-      title: widget.focusPassword ? 'Cambiar contraseña' : 'Editar perfil',
+    return PvPage(
+      title: 'Editar perfil',
+      subtitle: 'Datos personales y credenciales',
       children: [
-        if (!widget.focusPassword)
-          ProfileRise(
-            index: 0,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 22),
-              child: Row(
+        // Foto: avatar + acciones, como `.photo` del HTML.
+        Row(
+          children: [
+            ProfileAvatarWithRing(
+              size: 96,
+              avatarBytes: userProvider.avatarBytes,
+              imagePath: userProvider.profileImagePath,
+              photoUrl: user?.photoUrl,
+              fallbackInitial: initial,
+              onTap: () => _pickImage(),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ProfileAvatarWithRing(
-                    size: 96,
-                    avatarBytes: userProvider.avatarBytes,
-                    imagePath: userProvider.profileImagePath,
-                    photoUrl: user?.photoUrl,
-                    fallbackInitial: initial,
-                    onTap: _pickPhoto,
+                  PvPill(
+                    label: hasImage ? 'Cambiar foto' : 'Subir foto',
+                    icon: Icons.photo_camera_outlined,
+                    onTap: () => _pickImage(),
                   ),
-                  const SizedBox(width: 18),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ProfileMiniPillButton(
-                        label: 'Cambiar foto',
-                        backgroundColor: AppTheme.surface3(context),
-                        onTap: _pickPhoto,
-                      ),
-                      if (userProvider.hasProfileImage) ...[
-                        const SizedBox(height: 8),
-                        ProfileMiniPillButton(
-                          label: 'Quitar foto',
-                          backgroundColor: AppTheme.surface3(context),
-                          onTap: _deletePhoto,
-                        ),
-                      ],
-                    ],
-                  ),
+                  if (hasImage) ...[
+                    const SizedBox(height: 8),
+                    PvPill(
+                      label: 'Quitar foto',
+                      icon: Icons.delete_outline_rounded,
+                      onTap: () => _removeImage(),
+                    ),
+                  ],
                 ],
               ),
             ),
-          ),
-
-        // Nombre y Apellido (split-pill .two)
-        ProfileRise(
-          index: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: ProfilePillField(
-                      controller: _nameController,
-                      placeholder: 'Nombre',
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(31),
-                        bottomLeft: Radius.circular(31),
-                        topRight: Radius.circular(8),
-                        bottomRight: Radius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: ProfilePillField(
-                      controller: _lastNameController,
-                      placeholder: 'Apellido',
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(8),
-                        bottomLeft: Radius.circular(8),
-                        topRight: Radius.circular(31),
-                        bottomRight: Radius.circular(31),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ProfilePillField(
-                controller: _emailController,
-                placeholder: 'Correo electrónico',
-                readOnly: true,
-              ),
-              const SizedBox(height: 8),
-              ProfilePillField(
-                controller: _passwordController,
-                focusNode: _passwordFocusNode,
-                placeholder: 'Nueva contraseña',
-                obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
-                onTap: () {
-                  if (_passwordController.text == _maskedPassword) {
-                    _passwordController.clear();
-                  }
-                },
-                onSubmitted: (_) => _save(),
-                trailing: ProfilePressScale(
-                  pressedScale: 0.9,
-                  onTap: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    setState(() => _obscurePassword = !_obscurePassword);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_rounded
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                      color: AppTheme.textSecondary(context),
-                    ),
-                  ),
-                ),
-              ),
-              if (_validationError != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 8),
-                  child: Text(
-                    _validationError!,
-                    style: AppFont.primary(
-                      fontSize: 13.5,
-                      color: AppTheme.textSecondary(context),
-                    ),
-                  ),
-                ),
-            ],
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 12, 6, 24),
+          child: Text(
+            'Se guarda en tu cuenta en la nube y no se pierde al reinstalar.',
+            style: AppFont.primary(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              height: 1.45,
+              color: AppTheme.textTertiary(context),
+            ),
           ),
         ),
-
-        ProfileRise(
-          index: 2,
-          child: ProfileActionButton(
-            label: 'Guardar cambios',
-            loading: _saving,
-            enabled: canSave,
-            onTap: _save,
+        Row(
+          children: [
+            Expanded(
+              child: _PvField(
+                controller: _nameController,
+                hint: 'Nombre',
+                keyboardType: TextInputType.name,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(kPvBig),
+                  right: Radius.circular(kPvSmall),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _PvField(
+                controller: _lastNameController,
+                hint: 'Apellido',
+                keyboardType: TextInputType.name,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(kPvSmall),
+                  right: Radius.circular(kPvBig),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        _PvField(
+          controller: _emailController,
+          hint: 'Correo electrónico',
+          readOnly: true,
+        ),
+        const SizedBox(height: 6),
+        _PvField(
+          controller: _passwordController,
+          focusNode: _passwordFocusNode,
+          hint: 'Contraseña',
+          obscureText: true,
+          onTap: () {
+            if (_passwordController.text == _maskedPassword) {
+              _passwordController.clear();
+            }
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 24),
+          child: Text(
+            'El correo está vinculado a tu cuenta y no se puede cambiar desde acá.',
+            style: AppFont.primary(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              height: 1.45,
+              color: AppTheme.textTertiary(context),
+            ),
           ),
+        ),
+        PvGroup(
+          title: 'Acceso y plan',
+          items: [
+            PvItem(
+              icon: Icons.workspace_premium_outlined,
+              title: 'Tu plan actual',
+              trailing: ProfilePlanBadge(
+                isVip: isVip,
+                plan: user?.plan,
+                compact: true,
+              ),
+            ),
+            PvItem(
+              icon: Icons.event_available_outlined,
+              title: 'Vigencia del acceso',
+              subtitle: user?.vence != null
+                  ? 'Vence el ${_formatDate(user!.vence!)} · Ver contador'
+                  : 'Acceso permanente · Ver ficha de cuenta',
+              value: user?.vence != null
+                  ? MembershipTimeStatus.compute(user).compactBadge
+                  : 'Ilimitado',
+              chevron: true,
+              onTap: () => Navigator.push(
+                context,
+                AppAnimations.createRoute(const AccountMembershipScreen()),
+              ),
+            ),
+          ],
+        ),
+        PvButton(
+          label: 'Guardar cambios',
+          loading: _saving,
+          onTap: _dirty && !_saving ? () => _save() : null,
         ),
       ],
+    );
+  }
+}
+
+class _PvField extends StatelessWidget {
+  const _PvField({
+    required this.controller,
+    required this.hint,
+    this.focusNode,
+    this.keyboardType,
+    this.obscureText = false,
+    this.readOnly = false,
+    this.onTap,
+    this.borderRadius = const BorderRadius.all(Radius.circular(kPvBig)),
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final FocusNode? focusNode;
+  final TextInputType? keyboardType;
+  final bool obscureText;
+  final bool readOnly;
+  final VoidCallback? onTap;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: AppTheme.surface3(context),
+        borderRadius: borderRadius,
+      ),
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        readOnly: readOnly,
+        enabled: !readOnly,
+        keyboardType: keyboardType,
+        obscureText: obscureText,
+        onTap: onTap,
+        cursorColor: AppTheme.textPrimary(context),
+        contextMenuBuilder: PivoteContextMenu.editableTextBuilder,
+        style: AppFont.primary(
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          color: readOnly
+              ? AppTheme.textTertiary(context)
+              : AppTheme.textPrimary(context),
+        ),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: AppFont.primary(
+            fontSize: 16,
+            fontWeight: FontWeight.w400,
+            color: AppTheme.textTertiary(context),
+          ),
+          isCollapsed: true,
+          filled: false,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+        ),
+      ),
     );
   }
 }

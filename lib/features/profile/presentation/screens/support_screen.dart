@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/theme_provider.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/storage_manager_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
@@ -15,308 +17,281 @@ class SupportScreen extends StatefulWidget {
 }
 
 class _SupportScreenState extends State<SupportScreen> {
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _query = '';
-  int? _openIndex;
-
-  static const _faqs = <({String q, String a})>[
-    (
-      q: '¿Por qué un canal tarda en cargar?',
-      a: 'Algunos streams verifican la estabilidad inicial antes de iniciar. Si notas cortes, realiza una prueba en Diagnóstico de red.',
-    ),
-    (
-      q: '¿Cómo funciona la radio en segundo plano?',
-      a: 'Al bloquear o apagar la pantalla mientras escuchas una emisora, el audio continúa activo automáticamente desde los controles del sistema.',
-    ),
-    (
-      q: '¿En cuántos dispositivos puedo usar mi cuenta?',
-      a: 'Puedes gestionar tus dispositivos activos desde Dispositivos y privacidad según el límite asignado a tu código de acceso.',
-    ),
-    (
-      q: '¿Cómo libero espacio sin borrar mis ajustes?',
-      a: 'Entra en Almacenamiento y pulsa Limpiar caché: solo se eliminan imágenes y archivos temporales de reproducción.',
-    ),
-    (
-      q: '¿Cómo activo alertas de mis equipos favoritos?',
-      a: 'En Preferencias de fútbol selecciona tus ligas y clubes, y activa las alertas en Notificaciones.',
-    ),
-  ];
+  final TextEditingController _search = TextEditingController();
 
   @override
   void dispose() {
-    _searchCtrl.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  Future<void> _openUrl(String url, String fallbackMsg) async {
-    final uri = Uri.parse(url);
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!launched && mounted) {
-      showProfileToast(context, fallbackMsg);
+  Future<void> _openUrl(String value) async {
+    final uri = Uri.parse(value);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
+  static String _norm(String s) => s
+      .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ñ', 'n');
+
+  List<(String, String)> _faqs(int maxDevices) => [
+        (
+          '¿Cómo guardo favoritos?',
+          'Tocá el ícono de corazón en cualquier canal o radio para sincronizarlo en tu cuenta.',
+        ),
+        (
+          '¿Por qué hay pausas o buffering?',
+          'Hacé el diagnóstico de red o limpiá la caché temporal desde Almacenamiento.',
+        ),
+        (
+          'La transmisión se corta o se congela',
+          'Con menos de 8 Mbps conviene acercarte al router o usar otra red.',
+        ),
+        (
+          '¿Cómo cambio el tema visual?',
+          'Desde Perfil > Tema y apariencia podés elegir entre Claro, Oscuro o Sistema y ajustar el tamaño del texto.',
+        ),
+        (
+          '¿Cuántos dispositivos puedo usar?',
+          'Hasta $maxDevices al mismo tiempo. Si cambiás de celular, pedí al administrador que resetee tu dispositivo.',
+        ),
+        (
+          '¿Dónde veo mi vigencia?',
+          'En Perfil, tocá Estado y acceso de cuenta para ver los días restantes y la fecha de vencimiento.',
+        ),
+        (
+          '¿Cómo cambio mi contraseña?',
+          'Desde Perfil, tocá Cambiar contraseña, ingresá tu contraseña actual y elegí la nueva.',
+        ),
+      ];
+
   @override
   Widget build(BuildContext context) {
-    final reduce = context.select<ThemeProvider, bool>(
-      (p) => p.reduceAnimations,
-    );
-    final qLower = _query.trim().toLowerCase();
-    final filtered = <int>[
-      for (int i = 0; i < _faqs.length; i++)
-        if (qLower.isEmpty ||
-            _faqs[i].q.toLowerCase().contains(qLower) ||
-            _faqs[i].a.toLowerCase().contains(qLower))
-          i,
-    ];
+    final user = context.watch<UserProvider>().user;
+    final maxDevices = user?.maxDispositivos ?? 1;
+    final query = _norm(_search.text.trim());
+    final faqs = _faqs(maxDevices)
+        .where((f) => query.isEmpty || _norm('${f.$1} ${f.$2}').contains(query))
+        .toList();
 
-    return ProfileSubsectionScaffold(
+    return PvPage(
       title: 'Ayuda y soporte',
-      subtitle: 'Encuentra respuestas rápidas o contacta con el equipo de Pivote.',
       children: [
-        ProfileRise(
-          index: 1,
-          enabled: !reduce,
-          child: ProfilePillField(
-            controller: _searchCtrl,
-            placeholder: 'Buscar en preguntas frecuentes...',
-            textInputAction: TextInputAction.search,
-            leading: Icon(
-              Icons.search_rounded,
-              size: 20,
-              color: AppTheme.textTertiary(context),
-            ),
-            trailing: _query.isNotEmpty
-                ? IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
+        Container(
+          height: 62,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          decoration: BoxDecoration(
+            color: AppTheme.surface3(context),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: AppTheme.textTertiary(context),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  cursorColor: AppTheme.textPrimary(context),
+                  style: AppFont.primary(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.textPrimary(context),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar en preguntas frecuentes',
+                    hintStyle: AppFont.primary(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w400,
                       color: AppTheme.textTertiary(context),
                     ),
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      setState(() {
-                        _query = '';
-                        _openIndex = null;
-                      });
-                    },
-                  )
-                : null,
-            onChanged: (value) {
-              setState(() {
-                _query = value;
-                _openIndex = null;
-              });
-            },
+                    isCollapsed: true,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        ProfileRise(
-          index: 2,
-          enabled: !reduce,
-          child: const ProfileSectionTitle('Preguntas frecuentes'),
-        ),
-        ProfileRise(
-          index: 3,
-          enabled: !reduce,
-          child: filtered.isEmpty
-              ? const ProfileGroupCard(
-                  children: [
-                    ProfileGroupRow(
-                      leading: ProfileSettingIconBox(
-                        icon: Icons.search_off_rounded,
-                      ),
-                      title: 'Sin resultados',
-                      subtitle:
-                          'Prueba con otras palabras como caché, radio o red.',
+        const SizedBox(height: 20),
+        if (faqs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No encontramos resultados. Escribinos y te ayudamos.',
+              textAlign: TextAlign.center,
+              style: AppFont.primary(
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                height: 1.5,
+                color: AppTheme.textSecondary(context),
+              ),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < faqs.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                    child: _FaqTile(
+                      question: faqs[i].$1,
+                      answer: faqs[i].$2,
+                      borderRadius: pvRadiusFor(i, faqs.length),
                     ),
-                  ],
-                )
-              : Column(
-                  children: [
-                    for (int idx = 0; idx < filtered.length; idx++) ...[
-                      if (idx > 0) const SizedBox(height: 4),
-                      _FaqAccordionItem(
-                        question: _faqs[filtered[idx]].q,
-                        answer: _faqs[filtered[idx]].a,
-                        expanded: _openIndex == filtered[idx],
-                        isFirst: idx == 0,
-                        isLast: idx == filtered.length - 1,
-                        onTap: () {
-                          final target = filtered[idx];
-                          setState(() {
-                            _openIndex = _openIndex == target ? null : target;
-                          });
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-        ),
-        ProfileRise(
-          index: 4,
-          enabled: !reduce,
-          child: const ProfileSectionTitle('Contacto'),
-        ),
-        ProfileRise(
-          index: 5,
-          enabled: !reduce,
-          child: ProfileGroupCard(
-            children: [
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(
-                  icon: Icons.mail_outline_rounded,
-                ),
-                title: 'Correo de soporte',
-                subtitle: 'soporte@pivote.com',
-                showChevron: true,
-                onTap: () => _openUrl(
-                  'mailto:soporte@pivote.com',
-                  'No se pudo abrir la app de correo.',
-                ),
-              ),
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(
-                  icon: Icons.send_rounded,
-                ),
-                title: 'Telegram oficial',
-                subtitle: '@pivote_support',
-                showChevron: true,
-                onTap: () => _openUrl(
-                  'https://t.me/pivote_support',
-                  'No se pudo abrir Telegram.',
-                ),
-              ),
-            ],
+                  ),
+              ],
+            ),
           ),
+        PvGroup(
+          title: 'Contacto directo',
+          items: [
+            PvItem(
+              icon: Icons.mail_outline_rounded,
+              title: 'Correo de soporte',
+              value: 'soporte@pivote.com',
+              chevron: true,
+              onTap: () => _openUrl('mailto:soporte@pivote.com'),
+            ),
+            PvItem(
+              icon: Icons.send_rounded,
+              title: 'Telegram oficial',
+              value: '@pivote_support',
+              chevron: true,
+              onTap: () => _openUrl('https://t.me/pivote_support'),
+            ),
+          ],
         ),
-        ProfileRise(
-          index: 6,
-          enabled: !reduce,
-          child: const ProfileSectionTitle('Herramientas rápidas'),
-        ),
-        ProfileRise(
-          index: 7,
-          enabled: !reduce,
-          child: ProfileGroupCard(
-            children: [
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(
-                  icon: Icons.speed_rounded,
-                ),
-                title: 'Diagnóstico de red',
-                subtitle: 'Comprobar velocidad y latencia en vivo',
-                showChevron: true,
-                onTap: () => Navigator.of(context).push(
-                  profileRoute(const DiagnosticsScreen(), reduce: reduce),
-                ),
+        PvGroup(
+          title: 'Herramientas rápidas',
+          items: [
+            PvItem(
+              icon: Icons.speed_rounded,
+              title: 'Diagnóstico de red',
+              subtitle: 'Comprobar velocidad, ping y calidad sugerida',
+              chevron: true,
+              onTap: () => Navigator.push(
+                context,
+                AppAnimations.createRoute(const DiagnosticsScreen()),
               ),
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(
-                  icon: Icons.storage_rounded,
-                ),
-                title: 'Almacenamiento',
-                subtitle: 'Revisar caché y espacio usado',
-                showChevron: true,
-                onTap: () => Navigator.of(context).push(
-                  profileRoute(const StorageManagerScreen(), reduce: reduce),
-                ),
+            ),
+            PvItem(
+              icon: Icons.storage_rounded,
+              title: 'Gestionar almacenamiento',
+              subtitle: 'Liberar caché para optimizar la reproducción',
+              chevron: true,
+              onTap: () => Navigator.push(
+                context,
+                AppAnimations.createRoute(const StorageManagerScreen()),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _FaqAccordionItem extends StatelessWidget {
-  final String question;
-  final String answer;
-  final bool expanded;
-  final bool isFirst;
-  final bool isLast;
-  final VoidCallback onTap;
-
-  const _FaqAccordionItem({
+/// Pregunta que se despliega, con la flecha que gira (`.fq` del HTML).
+class _FaqTile extends StatefulWidget {
+  const _FaqTile({
     required this.question,
     required this.answer,
-    required this.expanded,
-    required this.isFirst,
-    required this.isLast,
-    required this.onTap,
+    required this.borderRadius,
   });
+
+  final String question;
+  final String answer;
+  final BorderRadius borderRadius;
+
+  @override
+  State<_FaqTile> createState() => _FaqTileState();
+}
+
+class _FaqTileState extends State<_FaqTile> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
-    final pos = isFirst && isLast
-        ? ProfileRowPosition.only
-        : isFirst
-            ? ProfileRowPosition.first
-            : isLast
-                ? ProfileRowPosition.last
-                : ProfileRowPosition.middle;
-    final radius = profileGroupItemRadius(pos);
-
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: kProfileRiseCurve,
-        decoration: BoxDecoration(
-          color: expanded
-              ? AppTheme.surface4(context)
-              : AppTheme.surface3(context),
-          borderRadius: radius,
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 16, 18, 16),
+    return Material(
+      color: AppTheme.surface3(context),
+      borderRadius: widget.borderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: widget.borderRadius,
+        highlightColor: AppTheme.surface4(context),
+        splashFactory: NoSplash.splashFactory,
+        onTap: () => setState(() => _open = !_open),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    question,
-                    style: AppFont.primary(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary(context),
-                      height: 1.35,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 18, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.question,
+                        style: AppFont.primary(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.textPrimary(context),
+                        ),
+                      ),
                     ),
-                  ),
+                    AnimatedRotation(
+                      turns: _open ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 250),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: AppTheme.textTertiary(context),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                AnimatedRotation(
-                  turns: expanded ? 0.25 : 0.0,
-                  duration: const Duration(milliseconds: 220),
-                  curve: kProfileRiseCurve,
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppTheme.textTertiary(context),
-                  ),
-                ),
-              ],
+              ),
             ),
             AnimatedSize(
-              duration: const Duration(milliseconds: 240),
-              curve: kProfileRiseCurve,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
-              child: expanded
+              child: _open
                   ? Padding(
-                      padding: const EdgeInsets.only(top: 10, right: 8),
-                      child: Text(
-                        answer,
-                        style: AppFont.primary(
-                          fontSize: 13.8,
-                          fontWeight: FontWeight.w400,
-                          color: AppTheme.textSecondary(context),
-                          height: 1.48,
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          widget.answer,
+                          style: AppFont.primary(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            height: 1.6,
+                            color: AppTheme.textSecondary(context),
+                          ),
                         ),
                       ),
                     )
-                  : const SizedBox(width: double.infinity, height: 0),
+                  : const SizedBox(width: double.infinity),
             ),
           ],
         ),

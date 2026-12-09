@@ -3,12 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
+import 'package:pivote/core/services/notification_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/data/models/user_model.dart';
+import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
+import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
+import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
+import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
+import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 
 /// Estado calculado en tiempo real sobre la membresía y vigencia del usuario.
@@ -158,8 +167,8 @@ class MembershipTimeStatus {
     }
 
     final helperMessage = expiringSoon
-        ? 'Tu acceso vence pronto (${formatDateTime(vence)}).'
-        : 'Vence el ${formatDate(vence)}';
+        ? 'Tu acceso vence pronto (${formatDateTime(vence)}). Podés renovarlo con anticipación para evitar cortes.'
+        : 'Tu suscripción está al día y habilitada hasta el ${formatDateTime(vence)}.';
 
     return MembershipTimeStatus(
       isActive: active,
@@ -189,14 +198,24 @@ class AccountMembershipScreen extends StatefulWidget {
 class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
   Timer? _countdownTimer;
   bool _syncing = false;
-  bool _showCode = false;
+  bool _notificationsEnabled = false;
 
   @override
   void initState() {
     super.initState();
+    _checkNotifications();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+  }
+
+  Future<void> _checkNotifications() async {
+    try {
+      final enabled = await NotificationService.areNotificationsEnabled();
+      if (mounted) {
+        setState(() => _notificationsEnabled = enabled);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -211,14 +230,18 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
     setState(() => _syncing = true);
     try {
       await context.read<UserProvider>().refreshUser();
+      await _checkNotifications();
       if (mounted) {
-        showProfileToast(context, 'Estado sincronizado');
+        AppNotifications.showSuccess(
+          context,
+          'Estado y vigencia sincronizados con el servidor',
+        );
       }
     } catch (_) {
       if (mounted) {
         AppNotifications.showWarning(
           context,
-          'No se pudo conectar al servidor. Mostrando caché.',
+          'No se pudo conectar al servidor. Mostrando datos en caché.',
         );
       }
     } finally {
@@ -226,235 +249,198 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
     }
   }
 
-  void _copy(String label, String value) {
+  void _copyValue(String label, String value) {
     if (value.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
     unawaited(Clipboard.setData(ClipboardData(text: value)));
-    showProfileToast(context, '$label copiado');
+    AppNotifications.showInfo(context, '$label copiado al portapapeles');
   }
 
-  String _maskCode(String raw) {
-    final clean = raw.trim();
-    if (clean.length <= 8) return '••••••••';
-    return '${clean.substring(0, 4)}••••-••••-${clean.substring(clean.length - 4)}';
+  IconData _platformIcon(String? platform) {
+    switch ((platform ?? '').toLowerCase()) {
+      case 'android':
+        return Icons.phone_android_rounded;
+      case 'ios':
+        return Icons.phone_iphone_rounded;
+      case 'windows':
+      case 'macos':
+      case 'linux':
+        return Icons.laptop_mac_rounded;
+      default:
+        return Icons.devices_rounded;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final userProvider = context.watch<UserProvider>();
     final activityService = context.watch<AppActivityService>();
+    final channelProvider = context.watch<ChannelProvider>();
+    final radioProvider = context.watch<RadioProvider>();
+    final soccerProvider = context.watch<SoccerProvider>();
+
     final user = userProvider.user;
+    final currentDevice = userProvider.currentDevice;
     final status = MembershipTimeStatus.compute(
       user,
       fallbackMemberSince: activityService.firstActiveDate,
     );
 
-    final accent = AppTheme.accent(context);
     final danger = AppTheme.danger(context);
-    final barColor =
-        (status.isExpiringSoon || status.isExpired) ? danger : accent;
+    final highlight =
+        (status.isExpiringSoon || status.isExpired) ? danger : AppTheme.textPrimary(context);
 
-    final rawCode = (user?.codigoInvitacion ?? '').trim();
-    final createdText = status.createdAt != null
+    final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
+    final linkedDevices = user?.effectiveDevices.length ?? 1;
+    final isVip = user?.isVip == true;
+    final email = user?.email ?? '';
+    final uid = user?.uid ?? '';
+
+    final createdLabel = status.createdAt != null
         ? MembershipTimeStatus.formatDate(status.createdAt!)
         : activityService.getFormattedStartDate();
 
-    return ProfileSubsectionScaffold(
-      title: 'Estado y acceso',
-      trailing: ProfileHeaderCircleButton(
+    return PvPage(
+      title: 'Mi cuenta y vigencia',
+      subtitle: 'Estado en tiempo real, suscripción y seguridad',
+      trailing: PvIconButton(
         icon: Icons.sync_rounded,
         tooltip: 'Sincronizar estado',
-        spinning: _syncing,
-        onTap: _syncAccountStatus,
+        onTap: _syncing ? null : () => _syncAccountStatus(),
       ),
       children: [
-        // Tarjeta destacada (.hl)
-        ProfileRise(
-          index: 0,
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppTheme.surface3(context),
-              borderRadius: BorderRadius.circular(31),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (status.isUnlimited)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        '∞',
-                        style: AppFont.primary(
-                          fontSize: 44,
-                          fontWeight: FontWeight.w700,
-                          height: 1.0,
-                          color: AppTheme.textPrimary(context),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'acceso permanente',
-                        style: AppFont.primary(
-                          fontSize: 15,
-                          color: AppTheme.textSecondary(context),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        '${status.days}',
-                        style: AppFont.primary(
-                          fontSize: 46,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.9,
-                          height: 1.0,
-                          color: AppTheme.textPrimary(context),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          status.days == 1
-                              ? 'día restante (${status.hours}h ${status.minutes}m)'
-                              : 'días de acceso restantes',
-                          style: AppFont.primary(
-                            fontSize: 15,
-                            color: AppTheme.textSecondary(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: Container(
-                    height: 10,
-                    color: AppTheme.surface1(context),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween<double>(
-                          begin: 0.0,
-                          end: status.progressFraction,
-                        ),
-                        duration: const Duration(milliseconds: 650),
-                        curve: kProfileRiseCurve,
-                        builder: (context, val, _) => FractionallySizedBox(
-                          widthFactor: val.clamp(0.0, 1.0),
-                          heightFactor: 1.0,
-                          child: ColoredBox(color: barColor),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  status.expiresAt != null
-                      ? 'Vence el ${MembershipTimeStatus.formatDateTime(status.expiresAt!)}'
-                      : status.helperMessage,
-                  style: AppFont.primary(
-                    fontSize: 13,
-                    color: AppTheme.textTertiary(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        _StatusCard(
+          status: status,
+          highlight: highlight,
+          isVip: isVip,
+          plan: user?.plan,
+          createdLabel: createdLabel,
         ),
-
+        PvGroup(
+          title: 'Ficha de tu cuenta',
+          items: [
+            PvItem(
+              icon: Icons.verified_user_outlined,
+              title: 'Estado de acceso',
+              subtitle: 'Monitoreo automático en tiempo real',
+              value: user?.activo == true ? 'Habilitado' : 'Inactivo',
+            ),
+            PvItem(
+              icon: Icons.workspace_premium_outlined,
+              title: 'Nivel de suscripción',
+              subtitle: 'Beneficios y catálogo desbloqueado',
+              value: MembershipTimeStatus.formatPlanName(user?.plan),
+            ),
+            PvItem(
+              icon: Icons.alternate_email_rounded,
+              title: 'Correo registrado',
+              subtitle: email.isNotEmpty ? email : 'Sin correo',
+              trailing: email.isNotEmpty
+                  ? PvPill(
+                      label: 'Copiar',
+                      icon: Icons.copy_rounded,
+                      onTap: () => _copyValue('Correo', email),
+                    )
+                  : null,
+            ),
+            PvItem(
+              icon: Icons.fingerprint_rounded,
+              title: 'Identificador de usuario (UID)',
+              subtitle: MembershipTimeStatus.shortUid(user?.uid),
+              trailing: uid.isNotEmpty
+                  ? PvPill(
+                      label: 'Copiar',
+                      icon: Icons.copy_rounded,
+                      onTap: () => _copyValue('ID de cuenta', uid),
+                    )
+                  : null,
+            ),
+            if (user?.codigoInvitacion != null &&
+                user!.codigoInvitacion!.trim().isNotEmpty)
+              PvItem(
+                icon: Icons.confirmation_number_outlined,
+                title: 'Código de alta',
+                subtitle: 'Invitación asociada a tu registro',
+                value: user.codigoInvitacion!.trim(),
+              ),
+          ],
+        ),
+        _Timeline(
+          entries: [
+            ('Miembro desde', createdLabel, true),
+            (
+              'Última actualización',
+              user?.actualizadoEn != null
+                  ? MembershipTimeStatus.formatDateTime(user!.actualizadoEn!)
+                  : 'Sin registros',
+              user?.actualizadoEn != null,
+            ),
+            (
+              'Vencimiento',
+              status.expiresAt != null
+                  ? MembershipTimeStatus.formatDateTime(status.expiresAt!)
+                  : 'Sin caducidad',
+              status.isExpired,
+            ),
+          ],
+        ),
+        PvGroup(
+          title: 'Dispositivos y sesión',
+          items: [
+            PvItem(
+              icon: _platformIcon(currentDevice?.platform),
+              title: currentDevice?.model.isNotEmpty == true
+                  ? currentDevice!.model
+                  : 'Este dispositivo',
+              subtitle: [
+                if (currentDevice?.osVersion.isNotEmpty == true)
+                  currentDevice!.osVersion,
+                'ID ${DeviceIdentityService.shortId(currentDevice?.id ?? user?.deviceId)}',
+              ].join(' · '),
+              value: 'Autorizado',
+            ),
+            PvItem(
+              icon: Icons.devices_other_rounded,
+              title: 'Cupo de pantallas simultáneas',
+              subtitle: linkedDevices >= maxDevices
+                  ? 'Todos los cupos de tu plan están vinculados'
+                  : 'Tenés ${maxDevices - linkedDevices} cupo disponible',
+              value: '$linkedDevices / $maxDevices',
+              chevron: true,
+              onTap: () => Navigator.push(
+                context,
+                AppAnimations.createRoute(const DevicesScreen()),
+              ),
+            ),
+            PvItem(
+              icon: Icons.notifications_active_outlined,
+              title: 'Alertas push del sistema',
+              subtitle: _notificationsEnabled
+                  ? 'Recibiendo avisos de partidos y novedades'
+                  : 'Permiso desactivado en este dispositivo',
+              value: _notificationsEnabled ? 'Activas' : 'Pausadas',
+            ),
+          ],
+        ),
+        _CatalogRow(
+          channels: channelProvider.allChannels.length,
+          radios: radioProvider.radios.length,
+          matches: soccerProvider.soccerData?.matches.length ?? 0,
+        ),
+        PvButton(
+          label: 'Sincronizar estado ahora',
+          icon: Icons.sync_rounded,
+          loading: _syncing,
+          onTap: _syncing ? null : () => _syncAccountStatus(),
+        ),
         const SizedBox(height: 8),
-
-        // Ficha key-value (.kv)
-        ProfileRise(
-          index: 1,
-          child: ProfileGroupCard(
-            children: [
-              _KvRow(
-                label: 'Estado',
-                value: status.isActive ? 'Activo' : status.compactBadge,
-              ),
-              _KvRow(
-                label: 'Plan',
-                value: MembershipTimeStatus.formatPlanName(user?.plan),
-              ),
-              if (rawCode.isNotEmpty)
-                _KvCodeRow(
-                  code: _showCode ? rawCode : _maskCode(rawCode),
-                  shown: _showCode,
-                  onToggle: () => setState(() => _showCode = !_showCode),
-                  onCopy: () => _copy('Código', rawCode),
-                ),
-              _KvRow(
-                label: 'Correo',
-                value: user?.email.isNotEmpty == true
-                    ? user!.email
-                    : 'No disponible',
-              ),
-              if (user?.uid.isNotEmpty == true)
-                _KvRow(
-                  label: 'ID',
-                  value: MembershipTimeStatus.shortUid(user!.uid),
-                  onTap: () => _copy('ID de cuenta', user.uid),
-                ),
-            ],
-          ),
-        ),
-
-        // Timeline (.tl)
-        ProfileRise(
-          index: 2,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 26, 6, 4),
-            child: Column(
-              children: [
-                _TimelineItem(
-                  title: 'Cuenta creada',
-                  subtitle: createdText,
-                  completed: true,
-                ),
-                if (rawCode.isNotEmpty)
-                  _TimelineItem(
-                    title: 'Código de acceso activado',
-                    subtitle: rawCode,
-                    completed: true,
-                  ),
-                _TimelineItem(
-                  title: 'Dispositivo autorizado',
-                  subtitle: userProvider.currentDevice?.model.isNotEmpty == true
-                      ? userProvider.currentDevice!.model
-                      : 'Este dispositivo',
-                  completed: true,
-                ),
-                const _TimelineItem(
-                  title: 'Último ingreso',
-                  subtitle: 'Hoy',
-                  completed: true,
-                  isLast: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        ProfileRise(
-          index: 3,
-          child: ProfileActionButton(
-            label: 'Consultar soporte',
-            variant: ProfileButtonVariant.soft,
-            onTap: () => Navigator.push<void>(
-              context,
-              profileRoute(const SupportScreen()),
-            ),
+        PvButton(
+          label: 'Consultar renovación o soporte',
+          tone: PvTone.ghost,
+          icon: Icons.support_agent_rounded,
+          onTap: () => Navigator.push(
+            context,
+            AppAnimations.createRoute(const SupportScreen()),
           ),
         ),
       ],
@@ -462,148 +448,440 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
   }
 }
 
-class _KvRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  const _KvRow({
-    required this.label,
-    required this.value,
-    this.onTap,
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.status,
+    required this.highlight,
+    required this.isVip,
+    required this.plan,
+    required this.createdLabel,
   });
+
+  final MembershipTimeStatus status;
+  final Color highlight;
+  final bool isVip;
+  final String? plan;
+  final String createdLabel;
 
   @override
   Widget build(BuildContext context) {
-    return ProfileGroupRow(
-      title: label,
-      valueText: value,
-      onTap: onTap,
-    );
-  }
-}
+    final ink = AppTheme.textPrimary(context);
 
-class _KvCodeRow extends StatelessWidget {
-  final String code;
-  final bool shown;
-  final VoidCallback onToggle;
-  final VoidCallback onCopy;
-
-  const _KvCodeRow({
-    required this.code,
-    required this.shown,
-    required this.onToggle,
-    required this.onCopy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ProfileGroupRow(
-      title: 'Código',
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            code,
-            style: AppFont.mono(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textPrimary(context),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: PvCard(
+        borderRadius: BorderRadius.circular(kPvBig),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface1(context),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: highlight,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        status.statusPillLabel,
+                        style: AppFont.mono(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: highlight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                ProfilePlanBadge(isVip: isVip, plan: plan, compact: true),
+              ],
             ),
-          ),
-          const SizedBox(width: 8),
-          ProfileMiniPillButton(
-            label: shown ? 'Ocultar' : 'Mostrar',
-            onTap: onToggle,
-          ),
-          const SizedBox(width: 6),
-          ProfileMiniPillButton(
-            label: 'Copiar',
-            onTap: onCopy,
-          ),
-        ],
+            const SizedBox(height: 20),
+            Text(
+              status.isUnlimited ? 'TIEMPO RESTANTE' : 'TIEMPO EXACTO RESTANTE',
+              style: AppFont.mono(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.1,
+                color: AppTheme.textTertiary(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (status.isUnlimited)
+              Row(
+                children: [
+                  Icon(Icons.all_inclusive_rounded, size: 34, color: ink),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Acceso permanente',
+                      style: AppFont.primary(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  _CountdownCell(
+                    value: status.days.toString().padLeft(2, '0'),
+                    unit: status.days == 1 ? 'DÍA' : 'DÍAS',
+                    accentColor: highlight,
+                    emphasized: true,
+                  ),
+                  const SizedBox(width: 8),
+                  _CountdownCell(
+                    value: status.hours.toString().padLeft(2, '0'),
+                    unit: 'HORAS',
+                    accentColor: highlight,
+                  ),
+                  const SizedBox(width: 8),
+                  _CountdownCell(
+                    value: status.minutes.toString().padLeft(2, '0'),
+                    unit: 'MIN',
+                    accentColor: highlight,
+                  ),
+                  const SizedBox(width: 8),
+                  _CountdownCell(
+                    value: status.seconds.toString().padLeft(2, '0'),
+                    unit: 'SEG',
+                    accentColor: highlight,
+                  ),
+                ],
+              ),
+            const SizedBox(height: 18),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: status.progressFraction),
+                duration: const Duration(milliseconds: 500),
+                curve: Curves.easeOutCubic,
+                builder: (context, val, _) => LinearProgressIndicator(
+                  value: val,
+                  minHeight: 7,
+                  backgroundColor: AppTheme.surface1(context),
+                  valueColor: AlwaysStoppedAnimation<Color>(highlight),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              status.helperMessage,
+              style: AppFont.primary(
+                fontSize: 13,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+                color: AppTheme.textSecondary(context),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _DateMetaColumn(
+                    label: 'MIEMBRO DESDE',
+                    value: createdLabel,
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 28,
+                  color: AppTheme.border(context),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: _DateMetaColumn(
+                    label: 'VENCIMIENTO',
+                    value: status.expiresAt != null
+                        ? MembershipTimeStatus.formatDateTime(status.expiresAt!)
+                        : 'Sin caducidad',
+                    highlight: status.isExpiringSoon,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _TimelineItem extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool completed;
-  final bool isLast;
+/// Cronología del HTML: pasos con punto y línea vertical.
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.entries});
 
-  const _TimelineItem({
-    required this.title,
-    required this.subtitle,
-    this.completed = false,
-    this.isLast = false,
-  });
+  final List<(String, String, bool)> entries;
 
   @override
   Widget build(BuildContext context) {
-    final dotColor = completed
-        ? AppTheme.accent(context)
-        : AppTheme.surface3(context);
-    final lineColor = AppTheme.surface3(context);
-
-    return IntrinsicHeight(
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 24,
+          const PvSectionTitle('Cronología'),
+          PvCard(
+            borderRadius: BorderRadius.circular(kPvBig),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
             child: Column(
               children: [
-                const SizedBox(height: 2),
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: dotColor,
-                  ),
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 2,
-                      margin: const EdgeInsets.symmetric(vertical: 2),
-                      color: lineColor,
+                for (var i = 0; i < entries.length; i++)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Column(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              margin: const EdgeInsets.only(top: 4),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: entries[i].$3
+                                    ? AppTheme.textPrimary(context)
+                                    : AppTheme.surface1(context),
+                              ),
+                            ),
+                            if (i < entries.length - 1)
+                              Expanded(
+                                child: Container(
+                                  width: 2,
+                                  margin: const EdgeInsets.symmetric(vertical: 4),
+                                  color: AppTheme.surface1(context),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entries[i].$1,
+                                  style: AppFont.primary(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppTheme.textPrimary(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entries[i].$2,
+                                  style: AppFont.primary(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppTheme.textTertiary(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppFont.primary(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: AppTheme.textPrimary(context),
+        ],
+      ),
+    );
+  }
+}
+
+class _CatalogRow extends StatelessWidget {
+  const _CatalogRow({
+    required this.channels,
+    required this.radios,
+    required this.matches,
+  });
+
+  final int channels;
+  final int radios;
+  final int matches;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = <(IconData, int, String)>[
+      (Icons.live_tv_rounded, channels, 'Canales TV'),
+      (Icons.radio_rounded, radios, 'Emisoras FM/AM'),
+      (Icons.sports_soccer_rounded, matches, 'Partidos hoy'),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PvSectionTitle('Incluido en tu acceso'),
+          Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: PvCard(
+                    borderRadius: pvHorizontalRadiusFor(i, tiles.length),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 16,
+                      horizontal: 8,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          tiles[i].$1,
+                          size: 19,
+                          color: AppTheme.textPrimary(context),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${tiles[i].$2}',
+                          style: AppFont.mono(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary(context),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tiles[i].$3,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: AppFont.primary(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.textTertiary(context),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: AppFont.primary(
-                      fontSize: 13,
-                      color: AppTheme.textTertiary(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CountdownCell extends StatelessWidget {
+  const _CountdownCell({
+    required this.value,
+    required this.unit,
+    required this.accentColor,
+    this.emphasized = false,
+  });
+
+  final String value;
+  final String unit;
+  final Color accentColor;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppTheme.surface1(context),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              value,
+              style: AppFont.mono(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: emphasized ? accentColor : AppTheme.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              unit,
+              style: AppFont.mono(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: AppTheme.textTertiary(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DateMetaColumn extends StatelessWidget {
+  const _DateMetaColumn({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppFont.mono(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+            color: AppTheme.textTertiary(context),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppFont.mono(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: highlight
+                ? AppTheme.danger(context)
+                : AppTheme.textPrimary(context),
+          ),
+        ),
+      ],
     );
   }
 }

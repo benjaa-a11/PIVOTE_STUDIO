@@ -1,12 +1,14 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
 import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/theme_provider.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
+import 'package:pivote/shared/widgets/app_notifications.dart';
+import 'package:pivote/shared/widgets/common/app_dialogs.dart';
+import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class StorageManagerScreen extends StatefulWidget {
   const StorageManagerScreen({super.key});
@@ -16,377 +18,275 @@ class StorageManagerScreen extends StatefulWidget {
 }
 
 class _StorageManagerScreenState extends State<StorageManagerScreen> {
-  bool _loading = true;
-  bool _clearing = false;
-
-  int _totalSize = 0;
-  int _imageSize = 0;
-  int _appCacheSize = 0;
-  int _prefsSize = 0;
-
-  String _formattedTotal = '0 B';
-  String _formattedImage = '0 B';
-  String _formattedAppCache = '0 B';
-  String _formattedPrefs = '0 B';
-
+  Map<String, dynamic> _stats = {};
+  bool _isCleaning = false;
   bool _wifiOnly = true;
-  String _quality = 'Automática (adaptativa)';
-
-  static const _qualityOptions = <String>[
-    'Automática (adaptativa)',
-    'Alta (1080p)',
-    'Estándar (720p)',
-    'Ahorro de datos',
-  ];
+  String _downloadQuality = 'Alta';
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    _loadData();
   }
 
-  Future<void> _loadAll() async {
-    await Future.wait([_loadPrefs(), _loadStats()]);
-  }
-
-  Future<void> _loadPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
+  Future<void> _loadData() async {
+    final results = await Future.wait([
+      CacheManagerService.getCacheStatistics(),
+      SharedPreferences.getInstance(),
+    ]);
     if (!mounted) return;
+    final stats = results[0] as Map<String, dynamic>;
+    final prefs = results[1] as SharedPreferences;
     setState(() {
+      _stats = stats;
       _wifiOnly = prefs.getBool('storage_wifi_only') ?? true;
-      _quality =
-          prefs.getString('storage_download_quality') ??
-          'Automática (adaptativa)';
+      _downloadQuality = prefs.getString('storage_download_quality') ?? 'Alta';
     });
   }
 
-  Future<void> _loadStats() async {
-    final stats = await CacheManagerService.getCacheStatistics();
-    if (!mounted) return;
-    setState(() {
-      _loading = false;
-      _totalSize = (stats['totalSize'] as int?) ?? 0;
-      _imageSize = (stats['imageCacheSize'] as int?) ?? 0;
-      _appCacheSize = (stats['appCacheSize'] as int?) ?? 0;
-      _prefsSize = (stats['preferencesSize'] as int?) ?? 0;
-      _formattedTotal = (stats['formattedTotalSize'] as String?) ?? '0 B';
-      _formattedImage = (stats['formattedImageSize'] as String?) ?? '0 B';
-      _formattedAppCache =
-          (stats['formattedAppCacheSize'] as String?) ?? '0 B';
-      _formattedPrefs = (stats['formattedPrefsSize'] as String?) ?? '0 B';
-    });
-  }
-
-  Future<void> _saveWifiOnly(bool value) async {
-    setState(() => _wifiOnly = value);
+  Future<void> _toggleWifiOnly(bool val) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('storage_wifi_only', value);
+    await prefs.setBool('storage_wifi_only', val);
+    if (mounted) setState(() => _wifiOnly = val);
   }
 
-  Future<void> _pickQuality() async {
-    final selected = await showModalBottomSheet<String>(
+  Future<void> _pickDownloadQuality() async {
+    const options = [
+      ('Alta', 'Máxima nitidez disponible'),
+      ('Media', 'Balance entre calidad y datos'),
+      ('Baja', 'Ahorro máximo de espacio'),
+    ];
+
+    final chosen = await AppDialogs.showModal<String>(
       context: context,
-      backgroundColor: AppTheme.surface1(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
-      ),
-      builder: (ctx) {
-        final bottom = MediaQuery.paddingOf(ctx).bottom;
-        return SafeArea(
+      child: Builder(
+        builder: (ctx) => SafeArea(
           top: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(24, 18, 24, bottom + 18),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.border(ctx),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
+                const PivoteSheetHeader(
+                  title: 'Calidad de descarga',
+                  subtitle: 'Elegí la calidad predeterminada',
+                  icon: Icons.high_quality_rounded,
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  'Calidad predeterminada',
-                  style: AppFont.primary(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary(ctx),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ProfileGroupCard(
-                  children: [
-                    for (final option in _qualityOptions)
-                      ProfileGroupRow(
-                        title: option,
-                        trailing: _quality == option
+                const SizedBox(height: 16),
+                PvGroup(
+                  bottom: 0,
+                  items: [
+                    for (final (label, desc) in options)
+                      PvItem(
+                        title: label,
+                        subtitle: desc,
+                        trailing: _downloadQuality == label
                             ? Icon(
                                 Icons.check_circle_rounded,
-                                color: AppTheme.accent(ctx),
-                                size: 22,
+                                size: 20,
+                                color: AppTheme.textPrimary(ctx),
                               )
                             : null,
-                        onTap: () => Navigator.of(ctx).pop(option),
+                        onTap: () => Navigator.pop(ctx, label),
                       ),
                   ],
                 ),
               ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
 
-    if (selected != null && mounted) {
-      setState(() => _quality = selected);
+    if (chosen != null && mounted) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('storage_download_quality', selected);
+      await prefs.setString('storage_download_quality', chosen);
+      if (mounted) setState(() => _downloadQuality = chosen);
     }
   }
 
-  Future<void> _clearImages() async {
-    setState(() => _clearing = true);
-    await CacheManagerService.clearImageCache();
-    await _loadStats();
-    if (!mounted) return;
-    setState(() => _clearing = false);
-    showProfileToast(context, 'Caché de imágenes liberada');
-  }
+  Future<void> _handleClearCache() async {
+    final confirmed = await AppDialogs.showConfirm(
+      context: context,
+      title: '¿Limpiar caché?',
+      message:
+          'Se liberará el espacio temporal de imágenes y búfer de reproducción.',
+      confirmLabel: 'Limpiar caché',
+      cancelLabel: 'Cancelar',
+      isDestructive: true,
+      type: AppDialogType.warning,
+    );
 
-  Future<void> _clearAppCache() async {
-    setState(() => _clearing = true);
-    await CacheManagerService.clearAppCache();
-    await _loadStats();
-    if (!mounted) return;
-    setState(() => _clearing = false);
-    showProfileToast(context, 'Caché de aplicación liberada');
-  }
+    if (confirmed != true || !mounted) return;
 
-  Future<void> _clearAll() async {
-    setState(() => _clearing = true);
+    await HapticFeedback.mediumImpact();
+    setState(() => _isCleaning = true);
+    await Future.delayed(const Duration(milliseconds: 350));
+
     await CacheManagerService.clearAllCache(clearHistory: false);
-    await _loadStats();
-    if (!mounted) return;
-    setState(() => _clearing = false);
-    showProfileToast(context, 'Caché local optimizada');
+    await _loadData();
+
+    if (mounted) {
+      setState(() => _isCleaning = false);
+      AppNotifications.showSuccess(context, 'Caché limpiada correctamente');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduce = context.select<ThemeProvider, bool>(
-      (p) => p.reduceAnimations,
-    );
-    final accent = AppTheme.accent(context);
-    final cleanableBytes = _imageSize + _appCacheSize;
+    final ink = AppTheme.textPrimary(context);
+    final segColor1 = ink;
+    final segColor2 = ink.withValues(alpha: 0.5);
+    final segColor3 = AppTheme.textTertiary(context);
 
-    return ProfileSubsectionScaffold(
+    final totalFormatted = (_stats['formattedTotalSize'] as String?) ?? '0 B';
+    final imageFormatted = (_stats['formattedImageSize'] as String?) ?? '0 B';
+    final appCacheFormatted =
+        (_stats['formattedAppCacheSize'] as String?) ?? '0 B';
+    final prefsFormatted = (_stats['formattedPrefsSize'] as String?) ?? '0 B';
+
+    final imgBytes = (_stats['imageCacheSize'] as int?) ?? 0;
+    final appBytes = (_stats['appCacheSize'] as int?) ?? 0;
+    final prefBytes = (_stats['preferencesSize'] as int?) ?? 0;
+    final totalBytes = imgBytes + appBytes + prefBytes;
+
+    return PvPage(
       title: 'Almacenamiento',
-      subtitle: _loading
-          ? 'Calculando uso de caché local...'
-          : 'Pivote usa $_formattedTotal en caché local',
-      onRefresh: _loadStats,
+      subtitle: 'Caché local y descargas',
       children: [
-        ProfileRise(
-          index: 1,
-          enabled: !reduce,
-          child: _StorageSegmentedBar(
-            totalBytes: _totalSize,
-            imageBytes: _imageSize,
-            appCacheBytes: _appCacheSize,
-            prefsBytes: _prefsSize,
-          ),
-        ),
-        const SizedBox(height: 6),
-        ProfileRise(
-          index: 2,
-          enabled: !reduce,
-          child: const ProfileSectionTitle('Desglose local'),
-        ),
-        ProfileRise(
-          index: 3,
-          enabled: !reduce,
-          child: ProfileGroupCard(
+        PvCard(
+          borderRadius: const BorderRadius.all(Radius.circular(kPvBig)),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ProfileGroupRow(
-                leading: _StorageDotBox(color: accent),
-                title: 'Imágenes y logos',
-                subtitle: _formattedImage,
-                trailing: _imageSize > 0
-                    ? ProfileMiniPillButton(
-                        label: 'Borrar',
-                        onTap: _clearing ? () {} : _clearImages,
-                      )
-                    : null,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      totalFormatted,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.mono(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'en caché local',
+                    style: AppFont.primary(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textTertiary(context),
+                    ),
+                  ),
+                ],
               ),
-              ProfileGroupRow(
-                leading: _StorageDotBox(color: accent.withValues(alpha: 0.6)),
-                title: 'Caché de aplicación',
-                subtitle: _formattedAppCache,
-                trailing: _appCacheSize > 0
-                    ? ProfileMiniPillButton(
-                        label: 'Borrar',
-                        onTap: _clearing ? () {} : _clearAppCache,
-                      )
-                    : null,
+              const SizedBox(height: 16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: SizedBox(
+                  height: 11,
+                  width: double.infinity,
+                  child: totalBytes == 0
+                      ? ColoredBox(color: AppTheme.surface1(context))
+                      : Row(
+                          children: [
+                            if (imgBytes > 0)
+                              Expanded(
+                                flex: imgBytes,
+                                child: ColoredBox(color: segColor1),
+                              ),
+                            if (appBytes > 0)
+                              Expanded(
+                                flex: appBytes,
+                                child: ColoredBox(color: segColor2),
+                              ),
+                            if (prefBytes > 0)
+                              Expanded(
+                                flex: prefBytes,
+                                child: ColoredBox(color: segColor3),
+                              ),
+                          ],
+                        ),
+                ),
               ),
-              ProfileGroupRow(
-                leading: _StorageDotBox(color: accent.withValues(alpha: 0.3)),
-                title: 'Preferencias y datos',
-                subtitle: 'Ajustes guardados en el dispositivo',
-                valueText: _formattedPrefs,
-              ),
+              const SizedBox(height: 10),
             ],
           ),
         ),
-        ProfileRise(
-          index: 4,
-          enabled: !reduce,
-          child: const ProfileSectionTitle('Reproducción y datos'),
+        const SizedBox(height: 24),
+        PvGroup(
+          items: [
+            PvItem(
+              leading: _Dot(color: segColor1),
+              title: 'Imágenes y logos',
+              value: imageFormatted,
+            ),
+            PvItem(
+              leading: _Dot(color: segColor2),
+              title: 'Caché de aplicación',
+              value: appCacheFormatted,
+            ),
+            PvItem(
+              leading: _Dot(color: segColor3),
+              title: 'Preferencias y datos',
+              value: prefsFormatted,
+            ),
+          ],
         ),
-        ProfileRise(
-          index: 5,
-          enabled: !reduce,
-          child: ProfileGroupCard(
-            children: [
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(icon: Icons.wifi_rounded),
-                title: 'Solo con Wi-Fi',
-                subtitle: 'Limitar precarga de alta definición a Wi-Fi',
-                trailing: ProfileSwitch(
-                  value: _wifiOnly,
-                  onChanged: _saveWifiOnly,
-                ),
-                onTap: () => _saveWifiOnly(!_wifiOnly),
-              ),
-              ProfileGroupRow(
-                leading: const ProfileSettingIconBox(
-                  icon: Icons.tune_rounded,
-                ),
-                title: 'Calidad predeterminada',
-                valueText: _quality,
-                showChevron: true,
-                onTap: _pickQuality,
-              ),
-            ],
-          ),
+        PvGroup(
+          title: 'Descargas',
+          items: [
+            PvItem(
+              icon: Icons.wifi_rounded,
+              title: 'Solo con Wi-Fi',
+              subtitle: 'Evitá consumir datos móviles',
+              switchValue: _wifiOnly,
+              onSwitch: _toggleWifiOnly,
+            ),
+            PvItem(
+              icon: Icons.high_quality_rounded,
+              title: 'Calidad predeterminada',
+              value: _downloadQuality,
+              chevron: true,
+              onTap: _pickDownloadQuality,
+            ),
+          ],
         ),
-        ProfileRise(
-          index: 6,
-          enabled: !reduce,
-          child: ProfileActionButton(
-            label: 'Limpiar caché',
-            variant: ProfileButtonVariant.soft,
-            loading: _clearing,
-            enabled: cleanableBytes > 0,
-            onTap: cleanableBytes > 0 ? _clearAll : null,
-          ),
+        PvButton(
+          label: 'Limpiar caché · $totalFormatted',
+          tone: PvTone.ghost,
+          loading: _isCleaning,
+          onTap: _isCleaning ? null : () => _handleClearCache(),
         ),
       ],
     );
   }
 }
 
-class _StorageSegmentedBar extends StatelessWidget {
-  final int totalBytes;
-  final int imageBytes;
-  final int appCacheBytes;
-  final int prefsBytes;
+class _Dot extends StatelessWidget {
+  const _Dot({required this.color});
 
-  const _StorageSegmentedBar({
-    required this.totalBytes,
-    required this.imageBytes,
-    required this.appCacheBytes,
-    required this.prefsBytes,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final segments = <({int flex, Color color})>[
-      if (imageBytes > 0)
-        (
-          flex: math.max(1, ((imageBytes / math.max(totalBytes, 1)) * 100).round()),
-          color: accent,
-        ),
-      if (appCacheBytes > 0)
-        (
-          flex: math.max(
-            1,
-            ((appCacheBytes / math.max(totalBytes, 1)) * 100).round(),
-          ),
-          color: accent.withValues(alpha: 0.6),
-        ),
-      if (prefsBytes > 0)
-        (
-          flex: math.max(1, ((prefsBytes / math.max(totalBytes, 1)) * 100).round()),
-          color: accent.withValues(alpha: 0.3),
-        ),
-    ];
-
-    if (segments.isEmpty) {
-      return Container(
-        height: 16,
-        decoration: BoxDecoration(
-          color: AppTheme.surface3(context),
-          borderRadius: BorderRadius.circular(999),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 16,
-      child: Row(
-        children: [
-          for (int i = 0; i < segments.length; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            Expanded(
-              flex: segments[i].flex,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 380),
-                curve: kProfileRiseCurve,
-                decoration: BoxDecoration(
-                  color: segments[i].color,
-                  borderRadius: BorderRadius.horizontal(
-                    left: Radius.circular(i == 0 ? 999 : 4),
-                    right: Radius.circular(i == segments.length - 1 ? 999 : 4),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StorageDotBox extends StatelessWidget {
   final Color color;
 
-  const _StorageDotBox({required this.color});
-
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: 40,
       height: 40,
-      decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
+      child: Center(
+        child: Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
       ),
     );
