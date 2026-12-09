@@ -10,7 +10,6 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/preferences/data/services/match_alert_service.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
