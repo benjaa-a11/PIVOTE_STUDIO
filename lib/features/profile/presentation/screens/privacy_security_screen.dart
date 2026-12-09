@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/animations/app_animations.dart';
@@ -17,7 +17,6 @@ class PrivacySecurityScreen extends StatefulWidget {
 }
 
 class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
-  bool _saveHistory = true;
   bool _privateProfile = false;
 
   @override
@@ -30,7 +29,6 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _saveHistory = prefs.getBool('privacy_save_history') ?? true;
       _privateProfile = prefs.getBool('privacy_private_profile') ?? false;
     });
   }
@@ -40,7 +38,6 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
     await prefs.setBool(key, value);
     if (!mounted) return;
     setState(() {
-      if (key == 'privacy_save_history') _saveHistory = value;
       if (key == 'privacy_private_profile') _privateProfile = value;
     });
   }
@@ -68,13 +65,6 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
           title: 'Privacidad',
           items: [
             PvItem(
-              icon: Icons.history_rounded,
-              title: 'Guardar historial',
-              subtitle: 'Registrar los canales que reproducís',
-              switchValue: _saveHistory,
-              onSwitch: (v) => _updatePref('privacy_save_history', v),
-            ),
-            PvItem(
               icon: Icons.visibility_off_outlined,
               title: 'Perfil privado',
               subtitle: 'Solo vos ves tus favoritos',
@@ -88,7 +78,7 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
           items: [
             PvItem(
               icon: Icons.lock_outline_rounded,
-              title: 'Cambiar contraseña',
+              title: 'Cambiar contraseÃ±a',
               chevron: true,
               onTap: () => Navigator.push(
                 context,
@@ -180,7 +170,7 @@ class DevicesScreen extends StatelessWidget {
             PvItem(
               icon: _platformIcon(currentDevice?.platform),
               title: currentDevice?.label ?? 'Este dispositivo',
-              subtitle: 'ID: $shortId · Vinculado a tu cuenta',
+              subtitle: 'ID: $shortId Â· Vinculado a tu cuenta',
               value: 'Actual',
             ),
           ],
@@ -190,9 +180,9 @@ class DevicesScreen extends StatelessWidget {
           items: [
             PvItem(
               icon: Icons.shield_outlined,
-              title: 'Si cambiás de celular',
+              title: 'Si cambiÃ¡s de celular',
               subtitle:
-                  'Pedí al administrador que resetee tu dispositivo para liberar el cupo.',
+                  'PedÃ­ al administrador que resetee tu dispositivo para liberar el cupo.',
               value: '$linked / $maxDevices',
             ),
           ],
@@ -201,3 +191,4 @@ class DevicesScreen extends StatelessWidget {
     );
   }
 }
+

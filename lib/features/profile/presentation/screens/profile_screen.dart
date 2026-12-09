@@ -1,9 +1,10 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/app_activity_service.dart';
 import 'package:pivote/core/services/app_remote_config_service.dart';
@@ -14,27 +15,23 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
-import 'package:pivote/features/favorites/data/services/viewing_history_service.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
 import 'package:pivote/features/favorites/presentation/screens/favorites_screen.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/preferences/presentation/screens/soccer_preferences_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/about_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/activity_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/appearance_settings_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/edit_profile_screen.dart';
-import 'package:pivote/features/profile/presentation/screens/history_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/notifications_settings_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/storage_manager_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
-import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
+import 'package:pivote/features/soccer/data/services/soccer_service.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 
@@ -46,292 +43,124 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String _cacheSize = '0 B';
-  int _historyCount = 0;
-  bool _notificationsEnabled = false;
-  Timer? _membershipTicker;
+  bool _notificationsEnabled = true;
+  String _cacheSize = '...';
 
   @override
   void initState() {
     super.initState();
-    _refreshDynamicState();
-    // Mantiene actualizado cada 30 s el tiempo restante de suscripción.
-    _membershipTicker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
+    _loadData();
   }
 
-  @override
-  void dispose() {
-    _membershipTicker?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _refreshDynamicState() async {
+  Future<void> _loadData() async {
     try {
       final results = await Future.wait<dynamic>([
-        CacheManagerService.getFormattedCacheSize(),
-        ViewingHistoryService.getTopChannels(),
         NotificationService.areNotificationsEnabled(),
+        CacheManagerService.getFormattedCacheSize(),
       ]);
+      if (!mounted) return;
+      setState(() {
+        _notificationsEnabled = results[0] as bool;
+        _cacheSize = results[1] as String;
+      });
+    } catch (_) {
       if (mounted) {
         setState(() {
-          _cacheSize = results[0] as String;
-          _historyCount = (results[1] as List<String>).length;
-          _notificationsEnabled = results[2] as bool;
+          _notificationsEnabled = false;
+          _cacheSize = '0 B';
         });
       }
-    } catch (_) {}
-  }
-
-  Future<void> _pullToRefresh() async {
-    unawaited(HapticFeedback.lightImpact());
-    await Future.wait<void>([
-      context.read<UserProvider>().refreshUser().catchError((_) {}),
-      _refreshDynamicState(),
-    ]);
-  }
-
-  Future<void> _open(Widget screen) async {
-    await Navigator.push(context, AppAnimations.createRoute(screen));
-    if (mounted) {
-      unawaited(_refreshDynamicState());
     }
   }
 
-  String _formatActiveTimeCompact(int totalSeconds) {
-    final hours = totalSeconds ~/ 3600;
-    final mins = (totalSeconds % 3600) ~/ 60;
-    if (hours >= 10) return '${hours}h';
-    if (hours >= 1) return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
-    return '${mins.clamp(1, 59)}m';
+  Future<void> _pullToRefresh() async {
+    try {
+      if (!mounted) return;
+      await context.read<UserProvider>().refreshUser();
+      if (!mounted) return;
+      await context.read<SoccerPreferencesProvider>().refreshSystemStatus();
+    } catch (_) {}
+    await _loadData();
   }
 
-  void _copyUid(String uid) {
+  Future<void> _open(Widget page) async {
+    await Navigator.push(context, AppAnimations.createRoute(page));
+    if (mounted) await _loadData();
+  }
+
+  Future<void> _copyUid(String uid) async {
     if (uid.isEmpty) return;
-    unawaited(HapticFeedback.selectionClick());
-    unawaited(Clipboard.setData(ClipboardData(text: uid)));
-    AppNotifications.showInfo(context, 'ID de cuenta copiado al portapapeles');
+    await Clipboard.setData(ClipboardData(text: uid));
+    if (!mounted) return;
+    await HapticFeedback.lightImpact();
+    if (!mounted) return;
+    AppNotifications.showSuccess(context, 'ID copiado');
   }
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
     final userProvider = context.watch<UserProvider>();
+    final themeProvider = context.watch<ThemeProvider>();
+    final radioProvider = context.watch<RadioProvider>();
+    final soccerPrefs = context.watch<SoccerPreferencesProvider>();
     final activityService = context.watch<AppActivityService>();
     final favProvider = context.watch<FavoritesProvider>();
-    final radioProvider = context.watch<RadioProvider>();
-    final soccerPrefsProvider = context.watch<SoccerPreferencesProvider>();
-    final soccerPrefs = soccerPrefsProvider.prefs;
 
     final user = userProvider.user;
     final currentDevice = userProvider.currentDevice;
-    final fullName = [
-      if (user?.name.isNotEmpty == true) user!.name,
-      if (user?.lastName.isNotEmpty == true) user!.lastName,
-    ].join(' ').trim();
-    final displayName = fullName.isNotEmpty ? fullName : 'Usuario';
-    final email = user?.email ?? '';
-    final initial = displayName[0].toUpperCase();
-
-    final isVip = user?.isVip == true;
-    final radioFavCount =
-        radioProvider.radios.where((r) => r.isFavorite).length;
-    final totalFavorites = favProvider.favoriteIds.length + radioFavCount;
+    final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
+    final linkedDevices = user?.effectiveDevices.length ?? 1;
 
     final membership = MembershipTimeStatus.compute(
       user,
       fallbackMemberSince: activityService.firstActiveDate,
     );
 
-    final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 99);
-    final linkedDevices = user?.effectiveDevices.length ?? 1;
-
-    final memberSinceText = membership.createdAt != null
-        ? MembershipTimeStatus.formatDate(membership.createdAt!)
+    DateTime? fallbackSince;
+    {
+      final raw = activityService.getFormattedStartDate().trim();
+      final parts = raw.split('/');
+      if (parts.length == 3) {
+        final d = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        final y = int.tryParse(parts[2]);
+        if (d != null && m != null && y != null) {
+          fallbackSince = DateTime(y, m, d);
+        }
+      }
+      fallbackSince = fallbackSince ?? DateTime.tryParse(raw);
+    }
+    final DateTime? memberSince = user?.creadoEn ?? fallbackSince;
+    final memberSinceText = memberSince != null
+        ? MembershipTimeStatus.formatDate(memberSince)
         : activityService.getFormattedStartDate();
 
-    final soccerSubtitle = soccerPrefs.isEmpty
-        ? 'Elegí tu equipo favorito, país y alertas'
-        : [
-            if (soccerPrefs.mainTeam != null)
-              soccerPrefs.mainTeam!.displayName,
-            if (soccerPrefs.country != null)
-              '${soccerPrefs.country!.flag} ${soccerPrefs.country!.name}',
-            if (soccerPrefs.teams.isNotEmpty)
-              '${soccerPrefs.teams.length} seguido${soccerPrefs.teams.length == 1 ? '' : 's'}',
-          ].join(' · ');
-    final soccerValue = soccerPrefsProvider.alertsActive
-        ? (soccerPrefsProvider.upcomingAlerts.isNotEmpty
-            ? '${soccerPrefsProvider.upcomingAlerts.length} avisos'
-            : 'Activas')
-        : (soccerPrefs.isEmpty ? 'Configurar' : 'Ver');
+    final favTeam = soccerPrefs.prefs.mainTeam;
+    final country = soccerPrefs.prefs.country;
+    final soccerConfigured = soccerPrefs.prefs.hasTeams || soccerPrefs.prefs.hasNationalTarget || country != null;
+    final soccerSubtitle = soccerConfigured
+        ? [
+            if (favTeam != null) favTeam.displayName,
+            if (country != null) country.name,
+          ].join(' · ').isNotEmpty
+            ? [
+                if (favTeam != null) favTeam.displayName,
+                if (country != null) country.name,
+              ].join(' · ')
+            : 'Preferencias configuradas'
+        : 'Elegí tu equipo favorito, país y alertas';
+    final soccerValue = soccerConfigured ? 'Activo' : 'Configurar';
 
-    // Avatar que se superpone al hero (-62 px, como `.who` del HTML).
-    final avatar = SizedBox(
-      width: 112,
-      height: 112,
-      child: Stack(
-        children: [
-          ProfileAvatarWithRing(
-            size: 112,
-            avatarBytes: userProvider.avatarBytes,
-            imagePath: userProvider.profileImagePath,
-            photoUrl: user?.photoUrl,
-            fallbackInitial: initial,
-            onTap: () => _open(const EditProfileScreen()),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 4,
-            child: GestureDetector(
-              onTap: () => _open(const EditProfileScreen()),
-              child: Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.textPrimary(context),
-                  border: Border.all(
-                    color: AppTheme.surface1(context),
-                    width: 3,
-                  ),
-                ),
-                child: Icon(
-                  Icons.edit_rounded,
-                  size: 17,
-                  color: AppTheme.surface1(context),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    final radioFavCount = radioProvider.radios.where((r) => r.isFavorite).length;
+    final totalFavorites = favProvider.favoriteIds.length + radioFavCount;
 
-    final who = Column(
-      children: [
-        SizedBox(
-          height: 50,
-          child: OverflowBox(
-            minWidth: 112,
-            maxWidth: 112,
-            minHeight: 112,
-            maxHeight: 112,
-            alignment: Alignment.topCenter,
-            child: Transform.translate(
-              offset: const Offset(0, -62),
-              child: avatar,
-            ),
-          ),
-        ),
-        Text(
-          displayName,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppFont.primary(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.24,
-            color: AppTheme.textPrimary(context),
-          ),
-        ),
-        if (email.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              email,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFont.primary(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w400,
-                color: AppTheme.textSecondary(context),
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (membership.isActive)
-                _chip(context, label: 'Cuenta activa', dot: true),
-              ProfilePlanBadge(isVip: isVip, plan: user?.plan),
-              _chip(
-                context,
-                label:
-                    '${activityService.getArgentineRankEmoji()} ${activityService.getArgentineRank().replaceAll(' ⭐⭐⭐', '')}',
-              ),
-              if (soccerPrefs.mainTeam != null || soccerPrefs.country != null)
-                _chip(
-                  context,
-                  label: soccerPrefs.mainTeam?.displayName ??
-                      soccerPrefs.country!.name,
-                  leading: _teamLeading(
-                    context,
-                    soccerPrefs.mainTeam?.logoUrl,
-                    soccerPrefs.country?.flag,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    final stats = Row(
-      children: [
-        Expanded(
-          child: _StatTile(
-            value: _formatActiveTimeCompact(
-              activityService.totalActiveSeconds,
-            ),
-            label: 'Uso activo',
-            borderRadius: const BorderRadius.horizontal(
-              left: Radius.circular(kPvBig),
-              right: Radius.circular(kPvSmall),
-            ),
-            onTap: () => _open(const ActivityScreen()),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _StatTile(
-            value: '$totalFavorites',
-            label: 'Favoritos',
-            borderRadius: BorderRadius.circular(kPvSmall),
-            onTap: () => _open(const FavoritesScreen()),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _StatTile(
-            value: '$_historyCount',
-            label: 'Historial',
-            borderRadius: BorderRadius.circular(kPvSmall),
-            onTap: () => _open(const HistoryScreen()),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _StatTile(
-            value: '${activityService.sessionCount}',
-            label: 'Sesiones',
-            borderRadius: const BorderRadius.horizontal(
-              left: Radius.circular(kPvSmall),
-              right: Radius.circular(kPvBig),
-            ),
-            onTap: () => _open(const ActivityScreen()),
-          ),
-        ),
-      ],
-    );
+    final displayName =
+        (user?.nombre.trim().isNotEmpty == true) ? user!.nombre.trim() : 'Usuario Pivote';
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'P';
+    final isAdmin = (user?.plan ?? '').toLowerCase() == 'admin';
+    final planLabel = user == null
+        ? 'Cuenta'
+        : (isAdmin ? 'Administrador' : (user.isVip ? 'Miembro VIP' : 'Plan estándar'));
 
     return PvPage(
       title: 'Mi perfil',
@@ -342,9 +171,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onTap: () => _open(const AccountMembershipScreen()),
       ),
       children: [
-        who,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PvAvatar(
+              size: 86,
+              avatarBytes: userProvider.avatarBytes,
+              imagePath: userProvider.profileImagePath,
+              photoUrl: user?.photoUrl,
+              fallbackInitial: initial,
+              onTap: () => _open(const EditProfileScreen()),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.primary(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.56,
+                        height: 1.15,
+                        color: AppTheme.textPrimary(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      planLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.primary(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.textSecondary(context),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _chip(context, label: membership.compactBadge, dot: true),
+                        if (favTeam != null)
+                          _chip(
+                            context,
+                            label: favTeam.displayName,
+                            leading: _teamLeading(context, favTeam.logoUrl, null),
+                          )
+                        else if (country != null)
+                          _chip(context, label: ' '.trim())
+                        else
+                          _chip(context, label: 'Fútbol sin configurar'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 22),
-        stats,
+        Row(
+          children: [
+            Expanded(
+              child: _StatTile(
+                value: '$totalFavorites',
+                label: 'Favoritos',
+                borderRadius: pvHorizontalRadiusFor(0, 3),
+                onTap: () => _open(const FavoritesScreen()),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: _StatTile(
+                value: '$linkedDevices/$maxDevices',
+                label: 'Dispositivos',
+                borderRadius: pvHorizontalRadiusFor(1, 3),
+                onTap: () => _open(const DevicesScreen()),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: _StatTile(
+                value: '${activityService.sessionCount}',
+                label: 'Sesiones',
+                borderRadius: pvHorizontalRadiusFor(2, 3),
+                onTap: () => _open(const AccountMembershipScreen()),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.only(bottom: 24),
@@ -370,8 +292,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: Icons.lock_outline_rounded,
               title: 'Cambiar contraseña',
               chevron: true,
-              onTap: () =>
-                  _open(const EditProfileScreen(focusPassword: true)),
+              onTap: () => _open(const EditProfileScreen(focusPassword: true)),
             ),
             PvItem(
               icon: Icons.verified_user_outlined,
@@ -418,14 +339,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               chevron: true,
               onTap: () => _open(const NotificationsSettingsScreen()),
             ),
-            PvItem(
-              icon: Icons.bolt_rounded,
-              title: 'Actividad y evolución',
-              subtitle:
-                  '${activityService.channelsWatched} canales · ${activityService.radiosListened} radios',
-              chevron: true,
-              onTap: () => _open(const ActivityScreen()),
-            ),
           ],
         ),
         PvGroup(
@@ -454,15 +367,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             PvItem(
               icon: Icons.privacy_tip_outlined,
               title: 'Privacidad y seguridad',
-              subtitle: 'Historial, perfil privado y dispositivos',
+              subtitle: 'Perfil privado y dispositivos',
               chevron: true,
               onTap: () => _open(const PrivacySecurityScreen()),
-            ),
-            PvItem(
-              icon: Icons.gavel_rounded,
-              title: 'Términos y condiciones',
-              chevron: true,
-              onTap: () => _open(const AboutScreen()),
             ),
             PvItem(
               icon: Icons.support_agent_rounded,
@@ -585,8 +492,7 @@ class _MembershipCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final danger = AppTheme.danger(context);
     final ink = AppTheme.textPrimary(context);
-    final highlight =
-        (status.isExpiringSoon || status.isExpired) ? danger : ink;
+    final highlight = (status.isExpiringSoon || status.isExpired) ? danger : ink;
 
     final expirationSubtitle = status.isUnlimited
         ? 'Vigencia ilimitada · Sin fecha de corte'
@@ -618,10 +524,7 @@ class _MembershipCard extends StatelessWidget {
                     Container(
                       width: 6.5,
                       height: 6.5,
-                      decoration: BoxDecoration(
-                        color: highlight,
-                        shape: BoxShape.circle,
-                      ),
+                      decoration: BoxDecoration(color: highlight, shape: BoxShape.circle),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -645,18 +548,12 @@ class _MembershipCard extends StatelessWidget {
                   color: AppTheme.textSecondary(context),
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: AppTheme.textTertiary(context),
-              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textTertiary(context)),
             ],
           ),
           const SizedBox(height: 14),
           Text(
-            status.isUnlimited
-                ? 'Acceso sin vencimiento'
-                : '${status.headline} restantes',
+            status.isUnlimited ? 'Acceso sin vencimiento' : '${status.headline} restantes',
             style: AppFont.primary(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -757,11 +654,7 @@ class _StatTile extends StatelessWidget {
 }
 
 class _UidFooter extends StatelessWidget {
-  const _UidFooter({
-    required this.uid,
-    required this.since,
-    required this.onTap,
-  });
+  const _UidFooter({required this.uid, required this.since, required this.onTap});
 
   final String uid;
   final String since;
@@ -777,11 +670,7 @@ class _UidFooter extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.fingerprint_rounded,
-              size: 14,
-              color: AppTheme.textTertiary(context),
-            ),
+            Icon(Icons.fingerprint_rounded, size: 14, color: AppTheme.textTertiary(context)),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -796,11 +685,7 @@ class _UidFooter extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Icon(
-              Icons.copy_rounded,
-              size: 12,
-              color: AppTheme.textTertiary(context),
-            ),
+            Icon(Icons.copy_rounded, size: 12, color: AppTheme.textTertiary(context)),
           ],
         ),
       ),
@@ -808,8 +693,6 @@ class _UidFooter extends StatelessWidget {
   }
 }
 
-/// Antes era un diálogo; ahora es la pantalla "Cerrar sesión" del HTML.
-/// La lógica de cierre es la misma que tenía el diálogo.
 class _LogoutPage extends StatefulWidget {
   const _LogoutPage();
 
@@ -842,7 +725,6 @@ class _LogoutPageState extends State<_LogoutPage> {
       soccerProvider.clearOnLogout();
       await soccerPrefsProvider.clearOnLogout();
       favProvider.clearLocalFavorites();
-      await ViewingHistoryService.clearLocalCache();
       await activityService.onUserLogout();
       await userProvider.clearUser();
     } catch (e) {
@@ -921,3 +803,12 @@ class _LogoutPageState extends State<_LogoutPage> {
     );
   }
 }
+
+
+
+
+
+
+
+
+

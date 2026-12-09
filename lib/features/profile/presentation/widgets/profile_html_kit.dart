@@ -1,12 +1,14 @@
+﻿import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 
 /// Kit visual del prototipo HTML "Mi perfil".
-/// Lo usan el perfil, edición, estado de cuenta, dispositivos y todos los ajustes.
+/// Lo usan el perfil, ediciÃ³n, estado de cuenta, dispositivos y todos los ajustes.
 /// Solo usa tokens del tema: no define colores de acento propios.
 
 const Curve kPvRise = Cubic(0.2, 0.8, 0.2, 1);
@@ -95,7 +97,7 @@ class _PvRiseState extends State<PvRise> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Página de ajustes/perfil: hero con título + hoja que se superpone.
+/// PÃ¡gina de ajustes/perfil: hero con tÃ­tulo + hoja que se superpone.
 class PvPage extends StatelessWidget {
   const PvPage({
     super.key,
@@ -279,7 +281,7 @@ class _PvDisc extends StatelessWidget {
   }
 }
 
-/// Feedback de presión: se encoge como `:active` del prototipo.
+/// Feedback de presiÃ³n: se encoge como `:active` del prototipo.
 class PvPress extends StatefulWidget {
   const PvPress({
     super.key,
@@ -807,3 +809,72 @@ class PvPill extends StatelessWidget {
     );
   }
 }
+
+class PvAvatar extends StatelessWidget {
+  const PvAvatar({
+    super.key,
+    this.size = 86,
+    this.avatarBytes,
+    this.imagePath,
+    this.photoUrl,
+    required this.fallbackInitial,
+    this.onTap,
+  });
+
+  final double size;
+  final Uint8List? avatarBytes;
+  final String? imagePath;
+  final String? photoUrl;
+  final String fallbackInitial;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    ImageProvider<Object>? imageProvider;
+    if (avatarBytes != null && avatarBytes!.isNotEmpty) {
+      imageProvider = MemoryImage(avatarBytes!);
+    } else if (!kIsWeb && imagePath != null && imagePath!.isNotEmpty) {
+      final f = File(imagePath!);
+      if (f.existsSync()) imageProvider = FileImage(f);
+    } else if (photoUrl != null && photoUrl!.isNotEmpty) {
+      imageProvider = NetworkImage(photoUrl!);
+    }
+
+    final bg = AppTheme.textPrimary(context);
+    final fg = AppTheme.surface1(context);
+
+    final avatar = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: bg,
+        image: imageProvider != null
+            ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: imageProvider == null
+          ? Text(
+              fallbackInitial,
+              style: AppFont.primary(
+                fontSize: size * 0.34,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            )
+          : null,
+    );
+
+    if (onTap == null) return avatar;
+    return PvPress(
+      scale: 0.95,
+      onTap: onTap,
+      child: avatar,
+    );
+  }
+}
+
+
+
+

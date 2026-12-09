@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,14 +12,13 @@ import 'package:pivote/features/auth/data/services/device_identity_service.dart'
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/privacy_security_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
 import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 
-/// Estado calculado en tiempo real sobre la membresía y vigencia del usuario.
+/// Estado calculado en tiempo real sobre la membresÃ­a y vigencia del usuario.
 class MembershipTimeStatus {
   final bool isActive;
   final bool isUnlimited;
@@ -65,7 +64,7 @@ class MembershipTimeStatus {
     final base = formatDate(date);
     final hh = date.hour.toString().padLeft(2, '0');
     final mm = date.minute.toString().padLeft(2, '0');
-    return '$base · $hh:$mm hs';
+    return '$base Â· $hh:$mm hs';
   }
 
   static String formatPlanName(String? rawPlan) {
@@ -76,14 +75,14 @@ class MembershipTimeStatus {
       case 'vip':
         return 'Miembro VIP';
       default:
-        return 'Plan Estándar';
+        return 'Plan EstÃ¡ndar';
     }
   }
 
   static String shortUid(String? uid) {
     if (uid == null || uid.isEmpty) return 'No disponible';
     if (uid.length <= 14) return uid;
-    return '${uid.substring(0, 6)}…${uid.substring(uid.length - 5)}';
+    return '${uid.substring(0, 6)}â€¦${uid.substring(uid.length - 5)}';
   }
 
   factory MembershipTimeStatus.compute(
@@ -104,12 +103,12 @@ class MembershipTimeStatus {
         isExpiringSoon: false,
         remaining: Duration.zero,
         progressFraction: active ? 1.0 : 0.0,
-        headline: active ? 'Sin vencimiento' : 'Cuenta en revisión',
+        headline: active ? 'Sin vencimiento' : 'Cuenta en revisiÃ³n',
         compactBadge: active ? 'Ilimitado' : 'Pendiente',
         statusPillLabel: active ? 'ACCESO PERMANENTE' : 'PENDIENTE',
         helperMessage: active
-            ? 'Tu cuenta tiene acceso continuo habilitado sin fecha límite de expiración.'
-            : 'Tu cuenta aguarda habilitación del administrador.',
+            ? 'Tu cuenta tiene acceso continuo habilitado sin fecha lÃ­mite de expiraciÃ³n.'
+            : 'Tu cuenta aguarda habilitaciÃ³n del administrador.',
         expiresAt: null,
         createdAt: created,
       );
@@ -124,11 +123,11 @@ class MembershipTimeStatus {
         isExpiringSoon: false,
         remaining: Duration.zero,
         progressFraction: 0.0,
-        headline: 'Suscripción vencida',
+        headline: 'SuscripciÃ³n vencida',
         compactBadge: 'Vencida',
         statusPillLabel: 'VENCIDA',
         helperMessage:
-            'El período habilitado finalizó el ${formatDateTime(vence)}. Contactá a soporte para renovar.',
+            'El perÃ­odo habilitado finalizÃ³ el ${formatDateTime(vence)}. ContactÃ¡ a soporte para renovar.',
         expiresAt: vence,
         createdAt: created,
       );
@@ -142,7 +141,7 @@ class MembershipTimeStatus {
     String headline;
     String compactBadge;
     if (d >= 1) {
-      headline = d == 1 ? '1 día y ${h}h' : '$d días y ${h}h';
+      headline = d == 1 ? '1 dÃ­a y ${h}h' : '$d dÃ­as y ${h}h';
       compactBadge = '${d}d ${h}h';
     } else if (h >= 1) {
       headline = '${h}h ${m}m';
@@ -166,8 +165,8 @@ class MembershipTimeStatus {
     }
 
     final helperMessage = expiringSoon
-        ? 'Tu acceso vence pronto (${formatDateTime(vence)}). Podés renovarlo con anticipación para evitar cortes.'
-        : 'Tu suscripción está al día y habilitada hasta el ${formatDateTime(vence)}.';
+        ? 'Tu acceso vence pronto (${formatDateTime(vence)}). PodÃ©s renovarlo con anticipaciÃ³n para evitar cortes.'
+        : 'Tu suscripciÃ³n estÃ¡ al dÃ­a y habilitada hasta el ${formatDateTime(vence)}.';
 
     return MembershipTimeStatus(
       isActive: active,
@@ -178,7 +177,7 @@ class MembershipTimeStatus {
       progressFraction: progress,
       headline: headline,
       compactBadge: compactBadge,
-      statusPillLabel: expiringSoon ? 'VENCE PRONTO' : 'SUSCRIPCIÓN ACTIVA',
+      statusPillLabel: expiringSoon ? 'VENCE PRONTO' : 'SUSCRIPCIÃ“N ACTIVA',
       helperMessage: helperMessage,
       expiresAt: vence,
       createdAt: created,
@@ -240,7 +239,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
       if (mounted) {
         AppNotifications.showWarning(
           context,
-          'No se pudo conectar al servidor. Mostrando datos en caché.',
+          'No se pudo conectar al servidor. Mostrando datos en cachÃ©.',
         );
       }
     } finally {
@@ -301,7 +300,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
 
     return PvPage(
       title: 'Mi cuenta y vigencia',
-      subtitle: 'Estado en tiempo real, suscripción y seguridad',
+      subtitle: 'Estado en tiempo real, suscripciÃ³n y seguridad',
       trailing: PvIconButton(
         icon: Icons.sync_rounded,
         tooltip: 'Sincronizar estado',
@@ -321,13 +320,13 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
             PvItem(
               icon: Icons.verified_user_outlined,
               title: 'Estado de acceso',
-              subtitle: 'Monitoreo automático en tiempo real',
+              subtitle: 'Monitoreo automÃ¡tico en tiempo real',
               value: user?.activo == true ? 'Habilitado' : 'Inactivo',
             ),
             PvItem(
               icon: Icons.workspace_premium_outlined,
-              title: 'Nivel de suscripción',
-              subtitle: 'Beneficios y catálogo desbloqueado',
+              title: 'Nivel de suscripciÃ³n',
+              subtitle: 'Beneficios y catÃ¡logo desbloqueado',
               value: MembershipTimeStatus.formatPlanName(user?.plan),
             ),
             PvItem(
@@ -358,8 +357,8 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                 user!.codigoInvitacion!.trim().isNotEmpty)
               PvItem(
                 icon: Icons.confirmation_number_outlined,
-                title: 'Código de alta',
-                subtitle: 'Invitación asociada a tu registro',
+                title: 'CÃ³digo de alta',
+                subtitle: 'InvitaciÃ³n asociada a tu registro',
                 value: user.codigoInvitacion!.trim(),
               ),
           ],
@@ -368,7 +367,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
           entries: [
             ('Miembro desde', createdLabel, true),
             (
-              'Última actualización',
+              'Ãšltima actualizaciÃ³n',
               user?.actualizadoEn != null
                   ? MembershipTimeStatus.formatDateTime(user!.actualizadoEn!)
                   : 'Sin registros',
@@ -384,7 +383,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
           ],
         ),
         PvGroup(
-          title: 'Dispositivos y sesión',
+          title: 'Dispositivos y sesiÃ³n',
           items: [
             PvItem(
               icon: _platformIcon(currentDevice?.platform),
@@ -395,15 +394,15 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
                 if (currentDevice?.osVersion.isNotEmpty == true)
                   currentDevice!.osVersion,
                 'ID ${DeviceIdentityService.shortId(currentDevice?.id ?? user?.deviceId)}',
-              ].join(' · '),
+              ].join(' Â· '),
               value: 'Autorizado',
             ),
             PvItem(
               icon: Icons.devices_other_rounded,
-              title: 'Cupo de pantallas simultáneas',
+              title: 'Cupo de pantallas simultÃ¡neas',
               subtitle: linkedDevices >= maxDevices
-                  ? 'Todos los cupos de tu plan están vinculados'
-                  : 'Tenés ${maxDevices - linkedDevices} cupo disponible',
+                  ? 'Todos los cupos de tu plan estÃ¡n vinculados'
+                  : 'TenÃ©s ${maxDevices - linkedDevices} cupo disponible',
               value: '$linkedDevices / $maxDevices',
               chevron: true,
               onTap: () => Navigator.push(
@@ -434,7 +433,7 @@ class _AccountMembershipScreenState extends State<AccountMembershipScreen> {
         ),
         const SizedBox(height: 8),
         PvButton(
-          label: 'Consultar renovación o soporte',
+          label: 'Consultar renovaciÃ³n o soporte',
           tone: PvTone.ghost,
           icon: Icons.support_agent_rounded,
           onTap: () => Navigator.push(
@@ -507,7 +506,21 @@ class _StatusCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                ProfilePlanBadge(isVip: isVip, plan: plan, compact: true),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface1(context),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    (plan ?? '').toLowerCase() == 'admin' ? 'Admin' : (isVip ? 'VIP' : 'Estándar'),
+                    style: AppFont.primary(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary(context),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -544,7 +557,7 @@ class _StatusCard extends StatelessWidget {
                 children: [
                   _CountdownCell(
                     value: status.days.toString().padLeft(2, '0'),
-                    unit: status.days == 1 ? 'DÍA' : 'DÍAS',
+                    unit: status.days == 1 ? 'DÃA' : 'DÃAS',
                     accentColor: highlight,
                     emphasized: true,
                   ),
@@ -626,7 +639,7 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// Cronología del HTML: pasos con punto y línea vertical.
+/// CronologÃ­a del HTML: pasos con punto y lÃ­nea vertical.
 class _Timeline extends StatelessWidget {
   const _Timeline({required this.entries});
 
@@ -639,7 +652,7 @@ class _Timeline extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PvSectionTitle('Cronología'),
+          const PvSectionTitle('CronologÃ­a'),
           PvCard(
             borderRadius: BorderRadius.circular(kPvBig),
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
@@ -884,3 +897,4 @@ class _DateMetaColumn extends StatelessWidget {
     );
   }
 }
+

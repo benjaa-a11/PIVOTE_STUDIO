@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/animations/app_animations.dart';
@@ -6,7 +6,6 @@ import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/services/auth_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/account_membership_screen.dart';
-import 'package:pivote/features/profile/presentation/widgets/profile_design_system.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 import 'package:pivote/shared/widgets/common/app_dialogs.dart';
@@ -23,7 +22,6 @@ class EditProfileScreen extends StatefulWidget {
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
-
 class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _lastNameController;
@@ -35,7 +33,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final String _initialLast;
 
   bool _saving = false;
-  static const String _maskedPassword = '••••••••';
+  static const String _maskedPassword = 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';
 
   @override
   void initState() {
@@ -77,7 +75,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Hay cambios reales: nombre, apellido o una contraseña nueva escrita.
+  /// Hay cambios reales: nombre, apellido o una contraseÃ±a nueva escrita.
   bool get _dirty {
     final pass = _passwordController.text.trim();
     final passChanged = pass.isNotEmpty && pass != _maskedPassword;
@@ -113,8 +111,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _removeImage() async {
     final confirm = await AppDialogs.showConfirm(
       context: context,
-      title: '¿Eliminar foto de perfil?',
-      message: 'Tu logo guardado se eliminará de tu cuenta.',
+      title: 'Â¿Eliminar foto de perfil?',
+      message: 'Tu logo guardado se eliminarÃ¡ de tu cuenta.',
       confirmLabel: 'Eliminar',
       cancelLabel: 'Cancelar',
       isDestructive: true,
@@ -137,9 +135,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<String?> _askCurrentPassword() {
     return AppDialogs.showInputDialog(
       context: context,
-      title: 'Confirmar contraseña',
-      message: 'Ingresá tu contraseña actual para guardar la nueva clave.',
-      hintText: 'Contraseña actual',
+      title: 'Confirmar contraseÃ±a',
+      message: 'IngresÃ¡ tu contraseÃ±a actual para guardar la nueva clave.',
+      hintText: 'ContraseÃ±a actual',
       obscureText: true,
       icon: Icons.lock_outline_rounded,
     );
@@ -154,7 +152,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final firstName = _nameController.text.trim();
     final lastName = _lastNameController.text.trim();
     if (firstName.isEmpty || lastName.isEmpty) {
-      AppNotifications.showWarning(context, 'Ingresá tu nombre y apellido');
+      AppNotifications.showWarning(context, 'IngresÃ¡ tu nombre y apellido');
       return;
     }
 
@@ -164,7 +162,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (passwordChanged && rawPass.length < 6) {
       AppNotifications.showWarning(
         context,
-        'La contraseña debe tener al menos 6 caracteres',
+        'La contraseÃ±a debe tener al menos 6 caracteres',
       );
       return;
     }
@@ -210,6 +208,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final initial =
         currentName.isNotEmpty ? currentName[0].toUpperCase() : 'U';
     final isVip = user?.isVip == true;
+    final isAdmin = (user?.plan ?? '').toLowerCase() == 'admin';
     final hasImage = userProvider.hasProfileImage;
 
     return PvPage(
@@ -219,7 +218,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         // Foto: avatar + acciones, como `.photo` del HTML.
         Row(
           children: [
-            ProfileAvatarWithRing(
+            PvAvatar(
               size: 96,
               avatarBytes: userProvider.avatarBytes,
               imagePath: userProvider.profileImagePath,
@@ -292,14 +291,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         const SizedBox(height: 6),
         _PvField(
           controller: _emailController,
-          hint: 'Correo electrónico',
+          hint: 'Correo electrÃ³nico',
           readOnly: true,
         ),
         const SizedBox(height: 6),
         _PvField(
           controller: _passwordController,
           focusNode: _passwordFocusNode,
-          hint: 'Contraseña',
+          hint: 'ContraseÃ±a',
           obscureText: true,
           onTap: () {
             if (_passwordController.text == _maskedPassword) {
@@ -310,7 +309,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 24),
           child: Text(
-            'El correo está vinculado a tu cuenta y no se puede cambiar desde acá.',
+            'El correo estÃ¡ vinculado a tu cuenta y no se puede cambiar desde acÃ¡.',
             style: AppFont.primary(
               fontSize: 13,
               fontWeight: FontWeight.w400,
@@ -325,18 +324,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             PvItem(
               icon: Icons.workspace_premium_outlined,
               title: 'Tu plan actual',
-              trailing: ProfilePlanBadge(
-                isVip: isVip,
-                plan: user?.plan,
-                compact: true,
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface1(context),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  isAdmin ? 'Admin' : (isVip ? 'VIP' : 'Estándar'),
+                  style: AppFont.primary(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary(context),
+                  ),
+                ),
               ),
             ),
             PvItem(
               icon: Icons.event_available_outlined,
               title: 'Vigencia del acceso',
               subtitle: user?.vence != null
-                  ? 'Vence el ${_formatDate(user!.vence!)} · Ver contador'
-                  : 'Acceso permanente · Ver ficha de cuenta',
+                  ? 'Vence el ${_formatDate(user!.vence!)} Â· Ver contador'
+                  : 'Acceso permanente Â· Ver ficha de cuenta',
               value: user?.vence != null
                   ? MembershipTimeStatus.compute(user).compactBadge
                   : 'Ilimitado',
@@ -425,3 +434,12 @@ class _PvField extends StatelessWidget {
     );
   }
 }
+
+
+
+
+
+
+
+
+
