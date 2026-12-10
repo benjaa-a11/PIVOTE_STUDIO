@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/diagnostics_screen.dart';
 import 'package:pivote/features/profile/presentation/screens/storage_manager_screen.dart';
@@ -29,6 +26,8 @@ class _SupportScreenState extends State<SupportScreen> {
     final uri = Uri.parse(value);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      showPvToast(context, 'No se pudo abrir el enlace');
     }
   }
 
@@ -43,39 +42,33 @@ class _SupportScreenState extends State<SupportScreen> {
 
   List<(String, String)> _faqs(int maxDevices) => [
         (
-          '¿Cómo guardo favoritos?',
-          'Tocá el ícono de corazón en cualquier canal o radio para sincronizarlo en tu cuenta.',
-        ),
-        (
-          '¿Por qué hay pausas o buffering?',
-          'Hacé el diagnóstico de red o limpiá la caché temporal desde Almacenamiento.',
-        ),
-        (
-          'La transmisión se corta o se congela',
-          'Con menos de 8 Mbps conviene acercarte al router o usar otra red.',
-        ),
-        (
-          '¿Cómo cambio el tema visual?',
-          'Desde Perfil > Tema y apariencia podés elegir entre Claro, Oscuro o Sistema y ajustar el tamaño del texto.',
+          '¿Dónde encuentro mi código de acceso?',
+          'Lo ves, enmascarado, en Estado y acceso de cuenta. Puedes mostrarlo o copiarlo desde ahí.',
         ),
         (
           '¿Cuántos dispositivos puedo usar?',
-          'Hasta $maxDevices al mismo tiempo. Si cambiás de celular, pedí al administrador que resetee tu dispositivo.',
+          'Hasta $maxDevices al mismo tiempo. Si necesitas cambiar de equipo, contáctanos para liberar tu cupo.',
         ),
         (
-          '¿Dónde veo mi vigencia?',
-          'En Perfil, tocá Estado y acceso de cuenta para ver los días restantes y la fecha de vencimiento.',
+          'La transmisión se corta o se congela',
+          'Haz el Diagnóstico de red. Con menos de 8 Mbps conviene acercarte al router o usar otra red.',
+        ),
+        (
+          '¿Cómo guardo mis favoritos?',
+          'Toca el ícono de corazón en cualquier canal o radio para sincronizarlo en tu cuenta.',
         ),
         (
           '¿Cómo cambio mi contraseña?',
-          'Desde Perfil, tocá Cambiar contraseña, ingresá tu contraseña actual y elegí la nueva.',
+          'Desde Mi perfil, entra en Cambiar contraseña, ingresa tu clave actual y define una nueva.',
         ),
       ];
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>().user;
-    final maxDevices = user?.maxDispositivos ?? 1;
+    final p = PvPalette.of(context);
+    final maxDevices = context.select<UserProvider, int>(
+      (u) => u.user?.maxDispositivos ?? 1,
+    );
     final query = _norm(_search.text.trim());
     final faqs = _faqs(maxDevices)
         .where((f) => query.isEmpty || _norm('${f.$1} ${f.$2}').contains(query))
@@ -84,62 +77,39 @@ class _SupportScreenState extends State<SupportScreen> {
     return PvPage(
       title: 'Ayuda y soporte',
       children: [
-        Container(
-          height: 62,
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          decoration: BoxDecoration(
-            color: AppTheme.surface3(context),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.search_rounded,
-                size: 20,
-                color: AppTheme.textTertiary(context),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  cursorColor: AppTheme.textPrimary(context),
-                  style: AppFont.primary(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textPrimary(context),
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Buscar en preguntas frecuentes',
-                    hintStyle: AppFont.primary(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      color: AppTheme.textTertiary(context),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: PvField(
+            controller: _search,
+            hint: 'Buscar en preguntas frecuentes',
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            prefix: Icon(Icons.search_rounded, size: 20, color: p.ink3),
+            suffix: _search.text.isNotEmpty
+                ? PvPress(
+                    scale: 0.9,
+                    onTap: () => setState(() => _search.clear()),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(Icons.close_rounded, size: 18, color: p.ink3),
                     ),
-                    isCollapsed: true,
-                    filled: false,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                  ),
-                ),
-              ),
-            ],
+                  )
+                : null,
           ),
         ),
-        const SizedBox(height: 20),
         if (faqs.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
-              'No encontramos resultados. Escribinos y te ayudamos.',
+              'No encontramos resultados. Escríbenos y te ayudamos.',
               textAlign: TextAlign.center,
-              style: AppFont.primary(
-                fontSize: 15,
+              style: pvFont(
+                fontSize: 14,
                 fontWeight: FontWeight.w400,
-                height: 1.5,
-                color: AppTheme.textSecondary(context),
+                height: 1.45,
+                color: p.ink2,
               ),
             ),
           )
@@ -162,45 +132,46 @@ class _SupportScreenState extends State<SupportScreen> {
             ),
           ),
         PvGroup(
-          title: 'Contacto directo',
+          title: 'Contacto',
           items: [
             PvItem(
               icon: Icons.mail_outline_rounded,
-              title: 'Correo de soporte',
-              value: 'soporte@pivote.com',
+              title: 'Escribir a soporte',
+              subtitle: 'soporte@pivote.com',
               chevron: true,
               onTap: () => _openUrl('mailto:soporte@pivote.com'),
             ),
             PvItem(
-              icon: Icons.send_rounded,
+              icon: Icons.chat_bubble_outline_rounded,
               title: 'Telegram oficial',
-              value: '@pivote_support',
+              subtitle: '@pivote_support',
               chevron: true,
               onTap: () => _openUrl('https://t.me/pivote_support'),
             ),
           ],
         ),
         PvGroup(
-          title: 'Herramientas rápidas',
+          title: 'Herramientas',
+          bottom: 0,
           items: [
             PvItem(
-              icon: Icons.speed_rounded,
+              icon: Icons.wifi_rounded,
               title: 'Diagnóstico de red',
-              subtitle: 'Comprobar velocidad, ping y calidad sugerida',
+              subtitle: 'Comprobar velocidad y latencia',
               chevron: true,
               onTap: () => Navigator.push(
                 context,
-                AppAnimations.createRoute(const DiagnosticsScreen()),
+                pvRoute(const DiagnosticsScreen(), context: context),
               ),
             ),
             PvItem(
               icon: Icons.storage_rounded,
-              title: 'Gestionar almacenamiento',
-              subtitle: 'Liberar caché para optimizar la reproducción',
+              title: 'Almacenamiento',
+              subtitle: 'Liberar caché de imágenes',
               chevron: true,
               onTap: () => Navigator.push(
                 context,
-                AppAnimations.createRoute(const StorageManagerScreen()),
+                pvRoute(const StorageManagerScreen(), context: context),
               ),
             ),
           ],
@@ -210,7 +181,6 @@ class _SupportScreenState extends State<SupportScreen> {
   }
 }
 
-/// Pregunta que se despliega, con la flecha que gira (`.fq` del HTML).
 class _FaqTile extends StatefulWidget {
   const _FaqTile({
     required this.question,
@@ -231,13 +201,17 @@ class _FaqTileState extends State<_FaqTile> {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final calm = pvReduceMotion(context);
+
     return Material(
-      color: AppTheme.surface3(context),
+      color: p.bg3,
       borderRadius: widget.borderRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         borderRadius: widget.borderRadius,
-        highlightColor: AppTheme.surface4(context),
+        hoverColor: p.bg4,
+        highlightColor: p.bg4,
         splashFactory: NoSplash.splashFactory,
         onTap: () => setState(() => _open = !_open),
         child: Column(
@@ -245,26 +219,29 @@ class _FaqTileState extends State<_FaqTile> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 64),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 12, 18, 12),
+                padding: const EdgeInsets.fromLTRB(22, 12, 20, 12),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         widget.question,
-                        style: AppFont.primary(
+                        style: pvFont(
                           fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textPrimary(context),
+                          fontWeight: FontWeight.w400,
+                          color: p.ink,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 12),
                     AnimatedRotation(
                       turns: _open ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 250),
+                      duration: calm
+                          ? Duration.zero
+                          : const Duration(milliseconds: 250),
                       child: Icon(
                         Icons.chevron_right_rounded,
                         size: 20,
-                        color: AppTheme.textTertiary(context),
+                        color: p.ink3,
                       ),
                     ),
                   ],
@@ -272,8 +249,9 @@ class _FaqTileState extends State<_FaqTile> {
               ),
             ),
             AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
+              duration:
+                  calm ? Duration.zero : const Duration(milliseconds: 300),
+              curve: kPvRise,
               alignment: Alignment.topCenter,
               child: _open
                   ? Padding(
@@ -282,11 +260,11 @@ class _FaqTileState extends State<_FaqTile> {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           widget.answer,
-                          style: AppFont.primary(
+                          style: pvFont(
                             fontSize: 15,
                             fontWeight: FontWeight.w400,
                             height: 1.6,
-                            color: AppTheme.textSecondary(context),
+                            color: p.ink2,
                           ),
                         ),
                       ),

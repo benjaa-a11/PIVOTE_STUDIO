@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/services/wakelock_service.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 
@@ -12,168 +10,184 @@ class AppearanceSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final themeProvider = context.watch<ThemeProvider>();
     final wakelockService = context.watch<WakelockService>();
     final scalePct = (themeProvider.textScaleFactor * 100).round();
 
+    final isLight = themeProvider.themeMode == ThemeMode.light;
+    final isOled =
+        themeProvider.themeMode == ThemeMode.dark && themeProvider.oledBlack;
+    final isDark =
+        themeProvider.themeMode == ThemeMode.dark && !themeProvider.oledBlack;
+
     return PvPage(
       title: 'Tema y apariencia',
-      subtitle: 'Tema visual y confort de lectura',
       children: [
-        const PvSectionTitle('Tema de la interfaz'),
+        // .tcs (3 tarjetas de vista previa exacta del HTML, SIN color de acento)
         Padding(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: PvCard(
-            borderRadius: const BorderRadius.all(Radius.circular(kPvBig)),
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _ThemeOption(
-                    label: 'Claro',
-                    mode: ThemeMode.light,
-                    selected: themeProvider.themeMode == ThemeMode.light,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      themeProvider.setThemeMode(ThemeMode.light);
-                    },
-                  ),
+          padding: const EdgeInsets.only(bottom: 26),
+          child: Row(
+            children: [
+              Expanded(
+                child: _ThemeCard(
+                  label: 'Oscuro',
+                  bg: const Color(0xFF11141C),
+                  bar: const Color(0xFF1F2433),
+                  ink: const Color(0xFFFFFFFF),
+                  selected: isDark,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    themeProvider.applyThemePreset(
+                      mode: ThemeMode.dark,
+                      oledBlack: false,
+                    );
+                  },
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeOption(
-                    label: 'Oscuro',
-                    mode: ThemeMode.dark,
-                    selected: themeProvider.themeMode == ThemeMode.dark,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      themeProvider.setThemeMode(ThemeMode.dark);
-                    },
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ThemeCard(
+                  label: 'Negro total',
+                  bg: const Color(0xFF000000),
+                  bar: const Color(0xFF161616),
+                  ink: const Color(0xFFFFFFFF),
+                  selected: isOled,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    themeProvider.applyThemePreset(
+                      mode: ThemeMode.dark,
+                      oledBlack: true,
+                    );
+                  },
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeOption(
-                    label: 'Sistema',
-                    mode: ThemeMode.system,
-                    selected: themeProvider.themeMode == ThemeMode.system,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      themeProvider.setThemeMode(ThemeMode.system);
-                    },
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ThemeCard(
+                  label: 'Claro',
+                  bg: const Color(0xFFFFFFFF),
+                  bar: const Color(0xFFE9EBF1),
+                  ink: const Color(0xFF0A0C10),
+                  selected: isLight,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    themeProvider.applyThemePreset(
+                      mode: ThemeMode.light,
+                      oledBlack: false,
+                    );
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         PvGroup(
           title: 'Movimiento',
           items: [
             PvItem(
-              icon: Icons.animation_rounded,
+              icon: Icons.dark_mode_outlined,
               title: 'Reducir animaciones',
-              subtitle: 'Transiciones y anillos más simples',
+              subtitle: 'Transiciones más simples',
               switchValue: themeProvider.reduceAnimations,
-              onSwitch: (v) => themeProvider.setReduceAnimations(v),
+              onSwitch: (v) {
+                HapticFeedback.selectionClick();
+                themeProvider.setReduceAnimations(v);
+              },
             ),
           ],
         ),
-        const PvSectionTitle('Texto y pantalla'),
-        PvCard(
-          borderRadius: const BorderRadius.all(Radius.circular(kPvBig)),
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Tamaño de texto',
-                    style: AppFont.primary(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary(context),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface1(context),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(
-                      '$scalePct%',
-                      style: AppFont.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary(context),
+        const PvSectionTitle('Lectura y pantalla'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: PvCard(
+            borderRadius: pvRadiusFor(0, 2),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Tamaño de texto',
+                      style: pvFont(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        color: p.ink,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Text(
-                    'A',
-                    style: AppFont.primary(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textTertiary(context),
+                    Text(
+                      '$scalePct%',
+                      style: pvFont(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: p.ink3,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: AppTheme.textPrimary(context),
-                        inactiveTrackColor: AppTheme.surface1(context),
-                        thumbColor: AppTheme.textPrimary(context),
-                        overlayColor:
-                            AppTheme.textPrimary(context).withValues(alpha: 0.12),
-                        trackHeight: 4,
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 9,
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Text(
+                      'A',
+                      style: pvFont(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink3,
+                      ),
+                    ),
+                    Expanded(
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: p.acc,
+                          inactiveTrackColor: p.bg1,
+                          thumbColor: p.acc,
+                          overlayColor: p.acc.withValues(alpha: 0.14),
+                          trackHeight: 4,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 9,
+                          ),
+                        ),
+                        child: Slider(
+                          min: 1,
+                          max: 5,
+                          divisions: 4,
+                          value: themeProvider.textScaleStep.toDouble(),
+                          onChanged: (val) {
+                            HapticFeedback.selectionClick();
+                            themeProvider.setTextScaleStep(val.round());
+                          },
                         ),
                       ),
-                      child: Slider(
-                        min: 1,
-                        max: 5,
-                        divisions: 4,
-                        value: themeProvider.textScaleStep.toDouble(),
-                        onChanged: (val) {
-                          HapticFeedback.selectionClick();
-                          themeProvider.setTextScaleStep(val.round());
-                        },
+                    ),
+                    Text(
+                      'A',
+                      style: pvFont(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
                       ),
                     ),
-                  ),
-                  Text(
-                    'A',
-                    style: AppFont.primary(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary(context),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 4),
         PvGroup(
+          bottom: 0,
           items: [
             PvItem(
               icon: Icons.screen_lock_portrait_outlined,
               title: 'Pantalla siempre activa',
               subtitle: 'Evita que la pantalla se apague en la app',
               switchValue: wakelockService.keepScreenOn,
-              onSwitch: (v) => wakelockService.setKeepScreenOn(v),
+              onSwitch: (v) {
+                HapticFeedback.selectionClick();
+                wakelockService.setKeepScreenOn(v);
+              },
             ),
           ],
         ),
@@ -182,144 +196,98 @@ class AppearanceSettingsScreen extends StatelessWidget {
   }
 }
 
-/// Vista previa del tema, como las tarjetas del HTML.
-class _ThemeOption extends StatelessWidget {
-  final String label;
-  final ThemeMode mode;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ThemeOption({
+class _ThemeCard extends StatelessWidget {
+  const _ThemeCard({
     required this.label,
-    required this.mode,
+    required this.bg,
+    required this.bar,
+    required this.ink,
     required this.selected,
     required this.onTap,
   });
 
+  final String label;
+  final Color bg;
+  final Color bar;
+  final Color ink;
+  final bool selected;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final ink = AppTheme.textPrimary(context);
-    final isDarkPreview = mode == ThemeMode.dark;
+    final p = PvPalette.of(context);
+    final calm = pvReduceMotion(context);
 
     return PvPress(
       scale: 0.96,
       onTap: onTap,
-      child: Column(
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            height: 96,
-            width: double.infinity,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: selected ? ink : AppTheme.border(context),
-                width: selected ? 2 : 1,
-              ),
-              color: mode == ThemeMode.light
-                  ? AppColors.lightBg
-                  : mode == ThemeMode.dark
-                      ? AppColors.darkBg
-                      : null,
-              gradient: mode == ThemeMode.system
-                  ? const LinearGradient(
-                      colors: [
-                        AppColors.lightBg,
-                        AppColors.lightBg,
-                        AppColors.darkBg,
-                        AppColors.darkBg,
-                      ],
-                      stops: [0.0, 0.5, 0.5, 1.0],
-                    )
-                  : null,
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: -18,
-                  right: -18,
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          (isDarkPreview
-                                  ? AppColors.darkAccent
-                                  : AppColors.lightAccent)
-                              .withValues(alpha: 0.28),
-                          Colors.transparent,
-                        ],
+      child: AnimatedContainer(
+        duration: calm ? Duration.zero : const Duration(milliseconds: 200),
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 14),
+        decoration: BoxDecoration(
+          color: p.bg3,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: selected ? p.acc : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Column(
+          children: [
+            AspectRatio(
+              aspectRatio: 3 / 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FractionallySizedBox(
+                      widthFactor: 0.6,
+                      child: Container(
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: ink,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: 10,
-                  right: 10,
-                  top: 14,
-                  height: 8,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      color: isDarkPreview
-                          ? AppColors.darkBg3
-                          : AppColors.lightBorder2,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 10,
-                  top: 30,
-                  height: 36,
-                  right: 26,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      color: isDarkPreview
-                          ? AppColors.darkBg2
-                          : AppColors.lightBg1,
-                      border: Border.all(
-                        color: isDarkPreview
-                            ? AppColors.darkBorder
-                            : AppColors.lightBorder,
-                      ),
-                    ),
-                  ),
-                ),
-                if (selected)
-                  Positioned(
-                    right: 7,
-                    bottom: 7,
-                    child: Container(
-                      width: 20,
-                      height: 20,
+                    const SizedBox(height: 6),
+                    Container(
+                      height: 8,
                       decoration: BoxDecoration(
-                        color: ink,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 13,
-                        color: AppTheme.surface1(context),
+                        color: bar,
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                  ),
-              ],
+                    const SizedBox(height: 6),
+                    Container(
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: bar,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: AppFont.primary(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? ink : AppTheme.textTertiary(context),
+            const SizedBox(height: 10),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: pvFont(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: p.ink,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

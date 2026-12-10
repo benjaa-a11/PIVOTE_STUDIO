@@ -1,22 +1,143 @@
-﻿import 'dart:io';
+import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
 
-/// Kit visual del prototipo HTML "Mi perfil".
-/// Lo usan el perfil, ediciÃ³n, estado de cuenta, dispositivos y todos los ajustes.
-/// Solo usa tokens del tema: no define colores de acento propios.
-
+/// Curvas y radios exactos del prototipo HTML "Mi perfil".
 const Curve kPvRise = Cubic(0.2, 0.8, 0.2, 1);
 const Curve kPvSpring = Cubic(0.3, 1.4, 0.5, 1);
 const double kPvBig = 31;
 const double kPvSmall = 8;
 
+/// Tipografía Figtree del prototipo HTML.
+TextStyle pvFont({
+  double? fontSize,
+  FontWeight? fontWeight,
+  Color? color,
+  double? letterSpacing,
+  double? height,
+  TextDecoration? decoration,
+  Color? decorationColor,
+  List<FontFeature>? fontFeatures,
+}) {
+  return GoogleFonts.figtree(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    letterSpacing: letterSpacing,
+    height: height,
+    decoration: decoration,
+    decorationColor: decorationColor,
+    fontFeatures: fontFeatures,
+  );
+}
+
+/// Paleta exacta del HTML (`--bg`, `--bg1..4`, `--ink`, `--ink-2`, `--ink-3`, `--line`, `--acc`, `--on`).
+/// No incluye colores de acento personalizados: `--acc` es `--ink` y `--on` es `--bg1`.
+class PvPalette {
+  const PvPalette({
+    required this.isDark,
+    required this.isOled,
+    required this.bg,
+    required this.bg1,
+    required this.bg2,
+    required this.bg3,
+    required this.bg4,
+    required this.ink,
+    required this.ink2,
+    required this.ink3,
+    required this.line,
+    required this.danger,
+    required this.dangerDim,
+  });
+
+  final bool isDark;
+  final bool isOled;
+  final Color bg;
+  final Color bg1;
+  final Color bg2;
+  final Color bg3;
+  final Color bg4;
+  final Color ink;
+  final Color ink2;
+  final Color ink3;
+  final Color line;
+  final Color danger;
+  final Color dangerDim;
+
+  Color get acc => ink;
+  Color get on => bg1;
+
+  factory PvPalette.of(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    bool isOled = false;
+    try {
+      isOled = context.select<ThemeProvider, bool>((p) => p.oledBlack);
+    } catch (_) {}
+
+    if (!isDark) {
+      return const PvPalette(
+        isDark: false,
+        isOled: false,
+        bg: Color(0xFFF4F5F8),
+        bg1: Color(0xFFFFFFFF),
+        bg2: Color(0xFFF1F2F6),
+        bg3: Color(0xFFE9EBF1),
+        bg4: Color(0xFFD9DCE6),
+        ink: Color(0xFF0A0C10),
+        ink2: Color(0xA80A0C10), // rgba(10,12,16,.66)
+        ink3: Color(0x850A0C10), // rgba(10,12,16,.52)
+        line: Color(0x1A0A0C10), // rgba(10,12,16,.1)
+        danger: AppColors.lightDanger,
+        dangerDim: AppTheme.lightDangerDim,
+      );
+    }
+
+    if (isOled) {
+      return const PvPalette(
+        isDark: true,
+        isOled: true,
+        bg: Color(0xFF000000),
+        bg1: Color(0xFF000000),
+        bg2: Color(0xFF0A0A0A),
+        bg3: Color(0xFF161616),
+        bg4: Color(0xFF202020),
+        ink: Color(0xFFFFFFFF),
+        ink2: Color(0x9EFFFFFF), // rgba(255,255,255,.62)
+        ink3: Color(0x75FFFFFF), // rgba(255,255,255,.46)
+        line: Color(0x14FFFFFF), // rgba(255,255,255,.08)
+        danger: AppColors.darkDanger,
+        dangerDim: AppTheme.darkDangerDim,
+      );
+    }
+
+    return const PvPalette(
+      isDark: true,
+      isOled: false,
+      bg: Color(0xFF0A0C10),
+      bg1: Color(0xFF11141C),
+      bg2: Color(0xFF171B26),
+      bg3: Color(0xFF1F2433),
+      bg4: Color(0xFF282F42),
+      ink: Color(0xFFFFFFFF),
+      ink2: Color(0x9EFFFFFF), // rgba(255,255,255,.62)
+      ink3: Color(0x75FFFFFF), // rgba(255,255,255,.46)
+      line: Color(0x14FFFFFF), // rgba(255,255,255,.08)
+      danger: AppColors.darkDanger,
+      dangerDim: AppTheme.darkDangerDim,
+    );
+  }
+}
+
 BorderRadius pvRadiusFor(int index, int count) {
+  if (count == 1) return BorderRadius.circular(kPvBig);
   final top = index == 0 ? kPvBig : kPvSmall;
   final bottom = index == count - 1 ? kPvBig : kPvSmall;
   return BorderRadius.vertical(
@@ -26,17 +147,53 @@ BorderRadius pvRadiusFor(int index, int count) {
 }
 
 BorderRadius pvHorizontalRadiusFor(int index, int count) {
+  if (count == 1) return BorderRadius.circular(kPvBig);
   return BorderRadius.horizontal(
     left: Radius.circular(index == 0 ? kPvBig : kPvSmall),
     right: Radius.circular(index == count - 1 ? kPvBig : kPvSmall),
   );
 }
 
-double pvHorizontalPadding(BuildContext context) {
-  return MediaQuery.sizeOf(context).width >= 600 ? 32 : 24;
+bool pvReduceMotion(BuildContext context) {
+  bool calm = false;
+  try {
+    calm = context.select<ThemeProvider, bool>((p) => p.reduceAnimations);
+  } catch (_) {}
+  final osCalm = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  return calm || osCalm;
 }
 
-/// Entrada escalonada: fade + subida de 14px (como `.stg>*` del HTML).
+/// Transición horizontal del HTML (`inF` / `inB`: 34px + fade con `cubic-bezier(.2,.8,.2,1)`).
+Route<T> pvRoute<T>(Widget page, {BuildContext? context}) {
+  final calm = context != null ? pvReduceMotion(context) : false;
+  return PageRouteBuilder<T>(
+    transitionDuration: calm ? Duration.zero : const Duration(milliseconds: 380),
+    reverseTransitionDuration:
+        calm ? Duration.zero : const Duration(milliseconds: 320),
+    pageBuilder: (context, animation, secondaryAnimation) => page,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (pvReduceMotion(context)) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: kPvRise,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: AnimatedBuilder(
+          animation: curved,
+          child: child,
+          builder: (context, child) {
+            final dx = 34.0 * (1.0 - curved.value);
+            return Transform.translate(offset: Offset(dx, 0), child: child);
+          },
+        ),
+      );
+    },
+  );
+}
+
+/// Entrada escalonada `.stg>*` del HTML: fade + subida de 14px, 40ms de delay por ítem.
 class PvRise extends StatefulWidget {
   const PvRise({super.key, required this.index, required this.child});
 
@@ -54,7 +211,7 @@ class _PvRiseState extends State<PvRise> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    final delay = math.min(widget.index, 10) * 40;
+    final delay = math.min(widget.index, 12) * 40;
     final total = 500 + delay;
     _controller = AnimationController(
       vsync: this,
@@ -64,7 +221,11 @@ class _PvRiseState extends State<PvRise> with SingleTickerProviderStateMixin {
       parent: _controller,
       curve: Interval(delay / total, 1, curve: kPvRise),
     );
-    if (context.read<ThemeProvider>().reduceAnimations) {
+    bool calm = false;
+    try {
+      calm = context.read<ThemeProvider>().reduceAnimations;
+    } catch (_) {}
+    if (calm) {
       _controller.value = 1;
     } else {
       _controller.forward();
@@ -79,6 +240,7 @@ class _PvRiseState extends State<PvRise> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (pvReduceMotion(context)) return widget.child;
     return AnimatedBuilder(
       animation: _progress,
       child: widget.child,
@@ -97,97 +259,404 @@ class _PvRiseState extends State<PvRise> with SingleTickerProviderStateMixin {
   }
 }
 
-/// PÃ¡gina de ajustes/perfil: hero con tÃ­tulo + hoja que se superpone.
-class PvPage extends StatelessWidget {
-  const PvPage({
-    super.key,
-    required this.title,
-    required this.children,
-    this.subtitle,
-    this.trailing,
-    this.onRefresh,
-  });
+/// Punto pulsante `.badge i` del HTML (`2s infinite`, opacidad 1 -> 0.35 -> 1).
+class PvPulseDot extends StatefulWidget {
+  const PvPulseDot({super.key, this.size = 8, this.color});
 
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-  final Widget? trailing;
-  final Future<void> Function()? onRefresh;
+  final double size;
+  final Color? color;
+
+  @override
+  State<PvPulseDot> createState() => _PvPulseDotState();
+}
+
+class _PvPulseDotState extends State<PvPulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.paddingOf(context);
-    final hPad = pvHorizontalPadding(context);
-    final canPop = Navigator.of(context).canPop();
-    final items = <Widget>[
-      if (subtitle != null) PvLead(subtitle!),
-      ...children,
-    ];
+    final p = PvPalette.of(context);
+    final color = widget.color ?? p.acc;
+    final calm = pvReduceMotion(context);
+    if (calm) {
+      if (_controller.isAnimating) _controller.stop();
+      return Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
 
-    final scroll = CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
+    return FadeTransition(
+      opacity: Tween<double>(begin: 1.0, end: 0.35).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
       ),
-      slivers: [
-        SliverToBoxAdapter(
-          child: PvHero(
-            height: padding.top + 190,
-            title: title,
-            showBack: canPop,
-            trailing: trailing,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Transform.translate(
-            offset: const Offset(0, -56),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface1(context),
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(54),
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    );
+  }
+}
+
+/// Toast flotante inferior `.toast` del HTML (píldora invertida con acción opcional).
+OverlayEntry? _activePvToast;
+
+void showPvToast(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  double bottomMargin = 24,
+}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  try {
+    _activePvToast?.remove();
+  } catch (_) {}
+  _activePvToast = null;
+
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (ctx) => _PvToastOverlay(
+      message: message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      bottomMargin: bottomMargin,
+      duration: Duration(milliseconds: actionLabel != null ? 5000 : 2400),
+      onDone: () {
+        if (_activePvToast == entry) {
+          _activePvToast = null;
+        }
+        try {
+          entry.remove();
+        } catch (_) {}
+      },
+    ),
+  );
+  _activePvToast = entry;
+  overlay.insert(entry);
+}
+
+class _PvToastOverlay extends StatefulWidget {
+  const _PvToastOverlay({
+    required this.message,
+    required this.duration,
+    required this.bottomMargin,
+    required this.onDone,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Duration duration;
+  final double bottomMargin;
+  final VoidCallback onDone;
+
+  @override
+  State<_PvToastOverlay> createState() => _PvToastOverlayState();
+}
+
+class _PvToastOverlayState extends State<_PvToastOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    )..forward();
+    _timer = Timer(widget.duration, _dismiss);
+  }
+
+  Future<void> _dismiss() async {
+    _timer?.cancel();
+    if (!mounted) return;
+    await _anim.reverse();
+    if (mounted) widget.onDone();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final slide = Tween<Offset>(
+      begin: const Offset(0, 0.35),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _anim, curve: kPvRise));
+
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: bottomInset + widget.bottomMargin,
+      child: IgnorePointer(
+        ignoring: false,
+        child: Center(
+          child: FadeTransition(
+            opacity: _anim,
+            child: SlideTransition(
+              position: slide,
+              child: Material(
+                color: p.ink,
+                borderRadius: BorderRadius.circular(26),
+                elevation: 0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.message,
+                          style: pvFont(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: p.bg1,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        hPad,
-                        28,
-                        hPad,
-                        34 + padding.bottom,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < items.length; i++)
-                            PvRise(index: i, child: items[i]),
-                        ],
-                      ),
-                    ),
+                      if (widget.actionLabel != null &&
+                          widget.onAction != null) ...[
+                        const SizedBox(width: 16),
+                        GestureDetector(
+                          onTap: () {
+                            widget.onAction!();
+                            _dismiss();
+                          },
+                          child: Text(
+                            widget.actionLabel!,
+                            style: pvFont(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: p.bg1,
+                              decoration: TextDecoration.underline,
+                              decorationColor: p.bg1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
+  }
+}
 
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      body: onRefresh == null
-          ? scroll
-          : RefreshIndicator(
-              color: AppTheme.textPrimary(context),
-              backgroundColor: AppTheme.surface1(context),
-              edgeOffset: padding.top,
-              onRefresh: onRefresh!,
-              child: scroll,
-            ),
+/// Página principal de Perfil / Subpantallas siguiendo fielmente el layout del HTML.
+/// Sin Pull-to-Refresh ni reloaders al tirar hacia abajo.
+/// Responsiva: full-bleed en móvil (<600px) y tarjeta centrada redondeada (54px) en tablet/desktop.
+class PvPage extends StatelessWidget {
+  const PvPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.isHub = false,
+    this.subtitle,
+    this.headerOverlay,
+    this.bottomExtra = 0,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  /// `true` para la pantalla principal "Mi perfil" (título a la izquierda, sin botón atrás).
+  final bool isHub;
+
+  /// Bloque opcional que se superpone sobre la parte superior de la hoja (ej. `.who` en Hub).
+  final Widget? headerOverlay;
+
+  /// Espacio extra inferior (ej. para despejar la FloatingBottomBar en el tab Perfil).
+  final double bottomExtra;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final mq = MediaQuery.of(context);
+    final pad = mq.padding;
+    final canPop = !isHub && Navigator.of(context).canPop();
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: p.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: p.bg1,
+        systemNavigationBarIconBrightness:
+            p.isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        behavior: HitTestBehavior.translucent,
+        child: Scaffold(
+          backgroundColor: p.bg,
+          resizeToAvoidBottomInset: true,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final isCardMode = width >= 600;
+              final cardRadius = isCardMode ? 54.0 : 0.0;
+              final sheetRadius = isCardMode ? 54.0 : (width <= 420 ? 46.0 : 54.0);
+              final outerPad = isCardMode ? (width >= 760 ? 40.0 : 24.0) : 0.0;
+              final topInset = isCardMode ? 0.0 : pad.top;
+              final bottomInset = isCardMode ? 0.0 : pad.bottom;
+
+              final heroHeight = topInset + (isHub ? 190.0 : 206.0);
+              const overlap = 56.0;
+              final sheetTop = heroHeight - overlap;
+              final minCardHeight = math.max(
+                0.0,
+                constraints.maxHeight - outerPad * 2,
+              );
+
+              final items = <Widget>[
+                if (subtitle != null) PvLead(subtitle!),
+                ...children,
+              ];
+
+              final sheetBody = Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  headerOverlay != null ? 0 : 28,
+                  24,
+                  34 + bottomInset + bottomExtra,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (headerOverlay != null) headerOverlay!,
+                    for (var i = 0; i < items.length; i++)
+                      PvRise(
+                        index: headerOverlay != null ? i + 1 : i,
+                        child: items[i],
+                      ),
+                  ],
+                ),
+              );
+
+              Widget cardContent = ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minCardHeight),
+                child: ColoredBox(
+                  color: p.bg1,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: PvHero(
+                          height: heroHeight,
+                          title: title,
+                          isHub: isHub,
+                          showBack: canPop,
+                          topInset: topInset,
+                          compactTitle: width <= 420,
+                        ),
+                      ),
+                      Positioned.fill(
+                        top: sheetTop,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: p.bg1,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(sheetRadius),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: headerOverlay != null ? sheetTop - 32 : sheetTop,
+                        ),
+                        child: sheetBody,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+
+              if (isCardMode) {
+                cardContent = Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: outerPad,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: width >= 760 ? 480 : 430,
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(cardRadius),
+                          border: Border.all(color: p.line, width: 1),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black
+                                  .withValues(alpha: p.isDark ? 0.55 : 0.08),
+                              blurRadius: 40,
+                              offset: const Offset(0, 16),
+                            ),
+                          ],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: cardContent,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return SingleChildScrollView(
+                primary: isHub,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const ClampingScrollPhysics(),
+                child: cardContent,
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -197,63 +666,83 @@ class PvHero extends StatelessWidget {
     super.key,
     required this.height,
     required this.title,
+    this.isHub = false,
     this.showBack = false,
-    this.trailing,
+    this.topInset = 0,
+    this.compactTitle = false,
   });
 
   final double height;
   final String title;
+  final bool isHub;
   final bool showBack;
-  final Widget? trailing;
+  final double topInset;
+  final bool compactTitle;
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    final hasTopBar = showBack || trailing != null;
+    final p = PvPalette.of(context);
+    final titleSize = isHub ? 32.0 : (compactTitle ? 26.0 : 28.0);
+
     return SizedBox(
       height: height,
       child: ClipRect(
         child: ColoredBox(
-          color: AppTheme.surface4(context),
+          color: p.bg4,
           child: Stack(
             children: [
+              // .hero::before
               Positioned(
                 left: -84,
-                top: top + 70,
-                child: _PvDisc(size: 210, color: AppTheme.surface3(context)),
+                top: topInset + 70,
+                child: Container(
+                  width: 210,
+                  height: 210,
+                  decoration: BoxDecoration(
+                    color: p.bg3,
+                    shape: BoxShape.circle,
+                  ),
+                ),
               ),
+              // .hero::after
               Positioned(
                 right: -70,
-                top: top + 100,
-                child: _PvDisc(size: 190, color: AppTheme.border(context)),
+                top: topInset + 100,
+                child: Container(
+                  width: 190,
+                  height: 190,
+                  decoration: BoxDecoration(
+                    color: p.line,
+                    shape: BoxShape.circle,
+                  ),
+                ),
               ),
               if (showBack)
                 Positioned(
                   left: 20,
-                  top: top + 22,
+                  top: topInset + 22,
                   child: PvIconButton(
                     icon: Icons.chevron_left_rounded,
-                    iconSize: 30,
+                    iconSize: 26,
                     tooltip: 'Volver',
                     onTap: () => Navigator.maybePop(context),
                   ),
                 ),
-              if (trailing != null)
-                Positioned(right: 20, top: top + 22, child: trailing!),
               Positioned(
-                left: 24,
-                right: 24,
-                top: top + (hasTopBar ? 78 : 56),
+                left: isHub ? 28 : 24,
+                right: isHub ? 28 : 24,
+                top: topInset + (isHub ? 50 : 84),
                 child: Text(
                   title,
+                  textAlign: isHub ? TextAlign.left : TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppFont.primary(
-                    fontSize: 32,
+                  style: pvFont(
+                    fontSize: titleSize,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.32,
-                    height: 1.1,
-                    color: AppTheme.textPrimary(context),
+                    letterSpacing: -0.01 * titleSize,
+                    height: 1.15,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -265,23 +754,7 @@ class PvHero extends StatelessWidget {
   }
 }
 
-class _PvDisc extends StatelessWidget {
-  const _PvDisc({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
-}
-
-/// Feedback de presiÃ³n: se encoge como `:active` del prototipo.
+/// Feedback de presión `:active` del HTML (`scale(0.92)` / `scale(0.985)`).
 class PvPress extends StatefulWidget {
   const PvPress({
     super.key,
@@ -308,6 +781,7 @@ class _PvPressState extends State<PvPress> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
+    final calm = pvReduceMotion(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: enabled ? (_) => _set(true) : null,
@@ -315,8 +789,8 @@ class _PvPressState extends State<PvPress> {
       onTapCancel: enabled ? () => _set(false) : null,
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: const Duration(milliseconds: 150),
+        scale: (_down && !calm) ? widget.scale : 1,
+        duration: calm ? Duration.zero : const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         child: widget.child,
       ),
@@ -340,8 +814,10 @@ class PvIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final button = PvPress(
       onTap: onTap,
+      scale: 0.92,
       child: Opacity(
         opacity: onTap == null ? 0.4 : 1,
         child: Container(
@@ -349,20 +825,14 @@ class PvIconButton extends StatelessWidget {
           height: 46,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppTheme.surface1(context),
+            color: p.bg1,
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: AppTheme.textPrimary(context),
-          ),
+          child: Icon(icon, size: iconSize, color: p.ink),
         ),
       ),
     );
-    return tooltip == null
-        ? button
-        : Tooltip(message: tooltip!, child: button);
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -374,19 +844,16 @@ class PvIconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return Container(
       width: 40,
       height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppTheme.surface1(context),
+        color: p.bg1,
         shape: BoxShape.circle,
       ),
-      child: Icon(
-        icon,
-        size: 20,
-        color: color ?? AppTheme.textPrimary(context),
-      ),
+      child: Icon(icon, size: 20, color: color ?? p.ink),
     );
   }
 }
@@ -407,14 +874,16 @@ class PvCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return Material(
-      color: AppTheme.surface3(context),
+      color: p.bg3,
       borderRadius: borderRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         borderRadius: borderRadius,
-        highlightColor: AppTheme.surface4(context),
+        hoverColor: p.bg4,
+        highlightColor: p.bg4,
         splashFactory: NoSplash.splashFactory,
         child: Padding(padding: padding, child: child),
       ),
@@ -429,15 +898,16 @@ class PvLead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 22),
       child: Text(
         text,
-        style: AppFont.primary(
-          fontSize: 15.5,
-          fontWeight: FontWeight.w500,
+        style: pvFont(
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
           height: 1.55,
-          color: AppTheme.textSecondary(context),
+          color: p.ink2,
         ),
       ),
     );
@@ -451,21 +921,21 @@ class PvSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
       child: Text(
         text,
-        style: AppFont.primary(
+        style: pvFont(
           fontSize: 14,
           fontWeight: FontWeight.w500,
-          color: AppTheme.textSecondary(context),
+          color: p.ink2,
         ),
       ),
     );
   }
 }
 
-/// Descriptor de una fila del grupo. Las esquinas se calculan solas (31/8).
 class PvItem {
   const PvItem({
     required this.title,
@@ -538,6 +1008,7 @@ class _PvRowShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final onSwitch = item.onSwitch;
     final switchValue = item.switchValue;
     VoidCallback? tap = item.onTap;
@@ -548,21 +1019,22 @@ class _PvRowShell extends StatelessWidget {
 
     final hasLead = item.leading != null || item.icon != null;
 
-    return Opacity(
+    final row = Opacity(
       opacity: item.disabled ? 0.4 : 1,
       child: Material(
-        color: AppTheme.surface3(context),
+        color: p.bg3,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: tap,
           borderRadius: radius,
-          highlightColor: AppTheme.surface4(context),
+          hoverColor: p.bg4,
+          highlightColor: p.bg4,
           splashFactory: NoSplash.splashFactory,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 66),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
+              padding: const EdgeInsets.fromLTRB(14, 10, 20, 10),
               child: Row(
                 children: [
                   if (item.leading != null)
@@ -579,43 +1051,43 @@ class _PvRowShell extends StatelessWidget {
                           item.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppFont.primary(
+                          style: pvFont(
                             fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: item.danger
-                                ? AppTheme.danger(context)
-                                : AppTheme.textPrimary(context),
+                            fontWeight: FontWeight.w400,
+                            color: item.danger ? p.danger : p.ink,
                           ),
                         ),
-                        if (item.subtitle != null) ...[
-                          const SizedBox(height: 2),
+                        if (item.subtitle != null &&
+                            item.subtitle!.isNotEmpty) ...[
+                          const SizedBox(height: 1),
                           Text(
                             item.subtitle!,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: AppFont.primary(
+                            style: pvFont(
                               fontSize: 13,
                               fontWeight: FontWeight.w400,
-                              height: 1.3,
-                              color: AppTheme.textTertiary(context),
+                              height: 1.35,
+                              color: p.ink3,
                             ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  if (item.value != null)
+                  if (item.value != null && item.value!.isNotEmpty)
                     Flexible(
+                      flex: 0,
                       child: Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: Text(
                           item.value!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppFont.primary(
+                          style: pvFont(
                             fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textTertiary(context),
+                            fontWeight: FontWeight.w400,
+                            color: p.ink3,
                           ),
                         ),
                       ),
@@ -632,11 +1104,11 @@ class _PvRowShell extends StatelessWidget {
                     ),
                   if (item.chevron)
                     Padding(
-                      padding: const EdgeInsets.only(left: 4),
+                      padding: const EdgeInsets.only(left: 8),
                       child: Icon(
                         Icons.chevron_right_rounded,
                         size: 20,
-                        color: AppTheme.textTertiary(context),
+                        color: p.ink3,
                       ),
                     ),
                 ],
@@ -646,10 +1118,13 @@ class _PvRowShell extends StatelessWidget {
         ),
       ),
     );
+
+    if (tap == null) return row;
+    return PvPress(scale: 0.985, onTap: tap, child: IgnorePointer(child: row));
   }
 }
 
-/// Switch del HTML: pista 52x30, perilla que se desliza con rebote.
+/// Switch exacto del HTML: pista 52x30, perilla 22x22 con curva `cubic-bezier(.3, 1.4, .5, 1)`.
 class PvSwitch extends StatelessWidget {
   const PvSwitch({super.key, required this.value});
 
@@ -657,20 +1132,20 @@ class PvSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final calm = pvReduceMotion(context);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: calm ? Duration.zero : const Duration(milliseconds: 200),
       curve: Curves.easeOut,
       width: 52,
       height: 30,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: value
-            ? AppTheme.textPrimary(context)
-            : AppTheme.surface1(context),
+        color: value ? p.acc : p.bg1,
         borderRadius: BorderRadius.circular(15),
       ),
       child: AnimatedAlign(
-        duration: const Duration(milliseconds: 220),
+        duration: calm ? Duration.zero : const Duration(milliseconds: 220),
         curve: kPvSpring,
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
@@ -678,9 +1153,7 @@ class PvSwitch extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: value
-                ? AppTheme.surface1(context)
-                : AppTheme.textTertiary(context),
+            color: value ? p.on : p.ink3,
           ),
         ),
       ),
@@ -690,6 +1163,7 @@ class PvSwitch extends StatelessWidget {
 
 enum PvTone { primary, ghost, danger }
 
+/// Botón `.btn` del HTML (`height: 68`, `border-radius: 34`, `fontSize: 17`, `w700`).
 class PvButton extends StatelessWidget {
   const PvButton({
     super.key,
@@ -698,6 +1172,7 @@ class PvButton extends StatelessWidget {
     this.tone = PvTone.primary,
     this.icon,
     this.loading = false,
+    this.marginTop = 20,
   });
 
   final String label;
@@ -705,102 +1180,108 @@ class PvButton extends StatelessWidget {
   final PvTone tone;
   final IconData? icon;
   final bool loading;
+  final double marginTop;
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final enabled = onTap != null && !loading;
     final (bg, fg) = switch (tone) {
-      PvTone.primary => (
-          AppTheme.textPrimary(context),
-          AppTheme.surface1(context),
-        ),
-      PvTone.ghost => (
-          AppTheme.surface3(context),
-          AppTheme.textPrimary(context),
-        ),
-      PvTone.danger => (
-          AppTheme.surface3(context),
-          AppTheme.danger(context),
-        ),
+      PvTone.primary => (p.acc, p.on),
+      PvTone.ghost => (p.bg3, p.ink),
+      PvTone.danger => (p.bg3, p.danger),
     };
 
-    return Opacity(
-      opacity: onTap == null && !loading ? 0.35 : 1,
-      child: PvPress(
-        onTap: enabled ? onTap : null,
-        scale: 0.985,
-        child: Container(
-          width: double.infinity,
-          height: 62,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(31),
-          ),
-          child: loading
-              ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: fg,
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 21, color: fg),
-                      const SizedBox(width: 12),
-                    ],
-                    Text(
-                      label,
-                      style: AppFont.primary(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                      ),
+    return Padding(
+      padding: EdgeInsets.only(top: marginTop),
+      child: Opacity(
+        opacity: onTap == null && !loading ? 0.35 : 1,
+        child: PvPress(
+          onTap: enabled ? onTap : null,
+          scale: 0.985,
+          child: Container(
+            width: double.infinity,
+            height: 68,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(34),
+            ),
+            child: loading
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: fg,
                     ),
-                  ],
-                ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 21, color: fg),
+                        const SizedBox(width: 12),
+                      ],
+                      Text(
+                        label,
+                        style: pvFont(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
   }
 }
 
+/// Píldora `.pill` del HTML (`height: 38`, `border-radius: 19`).
 class PvPill extends StatelessWidget {
-  const PvPill({super.key, required this.label, required this.onTap, this.icon});
+  const PvPill({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.surface3 = false,
+  });
 
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
+  final bool surface3;
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return PvPress(
       onTap: onTap,
+      scale: 0.95,
       child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppTheme.surface1(context),
-          borderRadius: BorderRadius.circular(18),
+          color: surface3 ? p.bg3 : p.bg1,
+          borderRadius: BorderRadius.circular(19),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 15, color: AppTheme.textPrimary(context)),
+              Icon(icon, size: 15, color: p.ink),
               const SizedBox(width: 6),
             ],
             Text(
               label,
-              style: AppFont.primary(
-                fontSize: 13.5,
+              style: pvFont(
+                fontSize: 14,
                 fontWeight: FontWeight.w500,
-                color: AppTheme.textPrimary(context),
+                color: p.ink,
               ),
             ),
           ],
@@ -810,10 +1291,76 @@ class PvPill extends StatelessWidget {
   }
 }
 
+/// Fila clave-valor `.kv` del HTML (`minHeight: 58`, radios `31/8` .. `8/31`, `gap: 4`).
+class PvKvList extends StatelessWidget {
+  const PvKvList({super.key, required this.rows, this.bottom = 0});
+
+  final List<PvKvRow> rows;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 58),
+                padding: const EdgeInsets.fromLTRB(22, 12, 18, 12),
+                decoration: BoxDecoration(
+                  color: p.bg3,
+                  borderRadius: pvRadiusFor(i, rows.length),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      rows[i].label,
+                      style: pvFont(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
+                        color: p.ink3,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: rows[i].trailing ??
+                          Text(
+                            rows[i].value ?? '',
+                            textAlign: TextAlign.right,
+                            style: pvFont(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: p.ink,
+                            ),
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class PvKvRow {
+  const PvKvRow({required this.label, this.value, this.trailing});
+
+  final String label;
+  final String? value;
+  final Widget? trailing;
+}
+
 class PvAvatar extends StatelessWidget {
   const PvAvatar({
     super.key,
-    this.size = 86,
+    this.size = 112,
     this.avatarBytes,
     this.imagePath,
     this.photoUrl,
@@ -830,6 +1377,7 @@ class PvAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     ImageProvider<Object>? imageProvider;
     if (avatarBytes != null && avatarBytes!.isNotEmpty) {
       imageProvider = MemoryImage(avatarBytes!);
@@ -840,15 +1388,12 @@ class PvAvatar extends StatelessWidget {
       imageProvider = NetworkImage(photoUrl!);
     }
 
-    final bg = AppTheme.textPrimary(context);
-    final fg = AppTheme.surface1(context);
-
     final avatar = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: bg,
+        color: p.ink,
         image: imageProvider != null
             ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
             : null,
@@ -857,24 +1402,168 @@ class PvAvatar extends StatelessWidget {
       child: imageProvider == null
           ? Text(
               fallbackInitial,
-              style: AppFont.primary(
-                fontSize: size * 0.34,
+              style: pvFont(
+                fontSize: size * 0.32,
                 fontWeight: FontWeight.w700,
-                color: fg,
+                color: p.bg1,
               ),
             )
           : null,
     );
 
     if (onTap == null) return avatar;
-    return PvPress(
-      scale: 0.95,
-      onTap: onTap,
-      child: avatar,
-    );
+    return PvPress(scale: 0.95, onTap: onTap, child: avatar);
   }
 }
 
+/// Campo de texto `.field` del HTML (`height: 62`, `borderRadius: 31`, foco con anillo `2px solid ink`).
+class PvField extends StatefulWidget {
+  const PvField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.focusNode,
+    this.keyboardType,
+    this.textInputAction,
+    this.obscureText = false,
+    this.readOnly = false,
+    this.invalid = false,
+    this.autofocus = false,
+    this.onTap,
+    this.onSubmitted,
+    this.onChanged,
+    this.prefix,
+    this.suffix,
+    this.borderRadius = const BorderRadius.all(Radius.circular(kPvBig)),
+  });
 
+  final TextEditingController controller;
+  final String hint;
+  final FocusNode? focusNode;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final bool obscureText;
+  final bool readOnly;
+  final bool invalid;
+  final bool autofocus;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+  final Widget? prefix;
+  final Widget? suffix;
+  final BorderRadius borderRadius;
 
+  @override
+  State<PvField> createState() => _PvFieldState();
+}
 
+class _PvFieldState extends State<PvField> {
+  FocusNode? _internalNode;
+  bool _focused = false;
+
+  FocusNode get _node => widget.focusNode ?? (_internalNode ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    _node.addListener(_onFocusChange);
+    _focused = _node.hasFocus;
+  }
+
+  @override
+  void didUpdateWidget(covariant PvField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _internalNode)?.removeListener(_onFocusChange);
+      _node.addListener(_onFocusChange);
+      _focused = _node.hasFocus;
+    }
+  }
+
+  void _onFocusChange() {
+    if (mounted && _focused != _node.hasFocus) {
+      setState(() => _focused = _node.hasFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.removeListener(_onFocusChange);
+    _internalNode?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final ringColor = widget.invalid
+        ? p.ink2
+        : (_focused && !widget.readOnly ? p.ink : Colors.transparent);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      height: 62,
+      padding: EdgeInsets.only(
+        left: widget.prefix != null ? 18 : 24,
+        right: widget.suffix != null ? 14 : 24,
+      ),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: p.bg3,
+        borderRadius: widget.borderRadius,
+        border: Border.all(
+          color: ringColor,
+          width: ringColor == Colors.transparent ? 0 : 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          if (widget.prefix != null) ...[
+            widget.prefix!,
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _node,
+              readOnly: widget.readOnly,
+              enabled: !widget.readOnly,
+              autofocus: widget.autofocus,
+              keyboardType: widget.keyboardType,
+              textInputAction: widget.textInputAction,
+              obscureText: widget.obscureText,
+              onTap: widget.onTap,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              cursorColor: p.ink,
+              style: pvFont(
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                color: widget.readOnly ? p.ink3 : p.ink,
+              ),
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                hintStyle: pvFont(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                  color: p.ink3,
+                ),
+                isCollapsed: true,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+              ),
+            ),
+          ),
+          if (widget.suffix != null) ...[
+            const SizedBox(width: 8),
+            widget.suffix!,
+          ],
+        ],
+      ),
+    );
+  }
+}

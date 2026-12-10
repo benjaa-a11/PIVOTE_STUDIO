@@ -1,115 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:pivote/core/animations/app_animations.dart';
-import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/features/auth/data/services/device_identity_service.dart';
 import 'package:pivote/features/auth/presentation/providers/user_provider.dart';
-import 'package:pivote/features/profile/presentation/screens/edit_profile_screen.dart';
+import 'package:pivote/features/profile/presentation/screens/support_screen.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
 
-class PrivacySecurityScreen extends StatefulWidget {
-  const PrivacySecurityScreen({super.key});
-
-  @override
-  State<PrivacySecurityScreen> createState() => _PrivacySecurityScreenState();
-}
-
-class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
-  bool _privateProfile = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPrefs();
-  }
-
-  Future<void> _loadPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _privateProfile = prefs.getBool('privacy_private_profile') ?? false;
-    });
-  }
-
-  Future<void> _updatePref(String key, bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(key, value);
-    if (!mounted) return;
-    setState(() {
-      if (key == 'privacy_private_profile') _privateProfile = value;
-    });
-  }
-
-  void _showRequestAccountRemovalInfo() {
-    AppDialogs.showAlert(
-      context: context,
-      title: 'Baja de cuenta privada',
-      message:
-          'Al ser una app con acceso privado administrado, la baja definitiva de cuentas se gestiona directamente con el administrador.',
-      type: AppDialogType.info,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>().user;
-    final maxDevices = user?.maxDispositivos ?? 1;
-    final linked = user?.effectiveDevices.length ?? 0;
-
-    return PvPage(
-      title: 'Privacidad y seguridad',
-      children: [
-        PvGroup(
-          title: 'Privacidad',
-          items: [
-            PvItem(
-              icon: Icons.visibility_off_outlined,
-              title: 'Perfil privado',
-              subtitle: 'Solo vos ves tus favoritos',
-              switchValue: _privateProfile,
-              onSwitch: (v) => _updatePref('privacy_private_profile', v),
-            ),
-          ],
-        ),
-        PvGroup(
-          title: 'Seguridad',
-          items: [
-            PvItem(
-              icon: Icons.lock_outline_rounded,
-              title: 'Cambiar contraseÃ±a',
-              chevron: true,
-              onTap: () => Navigator.push(
-                context,
-                AppAnimations.createRoute(
-                  const EditProfileScreen(focusPassword: true),
-                ),
-              ),
-            ),
-            PvItem(
-              icon: Icons.devices_rounded,
-              title: 'Dispositivos autorizados',
-              value: '$linked / $maxDevices',
-              chevron: true,
-              onTap: () => Navigator.push(
-                context,
-                AppAnimations.createRoute(const DevicesScreen()),
-              ),
-            ),
-          ],
-        ),
-        PvButton(
-          label: 'Solicitar baja de cuenta',
-          tone: PvTone.ghost,
-          onTap: _showRequestAccountRemovalInfo,
-        ),
-      ],
-    );
-  }
-}
-
-/// Pantalla "Dispositivos" del HTML: cupo en uso y dispositivo actual.
+/// Pantalla "Dispositivos" fiel al prototipo HTML (`.slots`, `.lead`, lista de dispositivos).
 class DevicesScreen extends StatelessWidget {
   const DevicesScreen({super.key});
 
@@ -130,60 +26,82 @@ class DevicesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final userProvider = context.watch<UserProvider>();
     final user = userProvider.user;
     final currentDevice = userProvider.currentDevice;
     final maxDevices = (user?.maxDispositivos ?? 1).clamp(1, 8);
-    final linked = user?.effectiveDevices.length ?? 0;
-    final shortId = DeviceIdentityService.shortId(
-      currentDevice?.id ?? user?.deviceId,
-    );
+    final effective = user?.effectiveDevices ?? const <String>[];
+    final linked = effective.isEmpty ? 1 : effective.length;
+    final calm = pvReduceMotion(context);
     final plural = maxDevices == 1 ? '' : 's';
+
+    final currentId = currentDevice?.id ?? user?.deviceId ?? '';
+    final otherIds = effective.where((id) => id != currentId).toList();
 
     return PvPage(
       title: 'Dispositivos',
-      subtitle: '$linked de $maxDevices dispositivo$plural en uso.',
       children: [
-        Row(
-          children: [
-            for (var i = 0; i < maxDevices; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              Expanded(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: i < linked
-                        ? AppTheme.textPrimary(context)
-                        : AppTheme.surface3(context),
-                    borderRadius: BorderRadius.circular(4),
+        // .slots del HTML
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Row(
+            children: [
+              for (var i = 0; i < maxDevices; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration:
+                        calm ? Duration.zero : const Duration(milliseconds: 300),
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i < linked ? p.acc : p.bg3,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
-        const SizedBox(height: 24),
+        PvLead('$linked de $maxDevices dispositivo$plural en uso.'),
         PvGroup(
-          title: 'Autorizados',
           items: [
             PvItem(
               icon: _platformIcon(currentDevice?.platform),
-              title: currentDevice?.label ?? 'Este dispositivo',
-              subtitle: 'ID: $shortId Â· Vinculado a tu cuenta',
+              title: (currentDevice?.model.isNotEmpty == true)
+                  ? currentDevice!.model
+                  : 'Este dispositivo',
+              subtitle: [
+                if (currentDevice?.osVersion.isNotEmpty == true)
+                  currentDevice!.osVersion,
+                'activo ahora',
+              ].join(' · '),
               value: 'Actual',
             ),
+            for (var i = 0; i < otherIds.length; i++)
+              PvItem(
+                icon: Icons.devices_other_rounded,
+                title: 'Dispositivo ${i + 2}',
+                subtitle: 'ID ${DeviceIdentityService.shortId(otherIds[i])}',
+                value: 'Autorizado',
+              ),
           ],
         ),
         PvGroup(
-          title: 'Cambio de dispositivo',
+          title: 'Cambio de equipo',
+          bottom: 0,
           items: [
             PvItem(
-              icon: Icons.shield_outlined,
-              title: 'Si cambiÃ¡s de celular',
+              icon: Icons.help_outline_rounded,
+              title: '¿Cambiaste de dispositivo?',
               subtitle:
-                  'PedÃ­ al administrador que resetee tu dispositivo para liberar el cupo.',
-              value: '$linked / $maxDevices',
+                  'Si necesitas liberar un cupo, escríbenos desde soporte para desvincularlo.',
+              chevron: true,
+              onTap: () => Navigator.push(
+                context,
+                pvRoute(const SupportScreen(), context: context),
+              ),
             ),
           ],
         ),
@@ -192,3 +110,10 @@ class DevicesScreen extends StatelessWidget {
   }
 }
 
+/// Alias mantenido solo si se navega desde alguna ruta heredada.
+class PrivacySecurityScreen extends StatelessWidget {
+  const PrivacySecurityScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DevicesScreen();
+}

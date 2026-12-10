@@ -1,13 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pivote/core/services/cache_manager_service.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
-import 'package:pivote/shared/widgets/app_notifications.dart';
-import 'package:pivote/shared/widgets/common/app_dialogs.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class StorageManagerScreen extends StatefulWidget {
   const StorageManagerScreen({super.key});
@@ -17,10 +13,11 @@ class StorageManagerScreen extends StatefulWidget {
 }
 
 class _StorageManagerScreenState extends State<StorageManagerScreen> {
-  Map<String, dynamic> _stats = {};
-  bool _isCleaning = false;
-  bool _wifiOnly = true;
-  String _downloadQuality = 'Alta';
+  int _imageBytes = 0;
+  int _otherCacheBytes = 0;
+  int _prefsBytes = 0;
+  bool _loading = true;
+  String? _busyKey;
 
   @override
   void initState() {
@@ -29,242 +26,152 @@ class _StorageManagerScreenState extends State<StorageManagerScreen> {
   }
 
   Future<void> _loadData() async {
-    final results = await Future.wait([
-      CacheManagerService.getCacheStatistics(),
-      SharedPreferences.getInstance(),
-    ]);
+    final stats = await CacheManagerService.getCacheStatistics();
     if (!mounted) return;
-    final stats = results[0] as Map<String, dynamic>;
-    final prefs = results[1] as SharedPreferences;
+    final img = (stats['imageCacheSize'] as int?) ?? 0;
+    final appTotal = (stats['appCacheSize'] as int?) ?? 0;
+    final prefs = (stats['preferencesSize'] as int?) ?? 0;
+    final other = (appTotal - img).clamp(0, appTotal);
+
     setState(() {
-      _stats = stats;
-      _wifiOnly = prefs.getBool('storage_wifi_only') ?? true;
-      _downloadQuality = prefs.getString('storage_download_quality') ?? 'Alta';
+      _imageBytes = img;
+      _otherCacheBytes = other;
+      _prefsBytes = prefs;
+      _loading = false;
     });
   }
 
-  Future<void> _toggleWifiOnly(bool val) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('storage_wifi_only', val);
-    if (mounted) setState(() => _wifiOnly = val);
+  String _fmt(int bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  Future<void> _pickDownloadQuality() async {
-    const options = [
-      ('Alta', 'Máxima nitidez disponible'),
-      ('Media', 'Balance entre calidad y datos'),
-      ('Baja', 'Ahorro máximo de espacio'),
-    ];
+  Future<void> _clearCategory(String key) async {
+    if (_busyKey != null) return;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _busyKey = key);
 
-    final chosen = await AppDialogs.showModal<String>(
-      context: context,
-      child: Builder(
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const PivoteSheetHeader(
-                  title: 'Calidad de descarga',
-                  subtitle: 'Elegí la calidad predeterminada',
-                  icon: Icons.high_quality_rounded,
-                ),
-                const SizedBox(height: 16),
-                PvGroup(
-                  bottom: 0,
-                  items: [
-                    for (final (label, desc) in options)
-                      PvItem(
-                        title: label,
-                        subtitle: desc,
-                        trailing: _downloadQuality == label
-                            ? Icon(
-                                Icons.check_circle_rounded,
-                                size: 20,
-                                color: AppTheme.textPrimary(ctx),
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(ctx, label),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (chosen != null && mounted) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('storage_download_quality', chosen);
-      if (mounted) setState(() => _downloadQuality = chosen);
+    if (key == 'images') {
+      await CacheManagerService.clearImageCache();
+    } else if (key == 'app') {
+      await CacheManagerService.clearAppCache();
     }
-  }
 
-  Future<void> _handleClearCache() async {
-    final confirmed = await AppDialogs.showConfirm(
-      context: context,
-      title: '¿Limpiar caché?',
-      message:
-          'Se liberará el espacio temporal de imágenes y búfer de reproducción.',
-      confirmLabel: 'Limpiar caché',
-      cancelLabel: 'Cancelar',
-      isDestructive: true,
-      type: AppDialogType.warning,
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    await HapticFeedback.mediumImpact();
-    setState(() => _isCleaning = true);
-    await Future.delayed(const Duration(milliseconds: 350));
-
-    await CacheManagerService.clearAllCache(clearHistory: false);
     await _loadData();
-
-    if (mounted) {
-      setState(() => _isCleaning = false);
-      AppNotifications.showSuccess(context, 'Caché limpiada correctamente');
-    }
+    if (!mounted) return;
+    setState(() => _busyKey = null);
+    showPvToast(context, 'Espacio liberado');
   }
 
   @override
   Widget build(BuildContext context) {
-    final ink = AppTheme.textPrimary(context);
-    final segColor1 = ink;
-    final segColor2 = ink.withValues(alpha: 0.5);
-    final segColor3 = AppTheme.textTertiary(context);
+    final p = PvPalette.of(context);
+    final total = _imageBytes + _otherCacheBytes + _prefsBytes;
+    final safeTotal = total > 0 ? total : 1;
 
-    final totalFormatted = (_stats['formattedTotalSize'] as String?) ?? '0 B';
-    final imageFormatted = (_stats['formattedImageSize'] as String?) ?? '0 B';
-    final appCacheFormatted =
-        (_stats['formattedAppCacheSize'] as String?) ?? '0 B';
-    final prefsFormatted = (_stats['formattedPrefsSize'] as String?) ?? '0 B';
-
-    final imgBytes = (_stats['imageCacheSize'] as int?) ?? 0;
-    final appBytes = (_stats['appCacheSize'] as int?) ?? 0;
-    final prefBytes = (_stats['preferencesSize'] as int?) ?? 0;
-    final totalBytes = imgBytes + appBytes + prefBytes;
+    final segments = <(int bytes, double opacity)>[
+      (_imageBytes, 1.0),
+      (_otherCacheBytes, 0.6),
+      (_prefsBytes, 0.3),
+    ];
 
     return PvPage(
       title: 'Almacenamiento',
-      subtitle: 'Caché local y descargas',
       children: [
-        PvCard(
-          borderRadius: const BorderRadius.all(Radius.circular(kPvBig)),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Flexible(
-                    child: Text(
-                      totalFormatted,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFont.mono(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.7,
-                        color: ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'en caché local',
-                    style: AppFont.primary(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textTertiary(context),
-                    ),
-                  ),
-                ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 22),
+          child: Text.rich(
+            TextSpan(
+              style: pvFont(
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                height: 1.55,
+                color: p.ink2,
               ),
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                child: SizedBox(
-                  height: 11,
-                  width: double.infinity,
-                  child: totalBytes == 0
-                      ? ColoredBox(color: AppTheme.surface1(context))
-                      : Row(
-                          children: [
-                            if (imgBytes > 0)
-                              Expanded(
-                                flex: imgBytes,
-                                child: ColoredBox(color: segColor1),
-                              ),
-                            if (appBytes > 0)
-                              Expanded(
-                                flex: appBytes,
-                                child: ColoredBox(color: segColor2),
-                              ),
-                            if (prefBytes > 0)
-                              Expanded(
-                                flex: prefBytes,
-                                child: ColoredBox(color: segColor3),
-                              ),
-                          ],
-                        ),
+              children: [
+                const TextSpan(text: 'Pivote usa '),
+                TextSpan(
+                  text: _loading ? '…' : _fmt(total),
+                  style: pvFont(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
+                const TextSpan(text: ' en este dispositivo.'),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        // .seg del HTML (16px height, gap 3px, radios 8/4)
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 18),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 16,
+              width: double.infinity,
+              child: total == 0
+                  ? ColoredBox(color: p.bg3)
+                  : Row(
+                      children: [
+                        for (var i = 0; i < segments.length; i++)
+                          if (segments[i].$1 > 0) ...[
+                            if (i > 0 &&
+                                segments
+                                    .sublist(0, i)
+                                    .any((e) => e.$1 > 0))
+                              const SizedBox(width: 3),
+                            Expanded(
+                              flex: ((segments[i].$1 / safeTotal) * 1000)
+                                  .round()
+                                  .clamp(1, 1000),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: p.acc.withValues(alpha: segments[i].$2),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ],
+                      ],
+                    ),
+            ),
+          ),
+        ),
         PvGroup(
+          bottom: 0,
           items: [
             PvItem(
-              leading: _Dot(color: segColor1),
-              title: 'Imágenes y logos',
-              value: imageFormatted,
+              leading: _Dot(color: p.acc),
+              title: 'Caché de imágenes',
+              subtitle: _fmt(_imageBytes),
+              trailing: _imageBytes > 0
+                  ? PvPill(
+                      label: _busyKey == 'images' ? 'Borrando…' : 'Borrar',
+                      onTap: () => _clearCategory('images'),
+                    )
+                  : null,
             ),
             PvItem(
-              leading: _Dot(color: segColor2),
+              leading: _Dot(color: p.acc.withValues(alpha: 0.6)),
               title: 'Caché de aplicación',
-              value: appCacheFormatted,
+              subtitle: _fmt(_otherCacheBytes),
+              trailing: _otherCacheBytes > 0
+                  ? PvPill(
+                      label: _busyKey == 'app' ? 'Borrando…' : 'Borrar',
+                      onTap: () => _clearCategory('app'),
+                    )
+                  : null,
             ),
             PvItem(
-              leading: _Dot(color: segColor3),
+              leading: _Dot(color: p.acc.withValues(alpha: 0.3)),
               title: 'Preferencias y datos',
-              value: prefsFormatted,
+              subtitle: _fmt(_prefsBytes),
             ),
           ],
-        ),
-        PvGroup(
-          title: 'Descargas',
-          items: [
-            PvItem(
-              icon: Icons.wifi_rounded,
-              title: 'Solo con Wi-Fi',
-              subtitle: 'Evitá consumir datos móviles',
-              switchValue: _wifiOnly,
-              onSwitch: _toggleWifiOnly,
-            ),
-            PvItem(
-              icon: Icons.high_quality_rounded,
-              title: 'Calidad predeterminada',
-              value: _downloadQuality,
-              chevron: true,
-              onTap: _pickDownloadQuality,
-            ),
-          ],
-        ),
-        PvButton(
-          label: 'Limpiar caché · $totalFormatted',
-          tone: PvTone.ghost,
-          loading: _isCleaning,
-          onTap: _isCleaning ? null : () => _handleClearCache(),
         ),
       ],
     );
@@ -278,15 +185,12 @@ class _Dot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 40,
-      height: 40,
-      child: Center(
-        child: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       ),
     );
   }
