@@ -1,6 +1,5 @@
-﻿import 'package:flutter/material.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/features/auth/presentation/widgets/auth_components.dart';
+import 'package:flutter/material.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 
 class LegalDocumentScreen extends StatelessWidget {
   final String title;
@@ -165,13 +164,11 @@ class LegalDocumentScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context);
+    final p = PvPalette.of(context);
 
-    return AuthStageLayout(
+    return PvPage(
       title: title,
-      heroBack: true,
-      onBack: () => Navigator.of(context).pop(),
-      sheetChildren: [
+      children: [
         Padding(
           padding: const EdgeInsets.only(left: 6, right: 6, bottom: 18),
           child: Column(
@@ -179,35 +176,33 @@ class LegalDocumentScreen extends StatelessWidget {
             children: [
               Text(
                 'Última actualización: $updatedAt',
-                style: AppFont.primary(
+                style: pvFont(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
-                  color: palette.ink3,
+                  color: p.ink3,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 intro,
-                style: AppFont.primary(
+                style: pvFont(
                   fontSize: 16,
                   height: 1.65,
                   fontWeight: FontWeight.w400,
-                  color: palette.ink,
+                  color: p.ink,
                 ),
               ),
             ],
           ),
         ),
         for (var i = 0; i < sections.length; i++) ...[
-          _LegalBlock(section: sections[i], palette: palette),
+          _LegalBlock(section: sections[i], palette: p),
           if (i < sections.length - 1) const SizedBox(height: 20),
         ],
-        Padding(
-          padding: const EdgeInsets.only(top: 28),
-          child: AuthMainBtn(
-            label: 'Entendido',
-            onTap: () => Navigator.of(context).pop(),
-          ),
+        PvButton(
+          label: 'Entendido',
+          marginTop: 28,
+          onTap: () => Navigator.of(context).pop(),
         ),
       ],
     );
@@ -228,7 +223,7 @@ class LegalSectionData {
 
 class _LegalBlock extends StatelessWidget {
   final LegalSectionData section;
-  final AuthPalette palette;
+  final PvPalette palette;
 
   const _LegalBlock({required this.section, required this.palette});
 
@@ -241,7 +236,7 @@ class _LegalBlock extends StatelessWidget {
         children: [
           Text(
             section.heading,
-            style: AppFont.primary(
+            style: pvFont(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.15,
@@ -252,7 +247,7 @@ class _LegalBlock extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               section.body!,
-              style: AppFont.primary(
+              style: pvFont(
                 fontSize: 15.5,
                 height: 1.65,
                 fontWeight: FontWeight.w400,
@@ -283,7 +278,7 @@ class _LegalBlock extends StatelessWidget {
                     Expanded(
                       child: Text(
                         bullet,
-                        style: AppFont.primary(
+                        style: pvFont(
                           fontSize: 15.5,
                           height: 1.65,
                           fontWeight: FontWeight.w400,

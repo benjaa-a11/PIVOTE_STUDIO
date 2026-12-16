@@ -87,11 +87,14 @@ class _UserAvatarState extends State<UserAvatar>
     return Consumer<UserProvider>(
       builder: (context, userProvider, child) {
         final user = userProvider.user;
+        final bytes = userProvider.avatarBytes;
         final localPath = userProvider.profileImagePath;
         final photoUrl = user?.photoUrl;
 
         ImageProvider? imageProvider;
-        if (!kIsWeb && localPath != null && localPath.isNotEmpty) {
+        if (bytes != null && bytes.isNotEmpty) {
+          imageProvider = MemoryImage(bytes);
+        } else if (!kIsWeb && localPath != null && localPath.isNotEmpty) {
           final file = File(localPath);
           if (file.existsSync()) {
             imageProvider = FileImage(file);
@@ -190,7 +193,7 @@ class _UserAvatarState extends State<UserAvatar>
         style: AppFont.primary(
           fontSize: innerSize * 0.42,
           fontWeight: FontWeight.w800,
-          color: AppTheme.accent(context),
+          color: AppTheme.textPrimary(context),
           letterSpacing: -0.3,
         ),
       ),

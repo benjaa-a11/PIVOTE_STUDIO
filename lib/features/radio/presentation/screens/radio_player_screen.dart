@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -11,6 +12,7 @@ import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
@@ -46,6 +48,7 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
   // reconstruir toda la pantalla).
   final ValueNotifier<int> _elapsed = ValueNotifier<int>(0);
   final ValueNotifier<int> _sleepRemaining = ValueNotifier<int>(0);
+  final ValueNotifier<double> _scrollY = ValueNotifier<double>(0);
   Timer? _ticker;
   String? _trackedRadioId;
   int _sleepMinutes = 0;
@@ -87,6 +90,7 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
     _ticker?.cancel();
     _elapsed.dispose();
     _sleepRemaining.dispose();
+    _scrollY.dispose();
     unawaited(_audioManager?.stop() ?? Future.value());
     super.dispose();
   }
@@ -323,52 +327,113 @@ class _RadioPlayerScreenState extends State<RadioPlayerScreen> {
                   top: Radius.circular(54),
                 ),
               ),
-              child: SafeArea(
-                top: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final maxContentWidth = isLandscape ? 820.0 : 520.0;
-                    return SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: maxContentWidth,
-                            minHeight: constraints.maxHeight,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 28, 24, 34),
-                            child: isLandscape
-                                ? _buildLandscapeContent(
-                                    context: context,
-                                    radio: activeRadio,
-                                    isPlaying: isPlaying,
-                                    isLoading: isLoading,
-                                    canSkip: canSkip,
-                                    reduceAnimations: reduce,
-                                    status: audioState.status,
-                                    errorMessage: audioState.errorMessage,
-                                    audioManager: audioManager,
-                                    radioProvider: radioProvider,
-                                  )
-                                : _buildPortraitContent(
-                                    context: context,
-                                    maxHeight: constraints.maxHeight,
-                                    radio: activeRadio,
-                                    isPlaying: isPlaying,
-                                    isLoading: isLoading,
-                                    canSkip: canSkip,
-                                    reduceAnimations: reduce,
-                                    status: audioState.status,
-                                    errorMessage: audioState.errorMessage,
-                                    audioManager: audioManager,
-                                    radioProvider: radioProvider,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(54),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final p = PvPalette.of(context);
+                      final maxContentWidth = isLandscape ? 820.0 : 520.0;
+                      return Stack(
+                        children: [
+                          NotificationListener<ScrollNotification>(
+                            onNotification: (n) {
+                              if (n.metrics.axis == Axis.vertical) {
+                                final y = n.metrics.pixels.clamp(0.0, 48.0);
+                                if ((y - _scrollY.value).abs() > 0.5) {
+                                  _scrollY.value = y;
+                                }
+                              }
+                              return false;
+                            },
+                            child: SingleChildScrollView(
+                              physics: const ClampingScrollPhysics(),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: maxContentWidth,
+                                    minHeight: constraints.maxHeight,
                                   ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        24, 28, 24, 34),
+                                    child: isLandscape
+                                        ? _buildLandscapeContent(
+                                            context: context,
+                                            radio: activeRadio,
+                                            isPlaying: isPlaying,
+                                            isLoading: isLoading,
+                                            canSkip: canSkip,
+                                            reduceAnimations: reduce,
+                                            status: audioState.status,
+                                            errorMessage:
+                                                audioState.errorMessage,
+                                            audioManager: audioManager,
+                                            radioProvider: radioProvider,
+                                          )
+                                        : _buildPortraitContent(
+                                            context: context,
+                                            maxHeight: constraints.maxHeight,
+                                            radio: activeRadio,
+                                            isPlaying: isPlaying,
+                                            isLoading: isLoading,
+                                            canSkip: canSkip,
+                                            reduceAnimations: reduce,
+                                            status: audioState.status,
+                                            errorMessage:
+                                                audioState.errorMessage,
+                                            audioManager: audioManager,
+                                            radioProvider: radioProvider,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: IgnorePointer(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: _scrollY,
+                                builder: (context, y, _) {
+                                  final t = (y / 24.0).clamp(0.0, 1.0);
+                                  if (t <= 0.01) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return ClipRect(
+                                    child: BackdropFilter(
+                                      filter: ui.ImageFilter.blur(
+                                        sigmaX: 10.0 * t,
+                                        sigmaY: 10.0 * t,
+                                      ),
+                                      child: Container(
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              p.bg1.withValues(alpha: 0.92 * t),
+                                              p.bg1.withValues(alpha: 0.0),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

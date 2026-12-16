@@ -40,6 +40,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   int _tab = 0; // 0: Resumen, 1: Alineaciones, 2: Estadísticas
   bool _lineupAway = false;
   Timer? _refreshTimer;
+  final ValueNotifier<double> _scrollY = ValueNotifier<double>(0);
 
   SoccerMatch get _match => _detail?.match ?? widget.match;
 
@@ -53,6 +54,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _scrollY.dispose();
     super.dispose();
   }
 
@@ -268,106 +270,184 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                   color: p.bg1,
                   child: Stack(
                     children: [
-                      // .hero.hp del HTML
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: _DetailHero(
-                          height: heroHeight,
-                          topInset: topInset,
-                          followed: isFollowed,
-                          onBack: () => Navigator.maybePop(context),
-                          onToggleFollow: _toggleFollow,
-                        ),
-                      ),
-                      // .sheet con .scroll
-                      Positioned.fill(
-                        top: sheetTop,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: p.bg1,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(sheetRadius),
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(sheetRadius),
-                            ),
-                            child: SingleChildScrollView(
-                              physics: const ClampingScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(
-                                24,
-                                24,
-                                24,
-                                32 + bottomInset,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                      NotificationListener<ScrollNotification>(
+                        onNotification: (n) {
+                          if (n.metrics.axis == Axis.vertical) {
+                            final y = n.metrics.pixels.clamp(0.0, 280.0);
+                            if ((y - _scrollY.value).abs() > 0.5) {
+                              _scrollY.value = y;
+                            }
+                          }
+                          return false;
+                        },
+                        child: SingleChildScrollView(
+                          physics: const ClampingScrollPhysics(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Stack(
                                 children: [
-                                  PvRise(
-                                    index: 0,
-                                    child: _MatchHeaderCard(
-                                      match: match,
-                                      stageScores:
-                                          _detail?.stageScores ?? const [],
-                                      onTapHome: () => _showTeamPreferenceSheet(
-                                        context,
-                                        match.homeTeamData,
-                                        match.leagueData.name,
-                                      ),
-                                      onTapAway: () => _showTeamPreferenceSheet(
-                                        context,
-                                        match.awayTeamData,
-                                        match.leagueData.name,
-                                      ),
+                                  Positioned(
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    child: ValueListenableBuilder<double>(
+                                      valueListenable: _scrollY,
+                                      builder: (context, y, _) {
+                                        final fade =
+                                            ((y - 10) / 58).clamp(0.0, 1.0);
+                                        return _DetailHero(
+                                          height: heroHeight,
+                                          topInset: topInset,
+                                          titleOpacity: 1.0 - fade,
+                                        );
+                                      },
                                     ),
                                   ),
-                                  if (resolvedChannels.isNotEmpty)
-                                    PvRise(
-                                      index: 1,
-                                      child: _WatchInPivoteBlock(
-                                        channels: resolvedChannels,
+                                  Padding(
+                                    padding: EdgeInsets.only(top: sheetTop),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: p.bg1,
+                                        borderRadius: BorderRadius.vertical(
+                                          top: Radius.circular(sheetRadius),
+                                        ),
                                       ),
-                                    ),
-                                  PvRise(
-                                    index: 2,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                          top: 22, bottom: 4),
-                                      child: _SegmentedTabs(
-                                        labels: const [
-                                          'Resumen',
-                                          'Alineaciones',
-                                          'Estadísticas',
-                                        ],
-                                        selected: _tab,
-                                        onChanged: (i) {
-                                          HapticFeedback.selectionClick();
-                                          setState(() => _tab = i);
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                  AnimatedSwitcher(
-                                    duration: pvReduceMotion(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 220),
-                                    child: KeyedSubtree(
-                                      key: ValueKey<int>(_tab),
-                                      child: _buildTabContent(
-                                        context,
-                                        match,
-                                        channelProvider,
-                                        soccerProvider,
+                                      child: Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          24,
+                                          24,
+                                          24,
+                                          32 + bottomInset,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            PvRise(
+                                              index: 0,
+                                              child: _MatchHeaderCard(
+                                                match: match,
+                                                stageScores:
+                                                    _detail?.stageScores ??
+                                                        const [],
+                                                onTapHome: () =>
+                                                    _showTeamPreferenceSheet(
+                                                  context,
+                                                  match.homeTeamData,
+                                                  match.leagueData.name,
+                                                ),
+                                                onTapAway: () =>
+                                                    _showTeamPreferenceSheet(
+                                                  context,
+                                                  match.awayTeamData,
+                                                  match.leagueData.name,
+                                                ),
+                                              ),
+                                            ),
+                                            if (resolvedChannels.isNotEmpty)
+                                              PvRise(
+                                                index: 1,
+                                                child: _WatchInPivoteBlock(
+                                                  channels: resolvedChannels,
+                                                ),
+                                              ),
+                                            PvRise(
+                                              index: 2,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 22, bottom: 4),
+                                                child: _SegmentedTabs(
+                                                  labels: const [
+                                                    'Resumen',
+                                                    'Alineaciones',
+                                                    'Estadísticas',
+                                                  ],
+                                                  selected: _tab,
+                                                  onChanged: (i) {
+                                                    HapticFeedback
+                                                        .selectionClick();
+                                                    setState(() => _tab = i);
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                            AnimatedSwitcher(
+                                              duration: pvReduceMotion(context)
+                                                  ? Duration.zero
+                                                  : const Duration(
+                                                      milliseconds: 220),
+                                              child: KeyedSubtree(
+                                                key: ValueKey<int>(_tab),
+                                                child: _buildTabContent(
+                                                  context,
+                                                  match,
+                                                  channelProvider,
+                                                  soccerProvider,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
+                            ],
                           ),
+                        ),
+                      ),
+                      // Cabecera fija con difuminación suave, botón atrás y marcador compacto
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _scrollY,
+                          builder: (context, y, _) {
+                            final t = ((y - 16) / 76).clamp(0.0, 1.0);
+                            final showCompactScore = y > 155;
+                            final homeName =
+                                match.homeTeamData.shortName.isNotEmpty
+                                    ? match.homeTeamData.shortName
+                                    : match.homeTeam;
+                            final awayName =
+                                match.awayTeamData.shortName.isNotEmpty
+                                    ? match.awayTeamData.shortName
+                                    : match.awayTeam;
+                            final scoreLabel = match.isScheduled
+                                ? '$homeName vs $awayName'
+                                : '$homeName ${match.homeTeamData.score}-${match.awayTeamData.score} $awayName';
+                            final subLabel = showCompactScore
+                                ? (match.isLive
+                                    ? 'En vivo${match.time.isNotEmpty ? ' · ${match.time}' : ''}'
+                                    : (match.isFinished
+                                        ? 'Finalizado'
+                                        : match.formattedTime))
+                                : null;
+
+                            return PvStickyTopBar(
+                              title: showCompactScore ? scoreLabel : 'Partido',
+                              subtitle: subLabel,
+                              topInset: topInset,
+                              progress: t,
+                              showBack: true,
+                              centerTitle: true,
+                              onBack: () => Navigator.maybePop(context),
+                              trailing: PvIconButton(
+                                icon: isFollowed
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded,
+                                iconSize: 22,
+                                surfaceColor: t > 0.45 ? p.bg3 : p.bg1,
+                                tooltip: isFollowed
+                                    ? 'Dejar de seguir'
+                                    : 'Seguir partido',
+                                onTap: _toggleFollow,
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -460,16 +540,12 @@ class _DetailHero extends StatelessWidget {
   const _DetailHero({
     required this.height,
     required this.topInset,
-    required this.followed,
-    required this.onBack,
-    required this.onToggleFollow,
+    this.titleOpacity = 1.0,
   });
 
   final double height;
   final double topInset;
-  final bool followed;
-  final VoidCallback onBack;
-  final VoidCallback onToggleFollow;
+  final double titleOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -500,39 +576,20 @@ class _DetailHero extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: 20,
-                top: topInset + 22,
-                child: PvIconButton(
-                  icon: Icons.chevron_left_rounded,
-                  iconSize: 26,
-                  tooltip: 'Volver',
-                  onTap: onBack,
-                ),
-              ),
-              Positioned(
                 left: 72,
                 right: 72,
                 top: topInset + 33,
-                child: Text(
-                  'Partido',
-                  textAlign: TextAlign.center,
-                  style: pvFont(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
+                child: Opacity(
+                  opacity: titleOpacity.clamp(0.0, 1.0),
+                  child: Text(
+                    'Partido',
+                    textAlign: TextAlign.center,
+                    style: pvFont(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
                   ),
-                ),
-              ),
-              Positioned(
-                right: 20,
-                top: topInset + 22,
-                child: PvIconButton(
-                  icon: followed
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  iconSize: 22,
-                  tooltip: followed ? 'Dejar de seguir' : 'Seguir partido',
-                  onTap: onToggleFollow,
                 ),
               ),
             ],

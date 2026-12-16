@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -481,10 +482,153 @@ class _PvToastOverlayState extends State<_PvToastOverlay>
   }
 }
 
-/// Página principal de Perfil / Subpantallas siguiendo fielmente el layout del HTML.
-/// Sin Pull-to-Refresh ni reloaders al tirar hacia abajo.
-/// Responsiva: full-bleed en móvil (<600px) y tarjeta centrada redondeada (54px) en tablet/desktop.
-class PvPage extends StatelessWidget {
+/// Barra superior fija con difuminación suave (`BackdropFilter`) al hacer scroll.
+/// Mantiene el título y el botón Atrás siempre visibles y accesibles.
+class PvStickyTopBar extends StatelessWidget {
+  const PvStickyTopBar({
+    super.key,
+    required this.title,
+    required this.topInset,
+    required this.progress,
+    this.showBack = false,
+    this.centerTitle = true,
+    this.onBack,
+    this.trailing,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final double topInset;
+
+  /// Progreso 0..1 del colapso/desplazamiento (0 = arriba del todo, 1 = scrolleado).
+  final double progress;
+  final bool showBack;
+  final bool centerTitle;
+  final VoidCallback? onBack;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
+    final t = progress.clamp(0.0, 1.0);
+    final blurSigma = 18.0 * t;
+    final barHeight = topInset + 72.0;
+
+    return SizedBox(
+      height: barHeight,
+      child: Stack(
+        children: [
+          if (t > 0.01)
+            Positioned.fill(
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: blurSigma,
+                    sigmaY: blurSigma,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          p.bg1.withValues(alpha: 0.90 * t),
+                          p.bg1.withValues(alpha: 0.72 * t),
+                        ],
+                      ),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: p.line.withValues(alpha: t),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 20,
+            right: 20,
+            top: topInset + 14,
+            height: 46,
+            child: Row(
+              children: [
+                if (showBack)
+                  PvIconButton(
+                    icon: Icons.chevron_left_rounded,
+                    iconSize: 26,
+                    tooltip: 'Volver',
+                    surfaceColor: t > 0.45 ? p.bg3 : p.bg1,
+                    onTap: onBack ?? () => Navigator.maybePop(context),
+                  )
+                else if (centerTitle && trailing != null)
+                  const SizedBox(width: 46),
+                if (showBack && !centerTitle) const SizedBox(width: 12),
+                Expanded(
+                  child: IgnorePointer(
+                    ignoring: t < 0.25,
+                    child: Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, 6 * (1 - t)),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: centerTitle
+                              ? CrossAxisAlignment.center
+                              : CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: centerTitle
+                                  ? TextAlign.center
+                                  : TextAlign.left,
+                              style: pvFont(
+                                fontSize: 18.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                color: p.ink,
+                              ),
+                            ),
+                            if (subtitle != null && subtitle!.isNotEmpty)
+                              Text(
+                                subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: centerTitle
+                                    ? TextAlign.center
+                                    : TextAlign.left,
+                                style: pvFont(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: p.ink2,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  trailing!
+                else if (showBack && centerTitle)
+                  const SizedBox(width: 46),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Página principal de Perfil / Subpantallas siguiendo fielmente el layout del HTML,
+/// con cabecera fija con difuminación suave y botón de retroceso siempre accesible.
+class PvPage extends StatefulWidget {
   const PvPage({
     super.key,
     required this.title,
@@ -492,6 +636,7 @@ class PvPage extends StatelessWidget {
     this.isHub = false,
     this.subtitle,
     this.headerOverlay,
+    this.trailing,
     this.bottomExtra = 0,
   });
 
@@ -505,15 +650,41 @@ class PvPage extends StatelessWidget {
   /// Bloque opcional que se superpone sobre la parte superior de la hoja (ej. `.who` en Hub).
   final Widget? headerOverlay;
 
+  /// Botón o acción fija opcional en la esquina superior derecha.
+  final Widget? trailing;
+
   /// Espacio extra inferior (ej. para despejar la FloatingBottomBar en el tab Perfil).
   final double bottomExtra;
+
+  @override
+  State<PvPage> createState() => _PvPageState();
+}
+
+class _PvPageState extends State<PvPage> {
+  final ValueNotifier<double> _scrollY = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _scrollY.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical) {
+      final y = n.metrics.pixels.clamp(0.0, 200.0);
+      if ((y - _scrollY.value).abs() > 0.5) {
+        _scrollY.value = y;
+      }
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = PvPalette.of(context);
     final mq = MediaQuery.of(context);
     final pad = mq.padding;
-    final canPop = !isHub && Navigator.of(context).canPop();
+    final canPop = !widget.isHub && Navigator.of(context).canPop();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -535,12 +706,13 @@ class PvPage extends StatelessWidget {
               final width = constraints.maxWidth;
               final isCardMode = width >= 600;
               final cardRadius = isCardMode ? 54.0 : 0.0;
-              final sheetRadius = isCardMode ? 54.0 : (width <= 420 ? 46.0 : 54.0);
-              final outerPad = isCardMode ? (width >= 760 ? 40.0 : 24.0) : 0.0;
+              final sheetRadius =
+                  isCardMode ? 54.0 : (width <= 420 ? 46.0 : 54.0);
+              final outerPad = isCardMode ? (width >= 760 ? 28.0 : 20.0) : 0.0;
               final topInset = isCardMode ? 0.0 : pad.top;
               final bottomInset = isCardMode ? 0.0 : pad.bottom;
 
-              final heroHeight = topInset + (isHub ? 190.0 : 206.0);
+              final heroHeight = topInset + (widget.isHub ? 190.0 : 206.0);
               const overlap = 56.0;
               final sheetTop = heroHeight - overlap;
               final minCardHeight = math.max(
@@ -549,73 +721,120 @@ class PvPage extends StatelessWidget {
               );
 
               final items = <Widget>[
-                if (subtitle != null) PvLead(subtitle!),
-                ...children,
+                if (widget.subtitle != null) PvLead(widget.subtitle!),
+                ...widget.children,
               ];
 
               final sheetBody = Padding(
                 padding: EdgeInsets.fromLTRB(
                   24,
-                  headerOverlay != null ? 0 : 28,
+                  widget.headerOverlay != null ? 0 : 28,
                   24,
-                  34 + bottomInset + bottomExtra,
+                  34 + bottomInset + widget.bottomExtra,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (headerOverlay != null) headerOverlay!,
+                    if (widget.headerOverlay != null) widget.headerOverlay!,
                     for (var i = 0; i < items.length; i++)
                       PvRise(
-                        index: headerOverlay != null ? i + 1 : i,
+                        index: widget.headerOverlay != null ? i + 1 : i,
                         child: items[i],
                       ),
                   ],
                 ),
               );
 
-              Widget cardContent = ConstrainedBox(
-                constraints: BoxConstraints(minHeight: minCardHeight),
-                child: ColoredBox(
-                  color: p.bg1,
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: PvHero(
-                          height: heroHeight,
-                          title: title,
-                          isHub: isHub,
-                          showBack: canPop,
-                          topInset: topInset,
-                          compactTitle: width <= 420,
-                        ),
-                      ),
-                      Positioned.fill(
-                        top: sheetTop,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: p.bg1,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(sheetRadius),
+              final scrollable = NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: SingleChildScrollView(
+                  primary: widget.isHub,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const ClampingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: isCardMode
+                          ? math.min(900.0, minCardHeight)
+                          : minCardHeight,
+                    ),
+                    child: ColoredBox(
+                      color: p.bg1,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: ValueListenableBuilder<double>(
+                              valueListenable: _scrollY,
+                              builder: (context, y, _) {
+                                final fade =
+                                    ((y - 12) / 68).clamp(0.0, 1.0);
+                                return PvHero(
+                                  height: heroHeight,
+                                  title: widget.title,
+                                  isHub: widget.isHub,
+                                  topInset: topInset,
+                                  compactTitle: width <= 420,
+                                  titleOpacity: 1.0 - fade,
+                                );
+                              },
                             ),
                           ),
-                        ),
+                          Positioned.fill(
+                            top: sheetTop,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: p.bg1,
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(sheetRadius),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: widget.headerOverlay != null
+                                  ? sheetTop - 32
+                                  : sheetTop,
+                            ),
+                            child: sheetBody,
+                          ),
+                        ],
                       ),
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top: headerOverlay != null ? sheetTop - 32 : sheetTop,
-                        ),
-                        child: sheetBody,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               );
 
+              final viewport = Stack(
+                children: [
+                  scrollable,
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _scrollY,
+                      builder: (context, y, _) {
+                        final t = ((y - 16) / 76).clamp(0.0, 1.0);
+                        return PvStickyTopBar(
+                          title: widget.title,
+                          topInset: topInset,
+                          progress: t,
+                          showBack: canPop,
+                          centerTitle: !widget.isHub,
+                          trailing: widget.trailing,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+
               if (isCardMode) {
-                cardContent = Center(
+                return Center(
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: 24,
@@ -623,10 +842,12 @@ class PvPage extends StatelessWidget {
                     ),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: width >= 760 ? 480 : 430,
+                        maxWidth: width >= 760 ? 520 : 440,
+                        maxHeight: 920,
                       ),
                       child: Container(
                         decoration: BoxDecoration(
+                          color: p.bg1,
                           borderRadius: BorderRadius.circular(cardRadius),
                           border: Border.all(color: p.line, width: 1),
                           boxShadow: [
@@ -639,20 +860,14 @@ class PvPage extends StatelessWidget {
                           ],
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: cardContent,
+                        child: viewport,
                       ),
                     ),
                   ),
                 );
               }
 
-              return SingleChildScrollView(
-                primary: isHub,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const ClampingScrollPhysics(),
-                child: cardContent,
-              );
+              return viewport;
             },
           ),
         ),
@@ -670,6 +885,7 @@ class PvHero extends StatelessWidget {
     this.showBack = false,
     this.topInset = 0,
     this.compactTitle = false,
+    this.titleOpacity = 1.0,
   });
 
   final double height;
@@ -678,6 +894,7 @@ class PvHero extends StatelessWidget {
   final bool showBack;
   final double topInset;
   final bool compactTitle;
+  final double titleOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -732,17 +949,20 @@ class PvHero extends StatelessWidget {
                 left: isHub ? 28 : 24,
                 right: isHub ? 28 : 24,
                 top: topInset + (isHub ? 50 : 84),
-                child: Text(
-                  title,
-                  textAlign: isHub ? TextAlign.left : TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: pvFont(
-                    fontSize: titleSize,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.01 * titleSize,
-                    height: 1.15,
-                    color: p.ink,
+                child: Opacity(
+                  opacity: titleOpacity.clamp(0.0, 1.0),
+                  child: Text(
+                    title,
+                    textAlign: isHub ? TextAlign.left : TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: pvFont(
+                      fontSize: titleSize,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.01 * titleSize,
+                      height: 1.15,
+                      color: p.ink,
+                    ),
                   ),
                 ),
               ),
@@ -805,12 +1025,14 @@ class PvIconButton extends StatelessWidget {
     required this.onTap,
     this.tooltip,
     this.iconSize = 22,
+    this.surfaceColor,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final String? tooltip;
   final double iconSize;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) {
@@ -825,7 +1047,7 @@ class PvIconButton extends StatelessWidget {
           height: 46,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: p.bg1,
+            color: surfaceColor ?? p.bg1,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, size: iconSize, color: p.ink),

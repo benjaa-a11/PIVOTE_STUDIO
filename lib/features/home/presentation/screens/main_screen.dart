@@ -12,6 +12,7 @@ import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/home/presentation/screens/home_screen.dart';
 import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
 import 'package:pivote/features/profile/presentation/screens/profile_screen.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/radio/presentation/screens/radios_screen.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
 import 'package:pivote/features/soccer/data/services/soccer_service.dart';
@@ -274,12 +275,14 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final selectedColor = AppTheme.accent(context);
-    final inactiveColor = AppTheme.textTertiary(context);
+    final p = PvPalette.of(context);
+    final liveMatchesCount = context.select<SoccerProvider, int>(
+      (s) => s.liveMatchesCount,
+    );
 
     return Scaffold(
       extendBody: true,
-      backgroundColor: AppTheme.bg(context),
+      backgroundColor: p.bg,
       body: Stack(
         children: [
           AnimatedIndexedStack(
@@ -297,19 +300,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 FloatingBottomBarItem(
                   icon: SvgPicture.asset(
                     'assets/icons/home_16.svg',
-                    width: 22,
-                    height: 22,
+                    width: 21,
+                    height: 21,
                     colorFilter: ColorFilter.mode(
-                      inactiveColor,
+                      p.ink2,
                       BlendMode.srcIn,
                     ),
                   ),
                   activeIcon: SvgPicture.asset(
                     'assets/icons/home_active_16.svg',
-                    width: 22,
-                    height: 22,
+                    width: 21,
+                    height: 21,
                     colorFilter: ColorFilter.mode(
-                      selectedColor,
+                      p.on,
                       BlendMode.srcIn,
                     ),
                   ),
@@ -318,38 +321,39 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 FloatingBottomBarItem(
                   icon: Icon(
                     Icons.sports_soccer_outlined,
-                    size: 22,
-                    color: inactiveColor,
+                    size: 21,
+                    color: p.ink2,
                   ),
                   activeIcon: Icon(
                     Icons.sports_soccer_rounded,
-                    size: 22,
-                    color: selectedColor,
+                    size: 21,
+                    color: p.on,
                   ),
                   label: 'Fútbol',
+                  showLiveDot: liveMatchesCount > 0,
                 ),
                 FloatingBottomBarItem(
                   icon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 20,
-                    color: inactiveColor,
+                    size: 19,
+                    color: p.ink2,
                   ),
                   activeIcon: FaIcon(
                     FontAwesomeIcons.radio,
-                    size: 20,
-                    color: selectedColor,
+                    size: 19,
+                    color: p.on,
                   ),
                   label: 'Radio',
                 ),
                 FloatingBottomBarItem(
                   icon: const UserAvatar(
-                    size: 24,
+                    size: 23,
                     showBorder: false,
                   ),
                   activeIcon: UserAvatar(
-                    size: 24,
+                    size: 23,
                     showBorder: true,
-                    borderColor: selectedColor,
+                    borderColor: p.on,
                   ),
                   label: 'Perfil',
                 ),

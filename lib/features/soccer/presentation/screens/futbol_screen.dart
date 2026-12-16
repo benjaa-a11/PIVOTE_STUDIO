@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -48,6 +49,7 @@ class _FutbolScreenState extends State<FutbolScreen> {
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _daysCtrl = ScrollController();
   final ScrollController _chipsCtrl = ScrollController();
+  final ValueNotifier<double> _listScrollY = ValueNotifier<double>(0);
 
   @override
   void initState() {
@@ -61,6 +63,7 @@ class _FutbolScreenState extends State<FutbolScreen> {
     _searchFocus.dispose();
     _daysCtrl.dispose();
     _chipsCtrl.dispose();
+    _listScrollY.dispose();
     super.dispose();
   }
 
@@ -474,19 +477,86 @@ class _FutbolScreenState extends State<FutbolScreen> {
                                     ],
                                   ),
                                 ),
-                                // #list del HTML
+                                // #list del HTML con difuminación suave superior al hacer scroll
                                 Expanded(
-                                  child: _buildListBody(
-                                    context,
-                                    p: p,
-                                    isInitialLoading: isInitialLoading,
-                                    error: error,
-                                    hasData: data != null,
-                                    groups: groups,
-                                    followedIds: followedIds,
-                                    soccerProvider: soccerProvider,
-                                    channelProvider: channelProvider,
-                                    bottomInset: bottomInset,
+                                  child: Stack(
+                                    children: [
+                                      NotificationListener<ScrollNotification>(
+                                        onNotification: (n) {
+                                          if (n.metrics.axis == Axis.vertical) {
+                                            final y = n.metrics.pixels
+                                                .clamp(0.0, 48.0);
+                                            if ((y - _listScrollY.value).abs() >
+                                                0.5) {
+                                              _listScrollY.value = y;
+                                            }
+                                          }
+                                          return false;
+                                        },
+                                        child: _buildListBody(
+                                          context,
+                                          p: p,
+                                          isInitialLoading: isInitialLoading,
+                                          error: error,
+                                          hasData: data != null,
+                                          groups: groups,
+                                          followedIds: followedIds,
+                                          soccerProvider: soccerProvider,
+                                          channelProvider: channelProvider,
+                                          bottomInset: bottomInset,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        child: IgnorePointer(
+                                          child: ValueListenableBuilder<double>(
+                                            valueListenable: _listScrollY,
+                                            builder: (context, y, _) {
+                                              final t =
+                                                  (y / 24.0).clamp(0.0, 1.0);
+                                              if (t <= 0.01) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              return ClipRect(
+                                                child: BackdropFilter(
+                                                  filter: ui.ImageFilter.blur(
+                                                    sigmaX: 10.0 * t,
+                                                    sigmaY: 10.0 * t,
+                                                  ),
+                                                  child: Container(
+                                                    height: 18,
+                                                    decoration: BoxDecoration(
+                                                      gradient: LinearGradient(
+                                                        begin:
+                                                            Alignment.topCenter,
+                                                        end: Alignment
+                                                            .bottomCenter,
+                                                        colors: [
+                                                          p.bg1.withValues(
+                                                              alpha: 0.92 * t),
+                                                          p.bg1.withValues(
+                                                              alpha: 0.0),
+                                                        ],
+                                                      ),
+                                                      border: Border(
+                                                        top: BorderSide(
+                                                          color: p.line
+                                                              .withValues(
+                                                                  alpha: t),
+                                                          width: 1,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],

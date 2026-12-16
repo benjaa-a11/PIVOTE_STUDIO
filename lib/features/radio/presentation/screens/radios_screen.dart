@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:pivote/core/services/image_cache_helper.dart';
 import 'package:pivote/core/theme/app_theme.dart';
 import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/theme_provider.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/radio/data/models/radio.dart' as radio_model;
 import 'package:pivote/features/radio/presentation/providers/audio_manager.dart';
 import 'package:pivote/features/radio/presentation/providers/radio_provider.dart';
@@ -37,6 +39,7 @@ class _RadiosScreenState extends State<RadiosScreen> {
   bool _animateItems = false;
   bool _wasLoading = true;
   Timer? _animTimer;
+  final ValueNotifier<double> _listScrollY = ValueNotifier<double>(0);
 
   @override
   void dispose() {
@@ -44,6 +47,7 @@ class _RadiosScreenState extends State<RadiosScreen> {
     _searchController.dispose();
     _searchFocus.dispose();
     _listController.dispose();
+    _listScrollY.dispose();
     super.dispose();
   }
 
@@ -201,7 +205,11 @@ class _RadiosScreenState extends State<RadiosScreen> {
                   top: Radius.circular(54),
                 ),
               ),
-              child: Column(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(54),
+                ),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 28),
@@ -249,18 +257,30 @@ class _RadiosScreenState extends State<RadiosScreen> {
                     ),
                   ),
                   Expanded(
-                    child: _buildList(
-                      context: context,
-                      showSkeleton: showSkeleton,
-                      radios: filteredRadios,
-                      currentRadioId: currentRadioId,
-                      isFavoritesEmpty:
-                          _selectedCategory == 'Favoritas' && query.isEmpty,
-                      reduce: reduce,
-                      bottomPad: math.max(116.0, bottomInset + 100.0),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.metrics.axis == Axis.vertical) {
+                          final y = n.metrics.pixels.clamp(0.0, 48.0);
+                          if ((y - _listScrollY.value).abs() > 0.5) {
+                            _listScrollY.value = y;
+                          }
+                        }
+                        return false;
+                      },
+                      child: _buildList(
+                        context: context,
+                        showSkeleton: showSkeleton,
+                        radios: filteredRadios,
+                        currentRadioId: currentRadioId,
+                        isFavoritesEmpty:
+                            _selectedCategory == 'Favoritas' && query.isEmpty,
+                        reduce: reduce,
+                        bottomPad: math.max(116.0, bottomInset + 100.0),
+                      ),
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ),
@@ -333,7 +353,8 @@ class _RadiosScreenState extends State<RadiosScreen> {
       );
     }
 
-    final surface = AppTheme.surface1(context);
+    final p = PvPalette.of(context);
+    final surface = p.bg1;
     final clear = surface.withValues(alpha: 0);
 
     return Stack(
@@ -343,16 +364,51 @@ class _RadiosScreenState extends State<RadiosScreen> {
           top: 0,
           left: 0,
           right: 0,
-          height: 12,
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [surface, clear],
-                ),
-              ),
+            child: ValueListenableBuilder<double>(
+              valueListenable: _listScrollY,
+              builder: (context, y, _) {
+                final t = (y / 24.0).clamp(0.0, 1.0);
+                if (t <= 0.01) {
+                  return Container(
+                    height: 12,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [surface, clear],
+                      ),
+                    ),
+                  );
+                }
+                return ClipRect(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(
+                      sigmaX: 10.0 * t,
+                      sigmaY: 10.0 * t,
+                    ),
+                    child: Container(
+                      height: 18,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            surface.withValues(alpha: 0.92 * t),
+                            clear,
+                          ],
+                        ),
+                        border: Border(
+                          top: BorderSide(
+                            color: p.line.withValues(alpha: t),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
