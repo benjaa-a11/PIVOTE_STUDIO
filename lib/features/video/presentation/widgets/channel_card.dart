@@ -1,16 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 import 'package:pivote/core/services/image_cache_helper.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/features/favorites/presentation/providers/favorites_provider.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
+import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
 import 'package:pivote/features/video/data/models/channel.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
-import 'package:pivote/shared/widgets/common/loading_shimmer.dart';
-import 'package:pivote/shared/widgets/common/pivote_surfaces.dart';
 
 class ChannelCard extends StatelessWidget {
   final Channel channel;
@@ -24,21 +22,14 @@ class ChannelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     return Consumer<FavoritesProvider>(
       builder: (context, favoritesProvider, child) {
-        final isDark = AppTheme.isDark(context);
         final isEvent = channel.type == 'evento' || channel.evento != null;
         final isFav = favoritesProvider.isFavorite(channel.id);
-        final accent = AppTheme.accent(context);
-        final danger = AppTheme.danger(context);
 
-        return PivoteDiffusedCard(
-          borderRadius: AppRadius.card,
-          glowColor: isEvent ? accent : accent,
-          glowAlignment: const Alignment(0.0, -0.75),
-          glowRadius: 1.05,
-          glowOpacity: isEvent ? 1.45 : 0.72,
-          highlighted: isEvent,
+        return PvPress(
+          scale: 0.97,
           onTap: () {
             Provider.of<ChannelProvider>(context, listen: false)
                 .recordView(channel);
@@ -48,125 +39,133 @@ class ChannelCard extends StatelessWidget {
             } else {
               Navigator.push(
                 context,
-                AppAnimations.createRoute(PlayerScreen(channel: channel)),
+                pvRoute(PlayerScreen(channel: channel), context: context),
               );
             }
           },
-          child: Column(
-            children: [
-              // Zona superior: escenario difuminado del logo
-              Expanded(
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Center(
-                        child: Hero(
-                          tag: 'channel_logo_${channel.id}',
-                          child: _buildChannelLogo(context, isDark),
-                        ),
-                      ),
-                    ),
-                    if (isEvent)
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.accentDim(context),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.40),
-                            ),
-                          ),
-                          child: Text(
-                            'EVENTO',
-                            style: AppFont.mono(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                              color: accent,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-
-              // Divisor hairline 1px estilo MatchesHero
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: AppTheme.border(context),
-              ),
-
-              // Zona inferior: nombre, categoría y favorito
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                color: isDark
-                    ? AppColors.darkBg1.withValues(alpha: 0.55)
-                    : AppColors.lightBg1.withValues(alpha: 0.85),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      channel.name,
-                      style: AppFont.primary(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        letterSpacing: -0.25,
-                        height: 1.15,
-                        color: isEvent ? accent : AppTheme.textPrimary(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
+          child: Container(
+            decoration: BoxDecoration(
+              color: p.bg3,
+              borderRadius: BorderRadius.circular(26),
+              border: isEvent
+                  ? Border.all(
+                      color: p.acc.withValues(alpha: 0.45),
+                      width: 1.5,
+                    )
+                  : Border.all(color: p.line, width: 1),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                // Zona superior: escenario del logo
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    color: p.bg1.withValues(alpha: p.isDark ? 0.55 : 0.72),
+                    child: Stack(
                       children: [
-                        Expanded(
-                          child: Text(
-                            channel.category,
-                            style: AppFont.primary(
-                              color: AppTheme.textTertiary(context),
-                              fontSize: 11.2,
-                              fontWeight: FontWeight.w600,
-                              height: 1.15,
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Center(
+                            child: Hero(
+                              tag: 'channel_logo_${channel.id}',
+                              child: _buildChannelLogo(context, p),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (isFav)
-                          Icon(
-                            Icons.favorite_rounded,
-                            size: 13.5,
-                            color: danger,
+                        if (isEvent)
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.acc,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'EVENTO',
+                                style: pvFont(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.on,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+
+                // Divisor 1px
+                Divider(height: 1, thickness: 1, color: p.line),
+
+                // Zona inferior: nombre, categoría y favorito
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
+                  color: p.bg3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        channel.name,
+                        style: pvFont(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          letterSpacing: -0.2,
+                          height: 1.15,
+                          color: p.ink,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              channel.category,
+                              style: pvFont(
+                                color: p.ink3,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                height: 1.15,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isFav)
+                            const Icon(
+                              Icons.favorite_rounded,
+                              size: 13.5,
+                              color: kPvLiveRed,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildChannelLogo(BuildContext context, bool isDark) {
-    final logoUrl = channel.getLogoUrl(isDark);
+  Widget _buildChannelLogo(BuildContext context, PvPalette p) {
+    final logoUrl = channel.getLogoUrl(p.isDark);
 
     if (logoUrl.isEmpty || !logoUrl.startsWith('http')) {
-      return _buildPlaceholder(context);
+      return _buildPlaceholder(p);
     }
 
     return CachedNetworkImage(
@@ -176,23 +175,8 @@ class ChannelCard extends StatelessWidget {
       fit: BoxFit.contain,
       alignment: Alignment.center,
       filterQuality: FilterQuality.medium,
-      imageBuilder: (context, imageProvider) => Container(
-        decoration: BoxDecoration(
-          image: DecorationImage(
-            image: imageProvider,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-        ),
-      ),
-      placeholder: (context, url) => const PivoteShimmer(
-        child: PivoteShimmerBone(
-          width: 66,
-          height: 34,
-          borderRadius: AppRadius.xs,
-        ),
-      ),
-      errorWidget: (context, url, error) => _buildPlaceholder(context),
+      placeholder: (context, url) => _PivoteLogoPulse(color: p.ink3),
+      errorWidget: (context, url, error) => _buildPlaceholder(p),
       fadeInDuration: const Duration(milliseconds: 200),
       fadeOutDuration: const Duration(milliseconds: 100),
       memCacheWidth: 200,
@@ -202,12 +186,87 @@ class ChannelCard extends StatelessWidget {
     );
   }
 
-  Widget _buildPlaceholder(BuildContext context) {
+  Widget _buildPlaceholder(PvPalette p) {
+    final words = channel.name
+        .replaceAll(RegExp(r'[^A-Za-z0-9ÁÉÍÓÚÑ+ ]'), '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final ini = words.map((w) => w[0]).join().toUpperCase();
+    final label = ini.length > 3 ? ini.substring(0, 3) : ini;
+
+    if (label.isEmpty) {
+      return Center(child: Icon(Icons.tv_rounded, size: 32, color: p.ink3));
+    }
     return Center(
-      child: Icon(
-        Icons.tv_rounded,
-        size: 36,
-        color: AppTheme.textTertiary(context),
+      child: Text(
+        label,
+        style: pvFont(
+          fontSize: 21,
+          fontWeight: FontWeight.w700,
+          color: p.ink2,
+        ),
+      ),
+    );
+  }
+}
+
+class _PivoteLogoPulse extends StatefulWidget {
+  const _PivoteLogoPulse({required this.color});
+  final Color color;
+
+  @override
+  State<_PivoteLogoPulse> createState() => _PivoteLogoPulseState();
+}
+
+class _PivoteLogoPulseState extends State<_PivoteLogoPulse>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (pvReduceMotion(context)) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+      return SvgPicture.asset(
+        'assets/logo-sin-fondo.svg',
+        width: 30,
+        height: 30,
+        colorFilter: ColorFilter.mode(
+          widget.color.withValues(alpha: 0.45),
+          BlendMode.srcIn,
+        ),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, child) {
+        final t = _ctrl.value;
+        return Opacity(
+          opacity: 0.3 + 0.45 * t,
+          child: Transform.scale(scale: 0.88 + 0.12 * t, child: child),
+        );
+      },
+      child: SvgPicture.asset(
+        'assets/logo-sin-fondo.svg',
+        width: 30,
+        height: 30,
+        colorFilter: ColorFilter.mode(widget.color, BlendMode.srcIn),
       ),
     );
   }

@@ -1,15 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
-import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
-import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
-import 'package:pivote/features/soccer/data/models/soccer_models.dart';
-import 'package:pivote/features/soccer/presentation/widgets/match_card.dart';
-import 'package:pivote/features/video/presentation/screens/player_screen.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
 import 'package:pivote/core/theme/dialog_styles.dart';
-import 'package:pivote/core/animations/app_animations.dart';
+import 'package:pivote/features/preferences/presentation/providers/soccer_preferences_provider.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
+import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:pivote/features/soccer/presentation/providers/soccer_provider.dart';
+import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
+import 'package:pivote/features/soccer/presentation/widgets/match_card.dart';
+import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
+import 'package:pivote/features/video/presentation/screens/player_screen.dart';
 import 'package:pivote/shared/widgets/app_notifications.dart';
 
 class MatchesHero extends StatefulWidget {
@@ -23,17 +25,46 @@ class MatchesHero extends StatefulWidget {
 
 class _MatchesHeroState extends State<MatchesHero> {
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<int> _activeIndex = ValueNotifier<int>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _activeIndex.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final width = MediaQuery.sizeOf(context).width;
+    final cardWidth = _cardWidthFor(width);
+    final step = cardWidth + 12.0;
+    if (step <= 0) return;
+    final idx = (_scrollController.offset / step).round();
+    if (idx != _activeIndex.value) {
+      _activeIndex.value = idx;
+    }
+  }
+
+  double _cardWidthFor(double screenWidth) {
+    if (screenWidth >= 900) return 380.0;
+    if (screenWidth >= 600) return 360.0;
+    return math.min(380.0, screenWidth - 48.0 - 20.0);
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = PvPalette.of(context);
     final channelProvider = context.watch<ChannelProvider>();
     final soccerPrefs = context.watch<SoccerPreferencesProvider>().prefs;
+
     return Consumer<SoccerProvider>(
       builder: (context, soccerProvider, child) {
         if (!soccerProvider.hasMatchesForToday) {
@@ -45,15 +76,11 @@ class _MatchesHeroState extends State<MatchesHero> {
           return const SizedBox.shrink();
         }
 
-        // Priorizar partidos del equipo favorito, equipos seguidos, país y ligas favoritas
         final matches = List<SoccerMatch>.from(rawMatches);
         if (!soccerPrefs.isEmpty) {
           int priorityOf(SoccerMatch m) {
             final rel = soccerPrefs.relationFor(m);
-            if (rel != null) {
-              if (rel.isMain) return 3;
-              return 2;
-            }
+            if (rel != null) return rel.isMain ? 3 : 2;
             if (soccerPrefs.followsLeague(m.leagueData.id)) return 1;
             return 0;
           }
@@ -62,85 +89,36 @@ class _MatchesHeroState extends State<MatchesHero> {
         }
 
         final liveCount = matches.where((m) => m.isLive).length;
-        final theme = Theme.of(context);
-        final isDark = theme.brightness == Brightness.dark;
-        final horizontalPad = AppResponsive.screenHorizontalPadding(context);
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final cardWidth = _cardWidthFor(screenWidth);
+        final calm = pvReduceMotion(context);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 12),
-
-            // Header de sección
+            // .sh del HTML: título + punto rojo en vivo + "Ver todos"
             Padding(
-              padding: horizontalPad,
+              padding: const EdgeInsets.fromLTRB(30, 18, 30, 12),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 3.5,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: liveCount > 0
-                          ? AppColors.live
-                          : theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(4),
-                      boxShadow: [
-                        if (liveCount > 0)
-                          BoxShadow(
-                            color: AppColors.live.withValues(alpha: 0.45),
-                            blurRadius: 8,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
                     child: Row(
                       children: [
+                        if (liveCount > 0) ...[
+                          const PvPulseDot(size: 8, color: kPvLiveRed),
+                          const SizedBox(width: 7),
+                        ],
                         Flexible(
                           child: Text(
-                            liveCount > 0
-                                ? 'Partidos en vivo'
-                                : 'Partidos de hoy',
+                            'Partidos de hoy',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppFont.primary(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: liveCount > 0
-                                ? AppColors.live.withValues(alpha: 0.14)
-                                : (isDark
-                                    ? AppColors.ink3
-                                    : Colors.black.withValues(alpha: 0.05)),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: liveCount > 0
-                                  ? AppColors.live.withValues(alpha: 0.30)
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: Text(
-                            '${matches.length}',
-                            style: AppFont.primary(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: liveCount > 0
-                                  ? AppColors.live
-                                  : (isDark
-                                      ? AppColors.slate
-                                      : theme.hintColor),
+                            style: pvFont(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.17,
+                              color: p.ink,
                             ),
                           ),
                         ),
@@ -148,47 +126,22 @@ class _MatchesHeroState extends State<MatchesHero> {
                     ),
                   ),
                   if (widget.onSeeAll != null)
-                    InkWell(
-                      onTap: widget.onSeeAll,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: Container(
+                    PvPress(
+                      scale: 0.95,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onSeeAll!();
+                      },
+                      child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.ink2
-                              : Colors.black.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.ink3
-                                : Colors.black.withValues(alpha: 0.06),
+                            horizontal: 2, vertical: 6),
+                        child: Text(
+                          'Ver todos',
+                          style: pvFont(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: p.ink2,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Agenda',
-                              style: AppFont.primary(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? AppTheme.darkAccent
-                                    : theme.colorScheme.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 15,
-                              color: isDark
-                                  ? AppTheme.darkAccent
-                                  : theme.colorScheme.primary,
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -196,29 +149,61 @@ class _MatchesHeroState extends State<MatchesHero> {
               ),
             ),
 
-            const SizedBox(height: 12),
-
-            // Lista horizontal de partidos
+            // .car del HTML
             SizedBox(
               height: 232,
               child: ListView.builder(
                 controller: _scrollController,
                 scrollDirection: Axis.horizontal,
                 physics: const ClampingScrollPhysics(),
-                padding: horizontalPad,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
                 itemCount: matches.length,
                 itemBuilder: (context, index) {
                   final match = matches[index];
                   return MatchCard(
                     match: match,
                     soccerData: soccerProvider.soccerData,
+                    width: cardWidth,
+                    margin: EdgeInsets.only(
+                      right: index == matches.length - 1 ? 0 : 12,
+                    ),
                     onWatchMatch: () => _watchMatch(context, match),
                   );
                 },
               ),
             ),
 
-            const SizedBox(height: 10),
+            // .dots del HTML
+            if (matches.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _activeIndex,
+                  builder: (context, active, _) {
+                    final clamped = active.clamp(0, matches.length - 1);
+                    final dotCount = math.min(matches.length, 10);
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < dotCount; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          AnimatedContainer(
+                            duration: calm
+                                ? Duration.zero
+                                : const Duration(milliseconds: 250),
+                            width: (clamped % dotCount) == i ? 18 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: (clamped % dotCount) == i ? p.acc : p.bg4,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
           ],
         );
       },
@@ -247,7 +232,7 @@ class _MatchesHeroState extends State<MatchesHero> {
         if (channel != null) {
           Navigator.push(
             context,
-            AppAnimations.createRoute(PlayerScreen(channel: channel)),
+            pvRoute(PlayerScreen(channel: channel), context: context),
           );
           return;
         }

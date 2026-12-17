@@ -1,42 +1,38 @@
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-
+import 'package:provider/provider.dart';
+import 'package:pivote/core/services/image_cache_helper.dart';
+import 'package:pivote/core/theme/app_tokens.dart';
+import 'package:pivote/features/profile/presentation/widgets/profile_html_kit.dart';
 import 'package:pivote/features/soccer/data/models/soccer_models.dart';
+import 'package:pivote/features/soccer/presentation/screens/futbol_screen.dart';
 import 'package:pivote/features/video/presentation/providers/channel_provider.dart';
 import 'package:pivote/features/video/presentation/screens/player_screen.dart';
-import 'package:pivote/core/services/image_cache_helper.dart';
-import 'package:pivote/core/theme/app_theme.dart';
-import 'package:pivote/core/theme/app_tokens.dart';
-import 'package:pivote/shared/widgets/common/pivote_loader.dart';
-import 'package:pivote/core/animations/app_animations.dart';
 
 class MatchCard extends StatelessWidget {
   final SoccerMatch match;
   final SoccerData? soccerData;
   final VoidCallback onWatchMatch;
+  final double? width;
+  final EdgeInsetsGeometry? margin;
 
   const MatchCard({
     super.key,
     required this.match,
     this.soccerData,
     required this.onWatchMatch,
+    this.width,
+    this.margin,
   });
 
   bool get isLive => match.isLive;
   bool get canWatch => match.isWatchable;
 
-  Color _effectiveTeamColor(SoccerTeam team, bool isHome) {
+  Color _effectiveTeamColor(SoccerTeam team, PvPalette p, bool isHome) {
     final c = team.primaryColor;
-    if (c == null) {
-      return isHome ? AppTheme.darkAccent : AppColors.info;
-    }
-    if (c.computeLuminance() < 0.05) {
-      return isHome ? AppColors.positive : AppColors.info;
-    }
-    if (c.computeLuminance() > 0.95) {
-      return isHome ? AppColors.slate200 : AppColors.slate400;
+    if (c == null || c.computeLuminance() < 0.05 || c.computeLuminance() > 0.94) {
+      return isHome ? p.ink : p.ink2;
     }
     return c;
   }
@@ -45,9 +41,8 @@ class MatchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (soccerData == null) return const SizedBox.shrink();
 
-    final cardWidth = AppResponsive.heroCardWidth(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final p = PvPalette.of(context);
+    final cardWidth = width ?? AppResponsive.heroCardWidth(context);
 
     final teamA = soccerData!.teams.firstWhere(
       (t) => t.id == match.homeTeamId,
@@ -75,71 +70,50 @@ class MatchCard extends StatelessWidget {
       ),
     );
 
-    final homeColor = _effectiveTeamColor(teamA, true);
-    final awayColor = _effectiveTeamColor(teamB, false);
+    final homeColor = _effectiveTeamColor(teamA, p, true);
+    final awayColor = _effectiveTeamColor(teamB, p, false);
     final tournamentLogoUrl = league.logoUrl ?? '';
-
     final hasMultipleChannels =
         match.tvChannels.where((c) => c.id != null).length > 1;
 
     return Container(
       width: cardWidth,
       height: 232,
-      margin: const EdgeInsets.only(right: 14),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.hero),
-        child: InkWell(
-          onTap: canWatch
-              ? () {
-                  if (hasMultipleChannels) {
-                    _showChannelOptions(context);
-                  } else {
-                    onWatchMatch();
-                  }
+      margin: margin ?? const EdgeInsets.only(right: 12),
+      child: PvPress(
+        scale: canWatch ? 0.985 : 1.0,
+        onTap: canWatch
+            ? () {
+                if (hasMultipleChannels) {
+                  _showChannelOptions(context);
+                } else {
+                  onWatchMatch();
                 }
-              : null,
-          borderRadius: BorderRadius.circular(AppRadius.hero),
+              }
+            : null,
+        child: Container(
+          decoration: BoxDecoration(
+            color: p.bg3,
+            borderRadius: BorderRadius.circular(kPvBig),
+            border: isLive
+                ? Border.all(
+                    color: kPvLiveRed.withValues(alpha: p.isDark ? 0.48 : 0.35),
+                    width: 1.4,
+                  )
+                : Border.all(color: p.line, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [
-              // ─── 1. Fondo base ───
+              // Glow radial equipo local
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.ink1 : theme.cardColor,
-                    borderRadius: BorderRadius.circular(AppRadius.hero),
-                    border: Border.all(
-                      color: isLive
-                          ? AppColors.live
-                              .withValues(alpha: isDark ? 0.45 : 0.30)
-                          : (isDark ? AppColors.darkBorder2 : AppTheme.lightBorder),
-                      width: isLive ? 1.4 : 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: isLive
-                            ? AppColors.live
-                                .withValues(alpha: isDark ? 0.22 : 0.12)
-                            : Colors.black
-                                .withValues(alpha: isDark ? 0.35 : 0.08),
-                        blurRadius: isLive ? 22 : 14,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ─── 2. Glow radial escudo local (izquierda) ───
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.hero),
                     gradient: RadialGradient(
                       center: const Alignment(-0.85, -0.05),
                       radius: 1.0,
                       colors: [
-                        homeColor.withValues(alpha: isDark ? 0.32 : 0.20),
+                        homeColor.withValues(alpha: p.isDark ? 0.20 : 0.12),
                         homeColor.withValues(alpha: 0.0),
                       ],
                       stops: const [0.0, 0.75],
@@ -147,17 +121,15 @@ class MatchCard extends StatelessWidget {
                   ),
                 ),
               ),
-
-              // ─── 3. Glow radial escudo visitante (derecha) ───
+              // Glow radial equipo visitante
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.hero),
                     gradient: RadialGradient(
                       center: const Alignment(0.85, -0.05),
                       radius: 1.0,
                       colors: [
-                        awayColor.withValues(alpha: isDark ? 0.32 : 0.20),
+                        awayColor.withValues(alpha: p.isDark ? 0.20 : 0.12),
                         awayColor.withValues(alpha: 0.0),
                       ],
                       stops: const [0.0, 0.75],
@@ -165,47 +137,27 @@ class MatchCard extends StatelessWidget {
                   ),
                 ),
               ),
-
-              // ─── 4. Contenido interactivo del Hero ───
+              // Contenido estructural del MatchCard
               Positioned.fill(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   child: Column(
                     children: [
-                      _buildHeader(league, tournamentLogoUrl, theme, isDark),
+                      _buildHeader(league, tournamentLogoUrl, p),
                       const SizedBox(height: 8),
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: isDark
-                            ? AppColors.darkBorder
-                            : Colors.black.withValues(alpha: 0.06),
-                      ),
+                      Divider(height: 1, thickness: 1, color: p.line),
                       const Spacer(),
                       _buildTeamsMatchCenter(
-                        context,
                         teamA,
                         teamB,
                         homeColor,
                         awayColor,
-                        theme,
-                        isDark,
+                        p,
                       ),
                       const Spacer(),
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: isDark
-                            ? AppColors.darkBorder
-                            : Colors.black.withValues(alpha: 0.06),
-                      ),
+                      Divider(height: 1, thickness: 1, color: p.line),
                       const SizedBox(height: 8),
-                      _buildFooter(
-                        context,
-                        hasMultipleChannels,
-                        theme,
-                        isDark,
-                      ),
+                      _buildFooter(context, hasMultipleChannels, p),
                     ],
                   ),
                 ),
@@ -220,8 +172,7 @@ class MatchCard extends StatelessWidget {
   Widget _buildHeader(
     SoccerLeague league,
     String tournamentLogoUrl,
-    ThemeData theme,
-    bool isDark,
+    PvPalette p,
   ) {
     final showStatusPill = isLive || match.isFinished;
 
@@ -229,75 +180,88 @@ class MatchCard extends StatelessWidget {
       children: [
         if (tournamentLogoUrl.isNotEmpty)
           ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.xxs),
+            borderRadius: BorderRadius.circular(4),
             child: CachedNetworkImage(
               cacheManager: ImageCacheHelper.logoCacheManager,
               imageUrl: tournamentLogoUrl,
-              width: 20,
-              height: 20,
+              width: 19,
+              height: 19,
               fit: BoxFit.contain,
-              errorWidget: (_, __, ___) => const Icon(
+              errorWidget: (_, __, ___) => Icon(
                 Icons.emoji_events_outlined,
-                size: 18,
-                color: AppColors.warning,
+                size: 17,
+                color: p.ink3,
               ),
             ),
           )
         else
-          const Icon(
-            Icons.emoji_events_outlined,
-            size: 18,
-            color: AppColors.warning,
-          ),
+          Icon(Icons.emoji_events_outlined, size: 17, color: p.ink3),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             '${league.name}${match.stage.isNotEmpty ? ' · ${match.stage}' : ''}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppFont.primary(
+            style: pvFont(
               fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.1,
-              color: isDark ? AppColors.slate200 : AppTheme.lightText2,
+              fontWeight: FontWeight.w500,
+              color: p.ink2,
             ),
           ),
         ),
         if (showStatusPill) ...[
           const SizedBox(width: 8),
-          _buildStatusPill(theme, isDark),
+          _buildStatusPill(p),
         ],
       ],
     );
   }
 
-  Widget _buildStatusPill(ThemeData theme, bool isDark) {
+  Widget _buildStatusPill(PvPalette p) {
     if (isLive) {
-      return _PulsingLivePill(
-        timeStatus: match.timeStatus.isNotEmpty ? match.timeStatus : 'EN VIVO',
+      return Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: kPvLiveBg,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const PvPulseDot(size: 6, color: kPvLiveRed),
+            const SizedBox(width: 6),
+            Text(
+              (match.timeStatus.isNotEmpty ? match.timeStatus : 'EN VIVO')
+                  .toUpperCase(),
+              style: pvFont(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+                color: kPvLiveRed,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
     if (match.isFinished) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.ink2
-              : Colors.black.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(
-            color: isDark
-                ? AppColors.ink3
-                : Colors.black.withValues(alpha: 0.06),
-          ),
+          color: p.bg1,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
-          'Final',
-          style: AppFont.primary(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: isDark ? AppColors.slate : theme.hintColor,
+          'FINAL',
+          style: pvFont(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+            color: p.ink3,
           ),
         ),
       );
@@ -307,37 +271,21 @@ class MatchCard extends StatelessWidget {
   }
 
   Widget _buildTeamsMatchCenter(
-    BuildContext context,
     SoccerTeam teamA,
     SoccerTeam teamB,
     Color homeColor,
     Color awayColor,
-    ThemeData theme,
-    bool isDark,
+    PvPalette p,
   ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: _buildTeamColumn(
-            teamA,
-            homeColor,
-            theme,
-            isDark,
-          ),
-        ),
+        Expanded(child: _buildTeamColumn(teamA, homeColor, p)),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: _buildCenterDisplay(theme, isDark),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: _buildCenterDisplay(p),
         ),
-        Expanded(
-          child: _buildTeamColumn(
-            teamB,
-            awayColor,
-            theme,
-            isDark,
-          ),
-        ),
+        Expanded(child: _buildTeamColumn(teamB, awayColor, p)),
       ],
     );
   }
@@ -345,68 +293,64 @@ class MatchCard extends StatelessWidget {
   Widget _buildTeamColumn(
     SoccerTeam team,
     Color teamColor,
-    ThemeData theme,
-    bool isDark,
+    PvPalette p,
   ) {
     final logoUrl = team.logoUrl ?? '';
+    final label = team.shortName.isNotEmpty ? team.shortName : team.name;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        SizedBox(
+        Container(
           width: 54,
           height: 54,
-          child: Center(
-            child: logoUrl.isNotEmpty
-                ? CachedNetworkImage(
-                    cacheManager: ImageCacheHelper.logoCacheManager,
-                    imageUrl: logoUrl,
-                    fit: BoxFit.contain,
-                    memCacheWidth: 160,
-                    memCacheHeight: 160,
-                    placeholder: (_, __) => const Center(
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: PivoteLoader(strokeWidth: 2, size: 16),
-                      ),
-                    ),
-                    errorWidget: (_, __, ___) => Center(
-                      child: FaIcon(
-                        FontAwesomeIcons.shieldHalved,
-                        size: 28,
-                        color: teamColor,
-                      ),
-                    ),
-                  )
-                : Center(
-                    child: FaIcon(
-                      FontAwesomeIcons.shieldHalved,
-                      size: 28,
-                      color: teamColor,
-                    ),
-                  ),
+          padding: const EdgeInsets.all(7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: p.bg1,
+            shape: BoxShape.circle,
           ),
+          child: logoUrl.isNotEmpty
+              ? CachedNetworkImage(
+                  cacheManager: ImageCacheHelper.logoCacheManager,
+                  imageUrl: logoUrl,
+                  fit: BoxFit.contain,
+                  memCacheWidth: 160,
+                  memCacheHeight: 160,
+                  placeholder: (_, __) => Icon(
+                    Icons.shield_outlined,
+                    size: 22,
+                    color: p.ink3,
+                  ),
+                  errorWidget: (_, __, ___) => FaIcon(
+                    FontAwesomeIcons.shieldHalved,
+                    size: 22,
+                    color: teamColor,
+                  ),
+                )
+              : FaIcon(
+                  FontAwesomeIcons.shieldHalved,
+                  size: 22,
+                  color: teamColor,
+                ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
-          team.shortName.isNotEmpty ? team.shortName : team.name,
+          label,
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppFont.primary(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: theme.colorScheme.onSurface,
-            letterSpacing: -0.2,
+          style: pvFont(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: p.ink,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildCenterDisplay(ThemeData theme, bool isDark) {
+  Widget _buildCenterDisplay(PvPalette p) {
     final isFinished = match.isFinished;
 
     if ((isLive || isFinished) && match.score.isNotEmpty) {
@@ -418,53 +362,16 @@ class MatchCard extends StatelessWidget {
       return SizedBox(
         height: 54,
         child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 32,
-                child: Text(
-                  homeScore,
-                  textAlign: TextAlign.center,
-                  style: AppFont.score(
-                    fontSize: 42,
-                    fontWeight: FontWeight.w900,
-                    height: 1.0,
-                    color: isLive
-                        ? AppTheme.darkAccent
-                        : theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Container(
-                  width: 10,
-                  height: 3.5,
-                  decoration: BoxDecoration(
-                    color: (isDark ? Colors.white : Colors.black)
-                        .withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 32,
-                child: Text(
-                  awayScore,
-                  textAlign: TextAlign.center,
-                  style: AppFont.score(
-                    fontSize: 42,
-                    fontWeight: FontWeight.w900,
-                    height: 1.0,
-                    color: isLive
-                        ? AppTheme.darkAccent
-                        : theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
+          child: Text(
+            '$homeScore - $awayScore',
+            style: pvFont(
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              height: 1.0,
+              color: isLive ? kPvLiveRed : p.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       );
@@ -475,25 +382,26 @@ class MatchCard extends StatelessWidget {
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
               match.formattedTime,
-              style: AppFont.score(
-                fontSize: 36,
-                fontWeight: FontWeight.w900,
+              style: pvFont(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
                 height: 1.0,
-                color: isDark ? AppTheme.darkAccent : theme.colorScheme.primary,
+                color: p.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               match.dayLabel.toUpperCase(),
-              style: AppFont.primary(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                color: isDark ? AppColors.slate : theme.hintColor,
-                letterSpacing: 0.8,
+              style: pvFont(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: p.ink3,
+                letterSpacing: 0.7,
               ),
             ),
           ],
@@ -505,211 +413,60 @@ class MatchCard extends StatelessWidget {
   Widget _buildFooter(
     BuildContext context,
     bool hasMultipleChannels,
-    ThemeData theme,
-    bool isDark,
+    PvPalette p,
   ) {
     return Row(
       children: [
         Expanded(
           child: isLive
-              ? _buildLiveButton(context, theme, isDark)
+              ? _FooterActionBtn(
+                  label: 'En vivo',
+                  icon: Icons.play_arrow_rounded,
+                  bg: kPvLiveRed,
+                  fg: Colors.white,
+                  onTap: onWatchMatch,
+                )
               : (match.isFinished
-                  ? _buildFinishedButton(context, theme, isDark)
+                  ? _FooterStatusBox(
+                      label: 'Finalizado',
+                      icon: Icons.check_circle_outline_rounded,
+                      p: p,
+                    )
                   : (canWatch
-                      ? _buildWatchButton(context, theme, isDark)
-                      : _buildUpcomingButton(context, theme, isDark))),
+                      ? _FooterActionBtn(
+                          label: 'Ver partido',
+                          icon: Icons.play_arrow_rounded,
+                          bg: p.acc,
+                          fg: p.on,
+                          onTap: onWatchMatch,
+                        )
+                      : _FooterStatusBox(
+                          label: 'Próximamente',
+                          icon: Icons.schedule_rounded,
+                          p: p,
+                        ))),
         ),
         if (hasMultipleChannels) ...[
           const SizedBox(width: 8),
-          _buildOptionsButton(context, theme, isDark, isEnabled: canWatch),
+          PvPress(
+            scale: 0.92,
+            onTap: canWatch ? () => _showChannelOptions(context) : null,
+            child: Opacity(
+              opacity: canWatch ? 1 : 0.45,
+              child: Container(
+                width: 42,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: p.bg1,
+                  borderRadius: BorderRadius.circular(19),
+                ),
+                child: Icon(Icons.more_horiz_rounded, color: p.ink2, size: 20),
+              ),
+            ),
+          ),
         ],
       ],
-    );
-  }
-
-  Widget _buildLiveButton(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    return SizedBox(
-      height: 38,
-      child: ElevatedButton.icon(
-        onPressed: onWatchMatch,
-        icon: const Icon(Icons.play_arrow_rounded, size: 20),
-        label: Text(
-          'En vivo',
-          style: AppFont.primary(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.2,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.live,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          elevation: 0,
-          shadowColor: AppColors.live.withValues(alpha: 0.4),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWatchButton(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    return SizedBox(
-      height: 38,
-      child: ElevatedButton.icon(
-        onPressed: onWatchMatch,
-        icon: const Icon(Icons.play_arrow_rounded, size: 20),
-        label: Text(
-          'Ver partido',
-          style: AppFont.primary(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.2,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor:
-              isDark ? AppTheme.darkAccent : theme.colorScheme.primary,
-          foregroundColor:
-              isDark ? AppColors.onDarkAccent : AppColors.onLightAccent,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          elevation: 0,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUpcomingButton(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    return SizedBox(
-      height: 38,
-      child: Container(
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.ink2
-              : Colors.black.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(
-            color: isDark
-                ? AppColors.ink3
-                : Colors.black.withValues(alpha: 0.06),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.schedule_rounded,
-              size: 15,
-              color: isDark ? AppColors.slate : theme.hintColor,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Próximamente',
-              style: AppFont.primary(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.slate : theme.hintColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFinishedButton(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark,
-  ) {
-    return SizedBox(
-      height: 38,
-      child: Container(
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.ink2
-              : Colors.black.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(
-            color: isDark
-                ? AppColors.ink3
-                : Colors.black.withValues(alpha: 0.06),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.check_circle_outline_rounded,
-              size: 15,
-              color: isDark ? AppColors.slate : theme.hintColor,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Finalizado',
-              style: AppFont.primary(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.slate : theme.hintColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOptionsButton(
-    BuildContext context,
-    ThemeData theme,
-    bool isDark, {
-    required bool isEnabled,
-  }) {
-    return SizedBox(
-      width: 42,
-      height: 38,
-      child: Material(
-        color: isDark ? AppColors.ink2 : AppTheme.lightBg2,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: InkWell(
-          onTap: isEnabled ? () => _showChannelOptions(context) : null,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(
-                color: isDark ? AppColors.ink3 : AppTheme.lightBorder,
-              ),
-            ),
-            child: Icon(
-              Icons.more_horiz_rounded,
-              color: isEnabled
-                  ? (isDark ? AppColors.slate400 : theme.hintColor)
-                  : (isDark ? AppTheme.darkText3 : AppTheme.lightBorder2),
-              size: 20,
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -718,8 +475,7 @@ class MatchCard extends StatelessWidget {
       context,
       listen: false,
     );
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final p = PvPalette.of(context);
 
     final availableChannels = <String, dynamic>{};
     for (var soccerChannel in match.tvChannels) {
@@ -738,325 +494,187 @@ class MatchCard extends StatelessWidget {
       backgroundColor: Colors.transparent,
       showDragHandle: false,
       useSafeArea: true,
-      builder: (context) => Container(
+      builder: (ctx) => Container(
         decoration: BoxDecoration(
-          color: isDark ? AppColors.ink1 : AppTheme.lightBg1,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
-          ),
-          border: Border(
-            top: BorderSide(
-              color: isDark ? AppColors.ink3 : AppTheme.lightBorder,
-              width: 1,
-            ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.6 : 0.15),
-              blurRadius: 24,
-              offset: const Offset(0, -6),
-            ),
-          ],
+          color: p.bg1,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
+          border: Border(top: BorderSide(color: p.line, width: 1)),
         ),
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 12),
                 Center(
                   child: Container(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black)
-                          .withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      color: p.line,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: (isLive
-                                  ? AppColors.live
-                                  : (isDark
-                                      ? AppTheme.darkAccent
-                                      : theme.colorScheme.primary))
-                              .withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Icon(
-                          Icons.live_tv_rounded,
-                          size: 20,
-                          color: isLive
-                              ? AppColors.live
-                              : (isDark
-                                  ? AppTheme.darkAccent
-                                  : theme.colorScheme.primary),
-                        ),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isLive ? kPvLiveBg : p.bg3,
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Señales disponibles',
-                              style: AppFont.primary(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onSurface,
-                              ),
+                      child: Icon(
+                        Icons.live_tv_rounded,
+                        size: 20,
+                        color: isLive ? kPvLiveRed : p.ink,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Señales disponibles',
+                            style: pvFont(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
                             ),
-                            Text(
-                              '${match.homeTeam} vs ${match.awayTeam}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFont.primary(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: theme.hintColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.ink2
-                              : Colors.black.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.ink3
-                                : Colors.black.withValues(alpha: 0.06),
                           ),
-                        ),
-                        child: Text(
-                          '${channelList.length} opciones',
-                          style: AppFont.primary(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? AppColors.slate400 : theme.hintColor,
+                          Text(
+                            '${match.homeTeam} vs ${match.awayTeam}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: pvFont(fontSize: 13, color: p.ink2),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isDark
-                      ? AppColors.ink3
-                      : AppTheme.lightBorder.withValues(alpha: 0.6),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 if (channelList.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(20),
                     child: Center(
                       child: Text(
                         'No hay señales activas en este momento',
-                        style: AppFont.primary(
-                          fontSize: 13,
-                          color: theme.hintColor,
-                        ),
+                        style: pvFont(fontSize: 14, color: p.ink3),
                       ),
                     ),
                   )
                 else
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.45,
+                      maxHeight: MediaQuery.of(ctx).size.height * 0.45,
                     ),
                     child: ListView.separated(
                       shrinkWrap: true,
                       physics: const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
                       itemCount: channelList.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      separatorBuilder: (_, __) => const SizedBox(height: 4),
                       itemBuilder: (context, index) {
                         final channel = channelList[index];
                         final logo = channel.logoUrl.isNotEmpty
                             ? channel.logoUrl.first
                             : '';
 
-                        return Material(
-                          color: isDark ? AppColors.ink2 : AppTheme.lightBg2,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
-                                AppAnimations.createFadeRoute(
-                                  PlayerScreen(channel: channel),
-                                ),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                                border: Border.all(
-                                  color: isDark
-                                      ? AppColors.ink3
-                                      : AppTheme.lightBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.ink1
-                                          : AppTheme.lightBg1,
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.sm),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? AppColors.ink3
-                                            : AppTheme.lightBorder,
-                                      ),
-                                    ),
-                                    child: logo.isNotEmpty
-                                        ? CachedNetworkImage(
-                                            cacheManager: ImageCacheHelper
-                                                .logoCacheManager,
-                                            imageUrl: logo,
-                                            fit: BoxFit.contain,
-                                            memCacheWidth: 140,
-                                            memCacheHeight: 140,
-                                            errorWidget: (_, __, ___) => Icon(
-                                              Icons.live_tv_rounded,
-                                              size: 22,
-                                              color: isDark
-                                                  ? AppTheme.darkAccent
-                                                  : theme.colorScheme.primary,
-                                            ),
-                                          )
-                                        : Icon(
+                        return PvPress(
+                          scale: 0.985,
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            Navigator.push(
+                              context,
+                              pvRoute(PlayerScreen(channel: channel),
+                                  context: context),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+                            decoration: BoxDecoration(
+                              color: p.bg3,
+                              borderRadius:
+                                  pvRadiusFor(index, channelList.length),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: p.bg1,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: logo.isNotEmpty
+                                      ? CachedNetworkImage(
+                                          cacheManager:
+                                              ImageCacheHelper.logoCacheManager,
+                                          imageUrl: logo,
+                                          fit: BoxFit.contain,
+                                          memCacheWidth: 140,
+                                          memCacheHeight: 140,
+                                          errorWidget: (_, __, ___) => Icon(
                                             Icons.live_tv_rounded,
-                                            size: 22,
-                                            color: isDark
-                                                ? AppTheme.darkAccent
-                                                : theme.colorScheme.primary,
+                                            size: 20,
+                                            color: p.ink,
                                           ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          channel.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppFont.primary(
-                                            color: theme.colorScheme.onSurface,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14.5,
-                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.live_tv_rounded,
+                                          size: 20,
+                                          color: p.ink,
                                         ),
-                                        const SizedBox(height: 3),
-                                        Row(
-                                          children: [
-                                            if (isLive) ...[
-                                              Container(
-                                                width: 6,
-                                                height: 6,
-                                                decoration: const BoxDecoration(
-                                                  color: AppColors.live,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                'En vivo',
-                                                style: AppFont.primary(
-                                                  color: AppColors.live,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                '·',
-                                                style: TextStyle(
-                                                  color: theme.hintColor,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                            ],
-                                            Text(
-                                              channel.category.isNotEmpty
-                                                  ? channel.category
-                                                  : 'Señal deportiva',
-                                              style: AppFont.primary(
-                                                color: isDark
-                                                    ? AppColors.slate
-                                                    : theme.hintColor,
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        channel.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: pvFont(
+                                          color: p.ink,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
                                         ),
-                                      ],
-                                    ),
+                                      ),
+                                      Text(
+                                        channel.category.isNotEmpty
+                                            ? channel.category
+                                            : 'Señal deportiva',
+                                        style: pvFont(
+                                          color: p.ink3,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: (isLive
-                                              ? AppColors.live
-                                              : (isDark
-                                                  ? AppTheme.darkAccent
-                                                  : theme.colorScheme.primary))
-                                          .withValues(alpha: isDark ? 0.18 : 0.12),
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.sm),
-                                    ),
-                                    child: Icon(
-                                      Icons.play_arrow_rounded,
-                                      color: isLive
-                                          ? AppColors.live
-                                          : (isDark
-                                              ? AppTheme.darkAccent
-                                              : theme.colorScheme.primary),
-                                      size: 20,
-                                    ),
+                                ),
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: isLive ? kPvLiveRed : p.acc,
+                                    shape: BoxShape.circle,
                                   ),
-                                ],
-                              ),
+                                  child: Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: isLive ? Colors.white : p.on,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -1072,83 +690,89 @@ class MatchCard extends StatelessWidget {
   }
 }
 
-class _PulsingLivePill extends StatefulWidget {
-  final String timeStatus;
+class _FooterActionBtn extends StatelessWidget {
+  const _FooterActionBtn({
+    required this.label,
+    required this.icon,
+    required this.bg,
+    required this.fg,
+    required this.onTap,
+  });
 
-  const _PulsingLivePill({required this.timeStatus});
-
-  @override
-  State<_PulsingLivePill> createState() => _PulsingLivePillState();
-}
-
-class _PulsingLivePillState extends State<_PulsingLivePill>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _pulseAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 1100),
-      vsync: this,
-    )..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 0.35, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final String label;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _pulseAnimation,
-      builder: (context, child) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.live.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(
-              color: AppColors.live.withValues(alpha: 0.35),
+    return PvPress(
+      scale: 0.97,
+      onTap: onTap,
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(19),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: fg),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: pvFont(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FooterStatusBox extends StatelessWidget {
+  const _FooterStatusBox({
+    required this.label,
+    required this.icon,
+    required this.p,
+  });
+
+  final String label;
+  final IconData icon;
+  final PvPalette p;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 38,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: p.bg1,
+        borderRadius: BorderRadius.circular(19),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: p.ink3),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: pvFont(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: p.ink2,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: AppColors.live.withValues(alpha: _pulseAnimation.value),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.live
-                          .withValues(alpha: _pulseAnimation.value * 0.6),
-                      blurRadius: 5,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.timeStatus,
-                style: AppFont.primary(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.live,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
