@@ -850,4 +850,164 @@ void main() {
       expect(requestCount, equals(0));
     });
   });
+
+  group('StreamTokenService fallback API (sólo cuando falla la generación)', () {
+    late HttpServer server;
+    late int triggerRequests;
+    late int apiRequests;
+    late int apiStatus;
+    late String apiBody;
+
+    String apiToken(String path) {
+      final payload = base64Url.encode(
+        utf8.encode(jsonEncode({'exp': '1900000000', 'path': path})),
+      );
+      return 'tok_eyJhbGciOiJIUzUxMiJ9.$payload.sig';
+    }
+
+    Channel buildChannel(String suffix) => Channel(
+          id: 'ch',
+          name: 'Canal',
+          category: 'Test',
+          logoUrl: const [],
+          description: '',
+          streamUrl: [StreamSource(url: '', mpdSuffix: suffix)],
+        );
+
+    setUp(() async {
+      triggerRequests = 0;
+      apiRequests = 0;
+      apiStatus = HttpStatus.ok;
+      apiBody = jsonEncode({
+        'ok': true,
+        'count': 2,
+        'mt': [
+          {
+            'cdn': 'edge-live02-sl',
+            'token': apiToken('/live/c6eds/TyCSports/SA_Live_dash_enc_/'),
+          },
+          {
+            'cdn': 'edge-live04-hr',
+            'token': apiToken('/live/c3eds/ESPN2HD/SA_Live_dash_enc_/'),
+          },
+        ],
+      });
+
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((HttpRequest req) async {
+        if (req.uri.path == '/api/tokens') {
+          apiRequests++;
+          req.response.statusCode = apiStatus;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(apiBody);
+          await req.response.close();
+          return;
+        }
+        triggerRequests++;
+        // Simula fallo externo del trigger fijo: 403 sin Location.
+        req.response.statusCode = HttpStatus.forbidden;
+        await req.response.close();
+      });
+    });
+
+    tearDown(() async {
+      await server.close(force: true);
+    });
+
+    StreamTokenService createService() => StreamTokenService(
+          triggerUri: Uri.http(
+            '127.0.0.1:${server.port}',
+            '/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
+          ),
+          apiFallbackUri: Uri.http('127.0.0.1:${server.port}', '/api/tokens'),
+        );
+
+    test('la generación habitual NO consulta la API', () async {
+      final service = createService();
+      final channel = buildChannel(
+        '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+
+      await expectLater(
+        service.resolve(channel: channel, stream: channel.streamUrl.first),
+        throwsA(isA<StreamTokenException>()),
+      );
+      expect(apiRequests, equals(0));
+    });
+
+    test('si falla, arma la URL con el CDN+token alternativo del canal', () async {
+      final service = createService();
+      final channel = buildChannel(
+        '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+
+      final result = await service.resolveWithFallback(
+        channel: channel,
+        stream: channel.streamUrl.first,
+      );
+
+      expect(
+        result.url,
+        startsWith('https://edge-live04-hr.cvattv.com.ar/tok_'),
+      );
+      expect(
+        result.url,
+        endsWith('/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd'),
+      );
+      expect(result.url, contains('eyJhbGciOiJIUzUxMiJ9'));
+      expect(apiRequests, equals(1));
+      expect(triggerRequests, greaterThan(0));
+    });
+
+    test('si la API también falla, se conserva el error original', () async {
+      apiStatus = HttpStatus.internalServerError;
+      final service = createService();
+      final channel = buildChannel(
+        '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+
+      await expectLater(
+        service.resolveWithFallback(
+          channel: channel,
+          stream: channel.streamUrl.first,
+        ),
+        throwsA(
+          isA<StreamTokenException>()
+              .having((e) => e.reason, 'reason', StreamTokenFailure.httpError)
+              .having(
+                (e) => e.statusCode,
+                'statusCode',
+                HttpStatus.forbidden,
+              ),
+        ),
+      );
+    });
+
+    test('reutiliza la alternativa en caché y la renueva con forceRefresh',
+        () async {
+      final service = createService();
+      final channel = buildChannel(
+        '/live/c3eds/ESPN2HD/SA_Live_dash_enc_wl/ESPN2HD.mpd',
+      );
+      final stream = channel.streamUrl.first;
+
+      final first = await service.resolveWithFallback(
+        channel: channel,
+        stream: stream,
+      );
+      final second = await service.resolveWithFallback(
+        channel: channel,
+        stream: stream,
+      );
+      expect(first.url, equals(second.url));
+      expect(apiRequests, equals(1));
+
+      await service.resolveWithFallback(
+        channel: channel,
+        stream: stream,
+        forceRefresh: true,
+      );
+      expect(apiRequests, equals(2));
+    });
+  });
 }

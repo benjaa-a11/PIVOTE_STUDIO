@@ -297,7 +297,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       _isResolvingSource = true;
       if (mounted) setState(() {});
       try {
-        final tokenized = await StreamTokenService.instance.resolve(
+        final tokenized = await StreamTokenService.instance.resolveWithFallback(
           channel: widget.channel,
           stream: stream,
           forceRefresh: forceRefresh,

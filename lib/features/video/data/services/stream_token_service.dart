@@ -34,6 +34,10 @@ import 'package:pivote/features/video/data/models/channel.dart';
 //   • Deduplicación de peticiones concurrentes (`_inFlight`).
 //   • Reintento automático ante errores de red / timeout / 5xx.
 //   • Invalidación explícita cuando el reproductor recibe 401/403/410.
+//   • Fallback SOLO ante fallo externo: se consulta la API propia de Pivote
+//     (`https://servidores.pivote.workers.dev/api/tokens`) y se arma la URL
+//     con una alternativa CDN+token, sin modificar el `mpd_suffix` ni el
+//     flujo de generación normal (que sigue siendo el primario).
 //   • Inyección opcional de `triggerUri`, `httpClientFactory` y `clock`.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -134,6 +138,7 @@ class StreamTokenService {
   /// se usa [_defaultTriggerUri], que es la URL fija de Viajar.
   StreamTokenService({
     Uri? triggerUri,
+    Uri? apiFallbackUri,
     this.requestTimeout = defaultRequestTimeout,
     this.tokenCacheTtl = defaultTokenCacheTtl,
     this.maxRedirects = defaultMaxRedirects,
@@ -141,6 +146,7 @@ class StreamTokenService {
     HttpClient Function()? httpClientFactory,
     DateTime Function()? clock,
   })  : _triggerUri = triggerUri ?? _defaultTriggerUri,
+        _apiFallbackUri = apiFallbackUri ?? _defaultApiFallbackUri,
         _httpClientFactory = httpClientFactory ?? HttpClient.new,
         _clock = clock ?? DateTime.now;
 
@@ -156,6 +162,15 @@ class StreamTokenService {
     triggerHost,
     '/live/c6eds/Viajar/SA_Live_dash_cenc/Viajar.mpd',
   );
+
+  /// API propia de Pivote con alternativas de CDN + token actualizadas a diario.
+  /// Se consulta ÚNICAMENTE cuando la generación habitual falla por un
+  /// problema externo; nunca se usa para reemplazar una generación correcta.
+  static const String apiFallbackHost = 'servidores.pivote.workers.dev';
+  static final Uri _defaultApiFallbackUri =
+      Uri.https(apiFallbackHost, '/api/tokens');
+  static const Duration defaultFallbackTimeout = Duration(seconds: 8);
+  static const String apiFallbackCdnDomain = 'cvattv.com.ar';
 
   static const Duration defaultRequestTimeout = Duration(seconds: 10);
   static const Duration defaultTokenCacheTtl = Duration(minutes: 5);
@@ -184,6 +199,7 @@ class StreamTokenService {
   };
 
   final Uri _triggerUri;
+  final Uri _apiFallbackUri;
   final Duration requestTimeout;
   final Duration tokenCacheTtl;
   final int maxRedirects;
@@ -195,6 +211,13 @@ class StreamTokenService {
   /// porque el trigger es siempre la misma URL de Viajar.
   StreamTokenGrant? _globalGrant;
   Future<StreamTokenGrant>? _inFlightGlobal;
+
+  /// Caché del fallback, separada del grant principal. El trigger fijo sigue
+  /// siendo SIEMPRE el primero; el fallback sólo se usa tras un fallo externo.
+  StreamTokenGrant? _fallbackGrant;
+  String? _fallbackGrantKey;
+  Future<StreamTokenGrant>? _fallbackInFlight;
+  String? _fallbackInFlightKey;
 
   /// Cabeceras base de reproducción para servidores tokenizados.
   Map<String, String> get playbackHeaders => defaultPlaybackHeaders;
@@ -243,6 +266,40 @@ class StreamTokenService {
     );
   }
 
+  /// Genera la URL igual que [resolve]. Sólo si esa generación falla por un
+  /// problema externo, consulta la API propia de Pivote y arma la URL final
+  /// con una de las alternativas `(cdn, token)`, sin tocar el `mpd_suffix`.
+  ///
+  /// El flujo normal NO se modifica: si [resolve] funciona, esta API no se
+  /// llama. Si el fallback también falla, se propaga el error original para
+  /// conservar el comportamiento previo del reproductor.
+  Future<TokenizedStream> resolveWithFallback({
+    required Channel channel,
+    required StreamSource stream,
+    bool forceRefresh = false,
+  }) async {
+    try {
+      return await resolve(
+        channel: channel,
+        stream: stream,
+        forceRefresh: forceRefresh,
+      );
+    } on StreamTokenException catch (primaryError) {
+      if (!_canUseApiFallback(primaryError)) rethrow;
+      try {
+        return await _resolveFromApiFallback(
+          stream: stream,
+          suffix: stream.mpdSuffix!,
+          forceRefresh: forceRefresh,
+        );
+      } on StreamTokenException catch (apiError) {
+        debugPrint('❌ StreamTokenService: fallback de API también falló: '
+            '$apiError. Se conserva el error original.');
+        throw primaryError;
+      }
+    }
+  }
+
   /// Conveniencia que devuelve solo la URL final o `null` en caso de error.
   Future<String?> generateValidMpdUrl(
     Channel channel,
@@ -267,11 +324,17 @@ class StreamTokenService {
   /// cualquier canal invalida el token para todos.
   void invalidate(Channel channel, StreamSource stream) {
     _globalGrant = null;
+    _fallbackGrant = null;
+    _fallbackGrantKey = null;
   }
 
   void clearCache() {
     _globalGrant = null;
     _inFlightGlobal = null;
+    _fallbackGrant = null;
+    _fallbackGrantKey = null;
+    _fallbackInFlight = null;
+    _fallbackInFlightKey = null;
   }
 
   /// La URI trigger es SIEMPRE la misma (Viajar). Este getter la expone
@@ -383,6 +446,274 @@ class StreamTokenService {
       }
     });
     return merged;
+  }
+
+  // ── Fallback ONLY on failure (API propia de Pivote) ─────────────────────
+
+  static bool _canUseApiFallback(StreamTokenException error) {
+    if (kIsWeb) return false;
+    // Configuración incompleta o plataforma sin HttpClient NO son fallos
+    // externos: se conserva el error original sin consultar la API.
+    return error.reason != StreamTokenFailure.missingConfig &&
+        error.reason != StreamTokenFailure.unsupportedPlatform;
+  }
+
+  Future<TokenizedStream> _resolveFromApiFallback({
+    required StreamSource stream,
+    required String suffix,
+    required bool forceRefresh,
+  }) async {
+    final key = _alternativeKey(suffix);
+    final now = _clock();
+
+    if (!forceRefresh &&
+        _fallbackGrant != null &&
+        _fallbackGrantKey == key &&
+        _fallbackGrant!.isFresh(tokenCacheTtl, now: now)) {
+      return _buildApiResult(stream, suffix, _fallbackGrant!);
+    }
+
+    if (_fallbackInFlight != null && _fallbackInFlightKey == key) {
+      final grant = await _fallbackInFlight!;
+      return _buildApiResult(stream, suffix, grant);
+    }
+
+    final future = _fetchApiFallbackGrant(suffix).then((grant) {
+      _fallbackGrant = grant;
+      _fallbackGrantKey = key;
+      return grant;
+    }).whenComplete(() {
+      if (_fallbackInFlightKey == key) {
+        _fallbackInFlight = null;
+        _fallbackInFlightKey = null;
+      }
+    });
+    _fallbackInFlight = future;
+    _fallbackInFlightKey = key;
+
+    final grant = await future;
+    return _buildApiResult(stream, suffix, grant);
+  }
+
+  /// Compone la URL con el MISMO procedimiento que la generación normal:
+  /// `https://<cdn>/<token><mpd_suffix>`. El sufijo final no se modifica.
+  TokenizedStream _buildApiResult(
+    StreamSource stream,
+    String suffix,
+    StreamTokenGrant grant,
+  ) {
+    final url = composeMpdUrl(grant, suffix);
+    final basePlayback = _buildPlaybackHeaders(stream);
+    final effectiveHeaders =
+        StreamSource.resolveSmartHeaders(url, basePlayback) ?? basePlayback;
+
+    debugPrint('🔁 StreamTokenService: URL generada desde API de respaldo para '
+        '"${grant.authority}": ${_maskToken(url)}');
+
+    return TokenizedStream(
+      url: url,
+      headers: Map.unmodifiable(effectiveHeaders),
+      generatedAt: grant.obtainedAt,
+      expiresAt: grant.expiresAt,
+    );
+  }
+
+  Future<StreamTokenGrant> _fetchApiFallbackGrant(String suffix) async {
+    final client = _httpClientFactory()
+      ..connectionTimeout = defaultFallbackTimeout
+      ..idleTimeout = defaultFallbackTimeout
+      ..autoUncompress = true
+      ..badCertificateCallback = (_, __, ___) => true;
+
+    try {
+      final req = await client
+          .getUrl(_apiFallbackUri)
+          .timeout(defaultFallbackTimeout);
+      req.headers
+        ..set(HttpHeaders.acceptHeader, 'application/json')
+        ..set(HttpHeaders.userAgentHeader, defaultUserAgent);
+
+      final res = await req.close().timeout(defaultFallbackTimeout);
+      final status = res.statusCode;
+      final body = await _readFallbackBody(res);
+
+      if (status < 200 || status >= 300) {
+        throw StreamTokenException(
+          StreamTokenFailure.httpError,
+          'La API de tokens respondió HTTP $status.',
+          statusCode: status,
+        );
+      }
+
+      final decoded = jsonDecode(body);
+      if (decoded is! Map) {
+        throw const StreamTokenException(
+          StreamTokenFailure.noToken,
+          'La API de tokens devolvió un formato inesperado.',
+        );
+      }
+      if (decoded['ok'] == false) {
+        throw const StreamTokenException(
+          StreamTokenFailure.noToken,
+          'La API de tokens informó que no hay alternativas disponibles.',
+        );
+      }
+
+      final rawList = decoded['mt'] ?? decoded['tokens'] ?? decoded['data'];
+      if (rawList is! List) {
+        throw const StreamTokenException(
+          StreamTokenFailure.noToken,
+          'La API de tokens no entregó alternativas (mt).',
+        );
+      }
+
+      _ApiAlternative? best;
+      var bestScore = 0;
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final cdn = StreamSource.parseNonEmptyString(item['cdn'] ?? item['host']);
+        final token = StreamSource.parseNonEmptyString(item['token']);
+        if (cdn == null || cdn.isEmpty) continue;
+        if (token == null || !token.startsWith('tok_')) continue;
+
+        final expiresAt = extractTokenExpiry(token);
+        if (expiresAt != null &&
+            expiresAt.isBefore(_clock().add(const Duration(seconds: 30)))) {
+          continue; // alternativa vencida
+        }
+
+        final payload = _decodeJwtPayload(token);
+        final score = _matchAlternativeScore(
+          suffix,
+          payload?['path']?.toString(),
+        );
+        if (score <= bestScore) continue;
+
+        bestScore = score;
+        best = _ApiAlternative(
+          authority: _cdnAuthority(cdn),
+          token: token,
+          expiresAt: expiresAt,
+        );
+      }
+
+      if (best == null) {
+        throw const StreamTokenException(
+          StreamTokenFailure.noToken,
+          'La API de tokens no tiene una alternativa para este canal.',
+        );
+      }
+
+      return StreamTokenGrant(
+        scheme: 'https',
+        authority: best.authority,
+        token: best.token,
+        obtainedAt: _clock(),
+        expiresAt: best.expiresAt,
+      );
+    } on StreamTokenException {
+      rethrow;
+    } on TimeoutException {
+      throw const StreamTokenException(
+        StreamTokenFailure.timeout,
+        'La API de tokens tardó demasiado en responder.',
+      );
+    } on SocketException catch (e) {
+      throw StreamTokenException(StreamTokenFailure.network, e.message);
+    } on HandshakeException catch (e) {
+      throw StreamTokenException(StreamTokenFailure.network, e.message);
+    } on HttpException catch (e) {
+      throw StreamTokenException(StreamTokenFailure.network, e.message);
+    } on FormatException {
+      throw const StreamTokenException(
+        StreamTokenFailure.noToken,
+        'La API de tokens devolvió JSON inválido.',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<String> _readFallbackBody(HttpClientResponse res) async {
+    const maxBytes = 512 * 1024;
+    final bytes = <int>[];
+    await for (final chunk in res) {
+      if (bytes.length + chunk.length > maxBytes) break;
+      bytes.addAll(chunk);
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  static Map<String, dynamic>? _decodeJwtPayload(String token) {
+    if (!token.startsWith('tok_')) return null;
+    final parts = token.substring(4).split('.');
+    if (parts.length < 2) return null;
+    try {
+      var payload = parts[1].replaceAll('-', '+').replaceAll('_', '/');
+      while (payload.length % 4 != 0) {
+        payload += '=';
+      }
+      final decoded = jsonDecode(utf8.decode(base64.decode(payload)));
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<String> _segments(String path) => path
+      .split('?').first
+      .split('#').first
+      .split('/')
+      .where((s) => s.isNotEmpty)
+      .map((s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), ''))
+      .toList();
+
+  static String _alternativeKey(String suffix) {
+    final parts = _segments(suffix);
+    return parts.take(3).join('/');
+  }
+
+  /// Elige la alternativa cuyo `path` firmado corresponde al canal pedido.
+  /// Requiere coincidencia de bucket (`cXeds`) y de canal: así nunca se usa
+  /// un token de otro canal aunque la API devuelva otra entrada primero.
+  static int _matchAlternativeScore(String suffix, String? tokenPath) {
+    if (tokenPath == null || tokenPath.trim().isEmpty) return 0;
+    final requested = _segments(suffix);
+    final granted = _segments(tokenPath);
+    if (requested.length < 3 || granted.length < 2) return 0;
+
+    var score = 0;
+    if (granted[1] == requested[1]) score += 2; // mismo bucket cXeds
+    if (granted[2] == requested[2]) score += 3; // mismo canal
+    if (score < 5) return 0;
+
+    var isPrefix = true;
+    for (var i = 0; i < granted.length; i++) {
+      if (i >= requested.length || granted[i] != requested[i]) {
+        isPrefix = false;
+        break;
+      }
+    }
+    if (isPrefix) score += 4;
+
+    return score;
+  }
+
+  static String _cdnAuthority(String cdn) {
+    final value = cdn.trim();
+    final lower = value.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      final uri = Uri.tryParse(value);
+      if (uri != null && uri.host.isNotEmpty) {
+        return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
+      }
+    }
+    final host = value
+        .replaceFirst(RegExp(r'^https?://', caseSensitive: false), '')
+        .split('/')
+        .first;
+    if (host.contains('.')) return host;
+    return '$host.$apiFallbackCdnDomain';
   }
 
   /// Obtiene el grant global (host + token), reutilizando el que esté en caché
@@ -567,4 +898,17 @@ class StreamTokenService {
         RegExp(r'tok_([^/]{0,6})[^/]*'),
         (m) => 'tok_${m.group(1)}…',
       );
+}
+
+/// Alternativa leída de la API propia (`mt[]`), ya normalizada.
+class _ApiAlternative {
+  final String authority;
+  final String token;
+  final DateTime? expiresAt;
+
+  const _ApiAlternative({
+    required this.authority,
+    required this.token,
+    this.expiresAt,
+  });
 }
