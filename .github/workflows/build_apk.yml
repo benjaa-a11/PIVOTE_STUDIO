@@ -1,15 +1,15 @@
 name: Build Android APK
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -32,10 +32,18 @@ jobs:
       - name: Build APK (Release)
         run: flutter build apk --release --no-pub --verbose
 
-      - name: Upload APK
+      - name: Verify generated APK
+        run: |
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          sha256sum build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload APK (optional; GitHub artifact quota may block this)
+        if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: app-release
-          path: build/app/outputs/flutter-apk/*.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
